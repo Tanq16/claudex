@@ -34,7 +34,6 @@ And kept deliberately small:
 - **No extras.** No hooks, custom agents, memory, or global skills. The only plugin wires language servers.
 - **Summaries over compaction.** The `session-summary` skill replaces auto-compaction.
 - **Project-local.** Skills, instructions, and `.mcp.json` stay in the project, hidden from git.
-- **Your own setup?** Skip `serve` and use the CLI per project.
 
 ## Screenshots
 
@@ -108,10 +107,7 @@ make build
 
 ## Usage
 
-`serve` is the recommended way to run ClaudeX.
-
 ```bash
-claudex configure            # once: set up every account
 claudex serve --root ~/code  # http://127.0.0.1:8080
 ```
 
@@ -122,18 +118,8 @@ claudex serve --root ~/code  # http://127.0.0.1:8080
 
 The rest of `serve` is in [docs/serve.md](docs/serve.md).
 
-### CLI
-
-Every feature also works per project from the terminal. Each command is covered in [docs/cli.md](docs/cli.md).
-
-| Category | Commands | Description |
-|----------|----------|-------------|
-| Accounts | `configure`, `switch` | Provision every account, move a project between accounts |
-| Sessions | `launch`, `serve` | Exec `claude` under one account, or manage tmux and chat sessions from a web UI |
-| Project layout | `apply`, `apply-preset`, `clean-cwd` | Write and remove the `AGENTS.md` and skills layout |
-| Presets | `create-preset`, `pull-preset` | Scaffold your own bundle of skills and rules, or pull one from a repository |
-
 ## Notes
 
 - **Accounts** are `~/.claude` and every `~/.claudeN`, such as `~/.claude2`.
+- **Presets** bundle skills, `AGENTS.md` rules, and MCP servers. [docs/presets.md](docs/presets.md) covers writing one.
 - **Another repo's agent files** stay in your working tree when the repository tracks them. [docs/foreign-agent-files.md](docs/foreign-agent-files.md) covers the sparse-checkout that removes them.

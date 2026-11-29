@@ -27,6 +27,9 @@ func (s *Server) handleShell(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return nil, fail(http.StatusNotFound, "the project directory %s is missing", s.abbrev(dir))
+	}
 	return shell.Run(r.Context(), shell.Config{
 		Shell:   os.Getenv("SHELL"),
 		Dir:     dir,

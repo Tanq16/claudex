@@ -112,14 +112,14 @@ func TestPreflightBaseRefusesWhatApplyBaseCannotFinish(t *testing.T) {
 	if len(conflicts) != 1 || conflicts[0].Path != ClaudeFile {
 		t.Fatalf("PreflightBase() = %v, want the CLAUDE.md conflict alone", conflicts)
 	}
-	if _, err := ApplyBase(root, []byte("base"), demoSkills(t)); err == nil {
+	if err := ApplyBase(root, []byte("base"), demoSkills(t)); err == nil {
 		t.Fatal("ApplyBase() succeeded where preflight found a conflict")
 	}
 }
 
 func TestPreflightBaseAcceptsAnAlreadyAppliedDirectory(t *testing.T) {
 	root := t.TempDir()
-	if _, err := ApplyBase(root, []byte("base"), demoSkills(t)); err != nil {
+	if err := ApplyBase(root, []byte("base"), demoSkills(t)); err != nil {
 		t.Fatalf("ApplyBase() error = %v", err)
 	}
 	if got := PreflightBase(root); got != nil {
@@ -187,7 +187,7 @@ func TestGitExcludeIsAnchoredAtTheWorktreeRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := WriteGitExclude(sub); err != nil {
+	if err := WriteGitExclude(sub); err != nil {
 		t.Fatalf("WriteGitExclude() error = %v", err)
 	}
 	body := readFile(excludePath)
@@ -197,7 +197,7 @@ func TestGitExcludeIsAnchoredAtTheWorktreeRoot(t *testing.T) {
 		}
 	}
 
-	if _, _, err := WriteGitExclude(sub); err != nil {
+	if err := WriteGitExclude(sub); err != nil {
 		t.Fatalf("second WriteGitExclude() error = %v", err)
 	}
 	if got := strings.Count(readFile(excludePath), excludeBegin); got != 1 {

@@ -1,0 +1,54 @@
+# Presets
+
+A preset is a directory of skills, `AGENTS.md` rules, and MCP servers that claudex applies to a project. The new-session dialog and a project's Presets panel list every preset claudex finds.
+
+## Layout
+
+```
+go-strict/
+├── preset.yaml          required
+├── AGENTS.partial.md    optional, rules for the project's AGENTS.md
+├── skills/              optional, one directory per skill
+│   └── go-errors/
+│       └── SKILL.md
+└── mcp.json             optional, MCP servers
+```
+
+## preset.yaml
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `name` | the directory name | The preset's name. A preset pulled from a repository installs under this name. |
+| `description` | empty | One line shown beside the name in the dialog and in Settings. |
+| `skills` | every directory under `skills/` holding a `SKILL.md` | The skills to link. A listed skill with no `skills/<skill>/SKILL.md` makes the preset invalid. |
+
+A preset's directory name, and the `name` of a pulled preset, take lowercase letters, digits, and single hyphens, up to 64 characters.
+
+## Where claudex finds presets
+
+| Source | Location | Listed as |
+|--------|----------|-----------|
+| Built in | embedded in the binary | `base` |
+| Local | `~/.config/claudex/presets/<name>/` | `<name>` |
+| Tracked repository | `~/.config/claudex/remote-presets/<owner>-<repo>/<name>/` | `<owner>-<repo>/<name>` |
+
+- **base** holds the base `AGENTS.md` rules and the base skills. Every apply writes it, and it is checked by default.
+- **A local preset** is any directory under `~/.config/claudex/presets/` holding a `preset.yaml`. claudex lists it beside `base`.
+- **A tracked repository** is added under Settings, Presets, as `owner/repo` or a git URL, with an optional preset path. The `<owner>-<repo>` slug is both names lowercased, with each run of other characters turned into one hyphen.
+
+How a repository's presets are found:
+
+- **Without a path:** the repository root is the preset when it holds a `preset.yaml`. Otherwise every directory one level under the root that holds one is a preset. Each pull replaces the whole slug directory, so a preset deleted upstream disappears.
+- **With a path:** only the preset at that path, relative to the repository root, is pulled and replaced.
+- **Updates:** claudex pulls a tracked repository again before every apply that uses one of its presets, and applies the copy it already has when that pull fails. Update now pulls on demand.
+- **Access:** pulling runs `git clone`, so a private repository works with the git credentials already on the machine.
+
+## What applying does
+
+- **Skills:** each skill is symlinked into the project at `.agents/skills/<skill>`, pointing at the preset's copy under `~/.config/claudex/`. A skill name already taken by a real file or directory is a conflict, and the apply stops.
+- **Rules:** `AGENTS.partial.md` becomes its own section of the project's `AGENTS.md`, between `<!-- claudex:preset:<listed name> -->` and `<!-- /claudex:preset -->`. Applying again replaces the section in place.
+- **MCP servers:** `mcp.json` uses the `.mcp.json` shape, `{"mcpServers": {...}}`. Its servers merge into the project's `.mcp.json`, and a server with the same name replaces the one already there.
+- **Removal:** unchecking a preset deletes its section and its skill links. It also deletes each of its MCP servers whose entry still matches the preset's.
+- **Cleanup:** every apply removes skill links whose target no longer exists, which is what a skill dropped from a preset leaves behind.
+
+In a git repository, `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/skills`, and `.mcp.json` go into `.git/info/exclude`, so none of them shows in `git status`.

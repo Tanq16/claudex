@@ -24,6 +24,7 @@ views.newSession = (() => {
             source: 'existing',
             dir: prefill.name || '',
             emptyName: '',
+            initGit: true,
             repo: '',
             cloneName: '',
             cloneTouched: false,
@@ -37,7 +38,7 @@ views.newSession = (() => {
             rcTouched: false,
             rc: true,
             account: '',
-            sessionMode: 'detached',
+            sessionMode: 'attached',
             modeTouched: false,
             continue: prefill.continue === true || prefill.mode === 'continue',
             model: '',
@@ -46,7 +47,7 @@ views.newSession = (() => {
             presets: new Set(),
             extraPresets: [],
             mcp: new Set(),
-            connectors: true,
+            connectors: false,
             prefilledFor: undefined,
             presetDraft: '',
             presetPending: false,
@@ -117,9 +118,9 @@ views.newSession = (() => {
             }
             s.presets = new Set(p ? p.presets : state().presets.builtin.filter((b) => b.defaultOn).map((b) => b.name));
             s.mcp = new Set(p ? p.mcp : []);
-            s.connectors = p ? p.connectors : true;
+            s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
-            if (!s.modeTouched) s.sessionMode = p?.mode === 'attached' ? 'attached' : 'detached';
+            if (!s.modeTouched) s.sessionMode = p?.mode === 'detached' ? 'detached' : 'attached';
             s.rc = p?.mode === 'detached' ? Boolean(p.rcName) : true;
         };
 
@@ -211,7 +212,10 @@ views.newSession = (() => {
                 return `<div data-region="select" class="flex flex-col gap-2">${selectHtml()}</div>
                     <div data-region="dir-info" class="flex flex-col gap-3">${dirInfoHtml()}</div>`;
             }
-            if (s.source === 'empty') return nameField('empty-name', s.emptyName, 'my-new-project', 'Creates');
+            if (s.source === 'empty') {
+                return `${nameField('empty-name', s.emptyName, 'my-new-project', 'Creates')}
+                    <span class="-mx-3 block">${ui.switch({ name: 'ns-init-git', label: 'Initialize git', hint: 'Runs git init -b main in the new directory', checked: s.initGit })}</span>`;
+            }
             return `
                 <p class="flex items-center gap-2.5 px-1 text-sm text-subtext0">
                     <i class="fab fa-github text-[16px] text-overlay1"></i>
@@ -246,10 +250,11 @@ views.newSession = (() => {
         const modeFieldsHtml = () => {
             if (attached()) {
                 const hint = "The project's last setting, or claude's default";
+                const modeHint = "The project's last setting, or Bypass";
                 return `<div class="grid gap-3 sm:grid-cols-3">
                     ${ui.field('Model', ui.select({ name: 'ns-model', value: s.model, icon: 'sparkles', options: saved(['default', 'opus', 'fable', 'sonnet', 'haiku'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })), hint) }))}
                     ${ui.field('Effort', ui.select({ name: 'ns-effort', value: s.effort, icon: 'gauge', options: saved(Object.entries(views.chat.efforts).map(([value, label]) => ({ value, label })), hint) }))}
-                    ${ui.field('Permissions', ui.select({ name: 'ns-permission', value: s.permissionMode, icon: 'shield', options: saved(views.chat.modes.map((m) => ({ value: m.value, label: m.label, icon: m.icon })), hint) }))}
+                    ${ui.field('Permissions', ui.select({ name: 'ns-permission', value: s.permissionMode, icon: 'shield', options: saved(views.chat.modes.map((m) => ({ value: m.value, label: m.label, icon: m.icon })), modeHint) }))}
                 </div>`;
             }
             return `<span class="-mx-3 block">${ui.switch({ name: 'ns-rc-on', label: 'Remote Control', hint: 'Reachable from claude.ai and the Claude app', checked: s.rc })}</span>
@@ -309,7 +314,8 @@ views.newSession = (() => {
             if (attached()) {
                 if (s.model) parts.push(['flag', '--model'], ['value', s.model]);
                 if (s.effort) parts.push(['flag', '--effort'], ['value', s.effort]);
-                if (s.permissionMode && s.permissionMode !== 'default') parts.push(['flag', '--permission-mode'], ['value', s.permissionMode]);
+                const mode = s.permissionMode || (project() ? '' : 'bypassPermissions');
+                if (mode && mode !== 'default') parts.push(['flag', '--permission-mode'], ['value', mode]);
             } else if (s.rc) {
                 parts.push(['flag', '--remote-control'], ['value', quote(s.rcName.trim() || target() || '<name>')]);
             }
@@ -487,6 +493,7 @@ views.newSession = (() => {
                 presets: library().map((p) => p.name).filter((n) => s.presets.has(n)),
                 mcp: [...s.mcp],
                 connectors: s.connectors,
+                initGit: s.initGit,
             };
             if (attached()) {
                 if (s.model) req.model = s.model;
@@ -529,6 +536,8 @@ views.newSession = (() => {
                 paintTargetDependents();
             } else if (name === 'ns-foreign') {
                 s.foreignChoice = value;
+            } else if (name === 'ns-init-git') {
+                s.initGit = value;
             } else if (name === 'ns-account') {
                 s.account = value;
             } else if (name === 'ns-session-mode') {

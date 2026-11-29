@@ -3,7 +3,6 @@ package plugins
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -71,18 +70,4 @@ func writeGlobalLSP(dir string) error {
 	}
 	data = append(data, '\n')
 	return fsutil.WriteFileAtomic(filepath.Join(dir, ".lsp.json"), data, fileMode)
-}
-
-func PruneGlobal(dir string, legacySkills fs.FS, skillsRoot string) {
-	os.Remove(filepath.Join(dir, "output-styles", "claudex.md"))
-	os.Remove(filepath.Join(dir, "output-styles"))
-
-	entries, err := fs.ReadDir(legacySkills, skillsRoot)
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		os.RemoveAll(filepath.Join(dir, "skills", e.Name()))
-	}
-	os.Remove(filepath.Join(dir, "skills"))
 }

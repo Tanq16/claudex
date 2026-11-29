@@ -15,7 +15,6 @@ NC='\033[0m'
 FIRE="🔥"
 WARN="⚠️"
 
-# $1 is the optional label override from "claudex configure --label"
 # Resolve the ACTIVE account from CLAUDE_CONFIG_DIR when set (launch sets it per
 # account), falling back to this script's own directory. This matters in $HOME,
 # where the project-scope .claude/ is the first account's config dir, so Claude
@@ -27,9 +26,7 @@ else
     SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
     CONFIG_DIR_NAME="$(basename "$SCRIPT_DIR")"
 fi
-if [[ -n "$1" ]]; then
-    ACCT_LABEL="$1"
-elif [[ "$CONFIG_DIR_NAME" == ".claude" ]]; then
+if [[ "$CONFIG_DIR_NAME" == ".claude" ]]; then
     ACCT_LABEL="first"
 elif [[ "$CONFIG_DIR_NAME" == ".claude2" ]]; then
     ACCT_LABEL="second"

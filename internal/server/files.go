@@ -426,7 +426,7 @@ func (s *Server) attachments(r *http.Request, files []*multipart.FileHeader) ([]
 		saved = append(saved, filepath.ToSlash(rel))
 	}
 	if root != nil {
-		if _, _, err := workspace.WriteGitExclude(root.Name()); err != nil {
+		if err := workspace.WriteGitExclude(root.Name()); err != nil {
 			return nil, nil, err
 		}
 	}

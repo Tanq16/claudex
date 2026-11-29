@@ -472,6 +472,7 @@ const ui = {
             if (ui.tooltip.el) ui.tooltip.el.remove();
             if (ui.popover.current || !t.dataset.tip) return;
             if (t.hasAttribute('data-tip-collapse') && t.querySelector('[data-label]')?.checkVisibility()) return;
+            if (t.hasAttribute('data-tip-overflow') && ![t, ...t.querySelectorAll('.truncate')].some((n) => n.scrollWidth > n.clientWidth)) return;
             ui.tooltip.target = t;
             const el = document.createElement('div');
             el.setAttribute('role', 'tooltip');
