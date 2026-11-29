@@ -524,13 +524,14 @@ func (s *Server) handleClean(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := workspace.StashResume(dir, s.stashPath(dir)); err != nil {
+	stashed, err := workspace.StashResume(dir, s.stashPath(dir))
+	if err != nil {
 		return nil, err
 	}
 	if err := workspace.Clean(dir); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": name}, nil
+	return map[string]any{"name": name, "stashed": stashed}, nil
 }
 
 func (s *Server) handleRestoreResume(r *http.Request) (any, error) {

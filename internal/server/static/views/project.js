@@ -1382,9 +1382,9 @@
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
-            message: `Deletes <span class="font-mono text-text">.agents/</span>, <span class="font-mono text-text">AGENTS.md</span>, <span class="font-mono text-text">CLAUDE.md</span>, and <span class="font-mono text-text">.claude/skills</span> from ${ui.esc(S.name)}. The resume file is stashed under <span class="font-mono text-text">~/.config/claudex</span> first, so you can restore it.`,
+            message: `Deletes <span class="font-mono text-text">.agents/</span>, <span class="font-mono text-text">AGENTS.md</span>, <span class="font-mono text-text">CLAUDE.md</span>, and <span class="font-mono text-text">.claude/skills</span> from ${ui.esc(S.name)}. A resume file, if there is one, is stashed under <span class="font-mono text-text">~/.config/claudex</span> first, so you can restore it.`,
         });
-        if (yes) runBusy('clean', 'clean-cwd', () => api.cleanCwd(S.name), { success: 'Cleaned. The resume file is stashed.' });
+        if (yes) runBusy('clean', 'clean-cwd', () => api.cleanCwd(S.name), { success: (r) => (r.stashed ? 'Cleaned. The resume file is stashed.' : 'Cleaned.') });
     };
 
     const restoreResume = async () => {
