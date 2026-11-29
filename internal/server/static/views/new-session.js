@@ -246,10 +246,11 @@ views.newSession = (() => {
         const modeFieldsHtml = () => {
             if (attached()) {
                 const hint = "The project's last setting, or claude's default";
+                const modeHint = "The project's last setting, or Bypass";
                 return `<div class="grid gap-3 sm:grid-cols-3">
                     ${ui.field('Model', ui.select({ name: 'ns-model', value: s.model, icon: 'sparkles', options: saved(['default', 'opus', 'fable', 'sonnet', 'haiku'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })), hint) }))}
                     ${ui.field('Effort', ui.select({ name: 'ns-effort', value: s.effort, icon: 'gauge', options: saved(Object.entries(views.chat.efforts).map(([value, label]) => ({ value, label })), hint) }))}
-                    ${ui.field('Permissions', ui.select({ name: 'ns-permission', value: s.permissionMode, icon: 'shield', options: saved(views.chat.modes.map((m) => ({ value: m.value, label: m.label, icon: m.icon })), hint) }))}
+                    ${ui.field('Permissions', ui.select({ name: 'ns-permission', value: s.permissionMode, icon: 'shield', options: saved(views.chat.modes.map((m) => ({ value: m.value, label: m.label, icon: m.icon })), modeHint) }))}
                 </div>`;
             }
             return `<span class="-mx-3 block">${ui.switch({ name: 'ns-rc-on', label: 'Remote Control', hint: 'Reachable from claude.ai and the Claude app', checked: s.rc })}</span>
@@ -309,7 +310,8 @@ views.newSession = (() => {
             if (attached()) {
                 if (s.model) parts.push(['flag', '--model'], ['value', s.model]);
                 if (s.effort) parts.push(['flag', '--effort'], ['value', s.effort]);
-                if (s.permissionMode && s.permissionMode !== 'default') parts.push(['flag', '--permission-mode'], ['value', s.permissionMode]);
+                const mode = s.permissionMode || (project() ? '' : 'bypassPermissions');
+                if (mode && mode !== 'default') parts.push(['flag', '--permission-mode'], ['value', mode]);
             } else if (s.rc) {
                 parts.push(['flag', '--remote-control'], ['value', quote(s.rcName.trim() || target() || '<name>')]);
             }

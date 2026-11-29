@@ -43,6 +43,7 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 	if a := p.Attached; a != nil {
 		cfg.Model, cfg.Effort, cfg.PermissionMode = a.Model, a.Effort, a.PermissionMode
 	}
+	cfg.PermissionMode = cmp.Or(cfg.PermissionMode, "bypassPermissions")
 	return s.host.Start(cfg)
 }
 
