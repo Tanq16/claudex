@@ -93,7 +93,7 @@ const app = {
 
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
-        const recent = (store.state?.projects ?? []).filter((p) => p.active).sort((a, b) => b.lastActive - a.lastActive).slice(0, 4);
+        const recent = (store.state?.projects ?? []).filter((p) => p.active).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
         const sep = '<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1"></span>';
         document.getElementById('nav-sessions').innerHTML = recent.map((p) => {
             const on = p.name === here;
