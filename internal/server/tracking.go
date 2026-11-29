@@ -53,7 +53,7 @@ func (s *Server) handleTrack(r *http.Request) (any, error) {
 		}
 	}
 
-	st.Projects[dir] = state.Project{Account: account, Connectors: true}
+	st.Projects[dir] = state.Project{Account: account, Mode: state.ModeAttached}
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}

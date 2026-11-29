@@ -211,11 +211,11 @@ type startRequest struct {
 
 func launchMode(mode string, continueLast bool) (string, bool, error) {
 	switch mode {
-	case "", state.ModeDetached, "new":
+	case state.ModeDetached, "new":
 		return state.ModeDetached, continueLast, nil
 	case "continue":
 		return state.ModeDetached, true, nil
-	case state.ModeAttached:
+	case "", state.ModeAttached:
 		return state.ModeAttached, continueLast, nil
 	}
 	return "", false, fail(http.StatusBadRequest, "mode must be detached or attached")

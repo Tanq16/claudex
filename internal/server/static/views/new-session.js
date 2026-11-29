@@ -37,7 +37,7 @@ views.newSession = (() => {
             rcTouched: false,
             rc: true,
             account: '',
-            sessionMode: 'detached',
+            sessionMode: 'attached',
             modeTouched: false,
             continue: prefill.continue === true || prefill.mode === 'continue',
             model: '',
@@ -46,7 +46,7 @@ views.newSession = (() => {
             presets: new Set(),
             extraPresets: [],
             mcp: new Set(),
-            connectors: true,
+            connectors: false,
             prefilledFor: undefined,
             presetDraft: '',
             presetPending: false,
@@ -117,9 +117,9 @@ views.newSession = (() => {
             }
             s.presets = new Set(p ? p.presets : state().presets.builtin.filter((b) => b.defaultOn).map((b) => b.name));
             s.mcp = new Set(p ? p.mcp : []);
-            s.connectors = p ? p.connectors : true;
+            s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
-            if (!s.modeTouched) s.sessionMode = p?.mode === 'attached' ? 'attached' : 'detached';
+            if (!s.modeTouched) s.sessionMode = p?.mode === 'detached' ? 'detached' : 'attached';
             s.rc = p?.mode === 'detached' ? Boolean(p.rcName) : true;
         };
 
