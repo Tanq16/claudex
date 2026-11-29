@@ -382,8 +382,10 @@
             return;
         }
         const focused = document.activeElement?.closest?.('[data-p-tree-list] [data-path]')?.dataset.path;
+        const shown = !!S.selected && !!rowOf(S.selected);
         patchGroup(ul, prev, S.tree);
         if (focused && !ul.contains(document.activeElement)) rowOf(focused)?.focus({ preventScroll: true });
+        if (!shown && S.selected && rowOf(S.selected)) markSelected();
         ensureTabStop();
     };
 
@@ -407,7 +409,7 @@
     };
 
     const markSelected = () => {
-        S.el.querySelectorAll('[data-p-tree-list] [data-selected]').forEach((b) => {
+        S.el.querySelectorAll('[data-p-tree-list] [data-selected], [data-p-tree-list] [tabindex="0"]').forEach((b) => {
             b.removeAttribute('data-selected');
             b.tabIndex = -1;
         });
@@ -721,20 +723,24 @@
         return out.join('/');
     };
 
-    const loadTree = async () => {
+    const loadTree = () => {
         const cur = S;
         const seq = ++cur.treeSeq;
-        try {
-            const tree = await api.tree(cur.name);
-            if (S !== cur || seq !== cur.treeSeq) return;
-            const prev = cur.tree;
-            cur.tree = tree;
-            cur.index = indexTree(tree);
-            if (prev) patchTree(prev);
-            else renderTree();
-        } catch (err) {
-            ui.toast(`Loading files failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
-        }
+        cur.treeLoad = (async () => {
+            try {
+                const tree = await api.tree(cur.name);
+                if (S !== cur) return;
+                if (seq !== cur.treeSeq) return cur.treeLoad;
+                const prev = cur.tree;
+                cur.tree = tree;
+                cur.index = indexTree(tree);
+                if (prev) patchTree(prev);
+                else renderTree();
+            } catch (err) {
+                ui.toast(`Loading files failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            }
+        })();
+        return cur.treeLoad;
     };
 
     const PR_STATES = {
