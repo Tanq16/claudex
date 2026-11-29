@@ -163,6 +163,7 @@ views.chat = (() => {
             tailing: new Set(),
             stick: true,
             top: 0,
+            liveRoots: [],
             ...transcript(),
         };
         C.log.innerHTML = `<li data-chat-empty class="flex items-center justify-center gap-2 py-16 text-sm text-overlay1">${ui.spinner()}Loading the conversation</li>`;
@@ -1478,7 +1479,7 @@ views.chat = (() => {
     const tick = () => {
         if (!C) return;
         const now = Date.now();
-        document.querySelectorAll('[data-start]').forEach((n) => { n.textContent = fmt.dur(now - Number(n.dataset.start)); });
+        for (const root of [C.pane, ...C.liveRoots]) root.querySelectorAll('[data-start]').forEach((n) => { n.textContent = fmt.dur(now - Number(n.dataset.start)); });
         const t = C.pane.querySelector('[data-turn-elapsed]');
         if (t && C.turn.start) t.textContent = fmt.dur(now - C.turn.start);
     };
@@ -1758,7 +1759,8 @@ views.chat = (() => {
     const paintLive = () => {
         if (!C) return;
         const markup = liveHtml();
-        document.querySelectorAll('[data-p-live]').forEach((el) => paint(el, markup));
+        C.liveRoots = [...document.querySelectorAll('[data-p-live]')];
+        C.liveRoots.forEach((el) => paint(el, markup));
     };
 
     const slash = {
