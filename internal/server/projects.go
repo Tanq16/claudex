@@ -207,6 +207,7 @@ type startRequest struct {
 	Connectors     bool     `json:"connectors"`
 	Repo           string   `json:"repo"`
 	ForeignChoice  string   `json:"foreignChoice"`
+	InitGit        bool     `json:"initGit"`
 }
 
 func launchMode(mode string, continueLast bool) (string, bool, error) {
@@ -350,7 +351,16 @@ func (s *Server) prepareSource(r *http.Request, req startRequest, dir string) er
 		return fail(http.StatusConflict, "%s already exists", s.abbrev(dir))
 	}
 	if req.Source == "empty" {
-		return os.Mkdir(dir, 0o755)
+		if err := os.Mkdir(dir, 0o755); err != nil || !req.InitGit {
+			return err
+		}
+		cmd := exec.CommandContext(r.Context(), "git", "init", "-b", "main")
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			os.RemoveAll(dir)
+			return fmt.Errorf("git init in %s failed: %s", s.abbrev(dir), cmp.Or(strings.TrimSpace(string(out)), err.Error()))
+		}
+		return nil
 	}
 	if !repoName.MatchString(req.Repo) {
 		return fail(http.StatusBadRequest, "repo must look like owner/name")

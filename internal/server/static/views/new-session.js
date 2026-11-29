@@ -24,6 +24,7 @@ views.newSession = (() => {
             source: 'existing',
             dir: prefill.name || '',
             emptyName: '',
+            initGit: true,
             repo: '',
             cloneName: '',
             cloneTouched: false,
@@ -211,7 +212,10 @@ views.newSession = (() => {
                 return `<div data-region="select" class="flex flex-col gap-2">${selectHtml()}</div>
                     <div data-region="dir-info" class="flex flex-col gap-3">${dirInfoHtml()}</div>`;
             }
-            if (s.source === 'empty') return nameField('empty-name', s.emptyName, 'my-new-project', 'Creates');
+            if (s.source === 'empty') {
+                return `${nameField('empty-name', s.emptyName, 'my-new-project', 'Creates')}
+                    <span class="-mx-3 block">${ui.switch({ name: 'ns-init-git', label: 'Initialize git', hint: 'Runs git init -b main in the new directory', checked: s.initGit })}</span>`;
+            }
             return `
                 <p class="flex items-center gap-2.5 px-1 text-sm text-subtext0">
                     <i class="fab fa-github text-[16px] text-overlay1"></i>
@@ -489,6 +493,7 @@ views.newSession = (() => {
                 presets: library().map((p) => p.name).filter((n) => s.presets.has(n)),
                 mcp: [...s.mcp],
                 connectors: s.connectors,
+                initGit: s.initGit,
             };
             if (attached()) {
                 if (s.model) req.model = s.model;
@@ -531,6 +536,8 @@ views.newSession = (() => {
                 paintTargetDependents();
             } else if (name === 'ns-foreign') {
                 s.foreignChoice = value;
+            } else if (name === 'ns-init-git') {
+                s.initGit = value;
             } else if (name === 'ns-account') {
                 s.account = value;
             } else if (name === 'ns-session-mode') {
