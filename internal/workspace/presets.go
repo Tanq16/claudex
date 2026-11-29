@@ -41,25 +41,6 @@ type manifest struct {
 	Skills      []string `yaml:"skills"`
 }
 
-func Extract(srcFS fs.FS, root, dir string) error {
-	entries, err := fs.ReadDir(srcFS, root)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, configModes.dir); err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		if err := installTree(srcFS, root+"/"+e.Name(), filepath.Join(dir, e.Name()), configModes); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func ListPresets(localDir, remoteDir string) []Preset {
 	found := presetsIn(localDir, "")
 	for _, slug := range subdirs(remoteDir) {

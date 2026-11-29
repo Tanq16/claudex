@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,18 +33,15 @@ func Applied(root string) bool {
 	return err == nil && info.IsDir()
 }
 
-func ApplyBase(root string, base []byte, skillsDir string) error {
-	names := skillNames(skillsDir)
-	for _, name := range names {
-		if err := removeCopy(filepath.Join(SkillsPath(root), name)); err != nil {
+func ApplyLayout(root string) error {
+	if err := os.MkdirAll(SkillsPath(root), projectModes.dir); err != nil {
+		return err
+	}
+	agents := filepath.Join(root, AgentsFile)
+	if _, err := os.Lstat(agents); errors.Is(err, fs.ErrNotExist) {
+		if err := writeFileAtomic(agents, nil, projectModes.file); err != nil {
 			return err
 		}
-	}
-	if err := LinkSkills(root, skillsDir, names); err != nil {
-		return err
-	}
-	if err := UpsertSection(root, "", string(base)); err != nil {
-		return err
 	}
 	if err := ensureLink(filepath.Join(root, ClaudeFile), AgentsFile); err != nil {
 		return err
@@ -135,9 +133,6 @@ func cleanAgentsFile(root string) error {
 }
 
 func markers(name string) (open, closing string) {
-	if name == "" {
-		return openPrefix + "base -->", closePrefix + "base -->"
-	}
 	return openPrefix + "preset:" + name + " -->", closePrefix + "preset -->"
 }
 
@@ -204,14 +199,6 @@ func ensureLink(link, target string) error {
 		}
 	}
 	return os.Symlink(target, link)
-}
-
-func removeCopy(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&os.ModeSymlink != 0 {
-		return nil
-	}
-	return os.RemoveAll(path)
 }
 
 func removeIfLink(path string) error {

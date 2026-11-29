@@ -68,7 +68,7 @@ views.newSession = (() => {
         const multiAccount = () => state().accounts.length > 1;
         const defaultAccount = () => (state().accounts.find((a) => a.isDefault) || state().accounts[0])?.dir || '';
         const library = () => [
-            ...state().presets.builtin.map((p) => ({ name: p.name, hint: p.description })),
+            ...state().presets.local.map((p) => ({ name: p.name, hint: p.description })),
             ...state().presets.remote.map((p) => ({ name: p.name, hint: p.description })),
             ...s.extraPresets,
         ];
@@ -116,7 +116,7 @@ views.newSession = (() => {
             for (const name of p?.presets || []) {
                 if (!known.has(name)) s.extraPresets.push({ name, hint: 'Applied to this project' });
             }
-            s.presets = new Set(p ? p.presets : state().presets.builtin.filter((b) => b.defaultOn).map((b) => b.name));
+            s.presets = new Set(p ? p.presets : []);
             s.mcp = new Set(p ? p.mcp : []);
             s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
@@ -283,7 +283,9 @@ views.newSession = (() => {
                 </span>`;
         };
 
-        const presetListHtml = () => `<ul class="-mx-3 flex flex-col">${library().map((p) => `<li>${ui.checkbox({ name: `ns-preset:${p.name}`, label: p.name, hint: p.hint, checked: s.presets.has(p.name) })}</li>`).join('')}</ul>`;
+        const presetListHtml = () => (library().length
+            ? `<ul class="-mx-3 flex flex-col">${library().map((p) => `<li>${ui.checkbox({ name: `ns-preset:${p.name}`, label: p.name, hint: p.hint, checked: s.presets.has(p.name) })}</li>`).join('')}</ul>`
+            : note('muted', 'info', 'No presets yet. Track one in Settings.'));
 
         const presetButton = () => ui.button(s.presetPending ? 'Checking' : 'Add', { icon: s.presetPending ? 'loader-circle' : 'plus', spin: s.presetPending, type: 'submit', disabled: s.presetPending });
 

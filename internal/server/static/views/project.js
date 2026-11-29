@@ -1126,13 +1126,6 @@
     };
 
 
-    const errorLine = '<p data-form-error class="hidden rounded-2xl bg-red/10 px-4 py-2.5 text-sm text-red"></p>';
-    const showError = (root, msg) => {
-        const el = root.querySelector('[data-form-error]');
-        el.textContent = msg;
-        el.classList.remove('hidden');
-    };
-
     const clearInvalid = (m) => m.el.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target); });
 
     const openNewFile = () => {
@@ -1344,20 +1337,20 @@
 
     const openPresets = () => {
         const p = project();
-        const { builtin, remote } = store.state.presets;
+        const { local, remote } = store.state.presets;
         const group = (label, list) => (list.length ? `<h3 class="${ui.cls.label} mt-2 mb-1 px-3">${label}</h3>${list.map((x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: x.description, checked: p.presets.includes(x.name) })).join('')}` : '');
+        const groups = local.length || remote.length ? `${group('Local', local)}${group('Tracked remote', remote)}` : ui.empty({ icon: 'package-open', title: 'No presets', hint: 'Track a preset in Settings.', fill: false });
         const m = ui.modal.open({
             title: 'Presets',
             icon: 'layers',
-            body: `<div class="flex flex-col pt-1">${group('Built-in', builtin)}${group('Tracked remote', remote)}<div class="mt-3">${errorLine}</div></div>`,
+            body: `<div class="flex flex-col pt-1">${groups}</div>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Apply presets', { icon: 'check', variant: 'primary', attrs: 'data-submit' })}`,
         });
         m.el.querySelector('[data-modal-cancel]').addEventListener('click', () => m.close());
         m.el.querySelector('[data-submit]').addEventListener('click', async () => {
-            const list = [...builtin, ...remote].map((x) => x.name).filter((n) => ui.value(m.el, `preset:${n}`));
-            if (!list.length) return showError(m.el, 'Pick at least one preset.');
+            const list = [...local, ...remote].map((x) => x.name).filter((n) => ui.value(m.el, `preset:${n}`));
             m.close();
-            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list), { success: `Applied ${list.join(', ')}` });
+            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
             if (r.ok) offerRestart('The instruction files and skills changed.');
         });
     };
@@ -1389,9 +1382,9 @@
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
-            message: `Deletes <span class="font-mono text-text">.agents/</span>, <span class="font-mono text-text">AGENTS.md</span>, <span class="font-mono text-text">CLAUDE.md</span>, and <span class="font-mono text-text">.claude/skills</span> from ${ui.esc(S.name)}. The resume file is stashed under <span class="font-mono text-text">~/.config/claudex</span> first, so you can restore it.`,
+            message: `Deletes <span class="font-mono text-text">.agents/</span>, <span class="font-mono text-text">AGENTS.md</span>, <span class="font-mono text-text">CLAUDE.md</span>, and <span class="font-mono text-text">.claude/skills</span> from ${ui.esc(S.name)}. A resume file, if there is one, is stashed under <span class="font-mono text-text">~/.config/claudex</span> first, so you can restore it.`,
         });
-        if (yes) runBusy('clean', 'clean-cwd', () => api.cleanCwd(S.name), { success: 'Cleaned. The resume file is stashed.' });
+        if (yes) runBusy('clean', 'clean-cwd', () => api.cleanCwd(S.name), { success: (r) => (r.stashed ? 'Cleaned. The resume file is stashed.' : 'Cleaned.') });
     };
 
     const restoreResume = async () => {

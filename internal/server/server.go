@@ -19,7 +19,6 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/attached"
-	"github.com/tanq16/claudex/internal/embedded"
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/plugins"
@@ -87,9 +86,6 @@ func (s *Server) Setup() error {
 	}
 	s.root = root
 
-	if err := workspace.Extract(embedded.DefaultSkillsFS, "default-skills", paths.BaseSkillsDir(home)); err != nil {
-		return fmt.Errorf("laying down the base skills: %w", err)
-	}
 	if err := workspace.EnsureRemotePresets(paths.RemotePresetsDir(home)); err != nil {
 		return fmt.Errorf("creating the remote presets directory: %w", err)
 	}

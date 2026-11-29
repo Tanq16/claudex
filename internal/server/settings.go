@@ -37,10 +37,9 @@ type accountSettings struct {
 	Projects      int                  `json:"projects"`
 }
 
-type builtinPreset struct {
+type localPreset struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	DefaultOn   bool   `json:"defaultOn"`
 }
 
 type remotePreset struct {
@@ -51,8 +50,8 @@ type remotePreset struct {
 }
 
 type presetsView struct {
-	Builtin []builtinPreset `json:"builtin"`
-	Remote  []remotePreset  `json:"remote"`
+	Local  []localPreset  `json:"local"`
+	Remote []remotePreset `json:"remote"`
 }
 
 func (s *Server) accounts() []accountView {
@@ -68,23 +67,11 @@ func (s *Server) accounts() []accountView {
 	return views
 }
 
-func baseDescription() string {
-	entries, _ := fs.ReadDir(embedded.DefaultSkillsFS, "default-skills")
-	names := []string{"AGENTS.md base rules"}
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	return strings.Join(names, ", ")
-}
-
 func (s *Server) presets(st *state.State) presetsView {
-	view := presetsView{
-		Builtin: []builtinPreset{{Name: workspace.BasePreset, Description: baseDescription(), DefaultOn: true}},
-		Remote:  []remotePreset{},
-	}
+	var view presetsView
 	for _, p := range workspace.ListPresets(paths.PresetsDir(s.home), paths.RemotePresetsDir(s.home)) {
 		if !strings.Contains(p.Ref, "/") {
-			view.Builtin = append(view.Builtin, builtinPreset{Name: p.Ref, Description: p.Description})
+			view.Local = append(view.Local, localPreset{Name: p.Ref, Description: p.Description})
 			continue
 		}
 		tracked := st.RemotePresets[p.Ref]
@@ -170,9 +157,6 @@ func (s *Server) handleValidatePreset(r *http.Request) (any, error) {
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	if name == "" {
 		return map[string]any{"ok": false, "name": name, "error": "Enter a preset name"}, nil
-	}
-	if name == workspace.BasePreset {
-		return map[string]any{"ok": true, "name": name}, nil
 	}
 	p, err := workspace.FindPreset(paths.PresetsDir(s.home), paths.RemotePresetsDir(s.home), name)
 	if err == nil {

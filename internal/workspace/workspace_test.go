@@ -47,19 +47,19 @@ func TestUpsert(t *testing.T) {
 }
 
 func TestStripSections(t *testing.T) {
-	baseOpen, baseClose := markers("")
+	goOpen, goClose := markers("go")
 	devOpen, devClose := markers("dev")
 
-	body := "mine\n\n" + baseOpen + "\n\nbase\n\n" + baseClose + "\n\n" + devOpen + "\n\ndev\n\n" + devClose + "\n\nalso mine\n"
+	body := "mine\n\n" + goOpen + "\n\ngo\n\n" + goClose + "\n\n" + devOpen + "\n\ndev\n\n" + devClose + "\n\nalso mine\n"
 	if got := stripSections(body); got != "mine\n\nalso mine\n" {
 		t.Fatalf("stripSections() = %q, want the user's prose only", got)
 	}
-	if got := strings.TrimSpace(stripSections(baseOpen + "\n\nbase\n\n" + baseClose + "\n")); got != "" {
+	if got := strings.TrimSpace(stripSections(goOpen + "\n\ngo\n\n" + goClose + "\n")); got != "" {
 		t.Fatalf("stripSections() left %q for a file claudex wrote entirely", got)
 	}
 }
 
-func TestPreflightBase(t *testing.T) {
+func TestPreflightLayout(t *testing.T) {
 	claudeSkills := filepath.Join(ClaudeDir, SkillsDir)
 
 	tests := []struct {
@@ -94,36 +94,36 @@ func TestPreflightBase(t *testing.T) {
 			tt.setup(t, root)
 
 			var paths []string
-			for _, c := range PreflightBase(root) {
+			for _, c := range PreflightLayout(root) {
 				paths = append(paths, c.Path)
 			}
 			if !slices.Equal(paths, tt.want) {
-				t.Fatalf("PreflightBase() = %v, want %v", paths, tt.want)
+				t.Fatalf("PreflightLayout() = %v, want %v", paths, tt.want)
 			}
 		})
 	}
 }
 
-func TestPreflightBaseRefusesWhatApplyBaseCannotFinish(t *testing.T) {
+func TestPreflightLayoutRefusesWhatApplyLayoutCannotFinish(t *testing.T) {
 	root := t.TempDir()
 	mustWrite(t, filepath.Join(root, ClaudeFile), "my rules\n")
 
-	conflicts := PreflightBase(root)
+	conflicts := PreflightLayout(root)
 	if len(conflicts) != 1 || conflicts[0].Path != ClaudeFile {
-		t.Fatalf("PreflightBase() = %v, want the CLAUDE.md conflict alone", conflicts)
+		t.Fatalf("PreflightLayout() = %v, want the CLAUDE.md conflict alone", conflicts)
 	}
-	if err := ApplyBase(root, []byte("base"), demoSkills(t)); err == nil {
-		t.Fatal("ApplyBase() succeeded where preflight found a conflict")
+	if err := ApplyLayout(root); err == nil {
+		t.Fatal("ApplyLayout() succeeded where preflight found a conflict")
 	}
 }
 
-func TestPreflightBaseAcceptsAnAlreadyAppliedDirectory(t *testing.T) {
+func TestPreflightLayoutAcceptsAnAlreadyAppliedDirectory(t *testing.T) {
 	root := t.TempDir()
-	if err := ApplyBase(root, []byte("base"), demoSkills(t)); err != nil {
-		t.Fatalf("ApplyBase() error = %v", err)
+	if err := ApplyLayout(root); err != nil {
+		t.Fatalf("ApplyLayout() error = %v", err)
 	}
-	if got := PreflightBase(root); got != nil {
-		t.Fatalf("PreflightBase() after apply = %v, want none", got)
+	if got := PreflightLayout(root); got != nil {
+		t.Fatalf("PreflightLayout() after apply = %v, want none", got)
 	}
 }
 
@@ -138,13 +138,6 @@ func TestPreflightPreset(t *testing.T) {
 	if len(got) != 1 || got[0].Path != want {
 		t.Fatalf("PreflightPresetSkills() = %v, want %s alone", got, want)
 	}
-}
-
-func demoSkills(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "demo", "SKILL.md"), "demo\n")
-	return dir
 }
 
 func mustDir(t *testing.T, path string) {

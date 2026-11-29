@@ -1,12 +1,6 @@
 package embedded
 
-import "embed"
+import _ "embed"
 
 //go:embed statusline.sh
 var StatuslineScript []byte
-
-//go:embed agents/AGENTS.base.md
-var AgentsBase []byte
-
-//go:embed all:default-skills
-var DefaultSkillsFS embed.FS
