@@ -5,10 +5,10 @@ import (
 	"os"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
-	"github.com/tanq16/claudex/utils"
 )
 
 var AppVersion = "dev-build"
@@ -16,12 +16,10 @@ var AppVersion = "dev-build"
 var debugFlag bool
 
 var rootCmd = &cobra.Command{
-	Use:     "claudex",
-	Short:   "Run Claude Code across accounts and projects from a CLI and a local web UI",
-	Version: AppVersion,
-	CompletionOptions: cobra.CompletionOptions{
-		HiddenDefaultCmd: true,
-	},
+	Use:               "claudex",
+	Short:             "Run Claude Code across accounts and projects from a local web UI",
+	Version:           AppVersion,
+	CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
 }
 
 func Execute() {
@@ -33,31 +31,19 @@ func Execute() {
 func setupLogs() {
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
 	var out io.Writer = os.Stdout
-	if utils.StdoutIsTerminal {
+	if term.IsTerminal(os.Stdout.Fd()) {
 		out = zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.DateTime}
 	}
 	log.Logger = zerolog.New(out).With().Timestamp().Logger()
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)
 	if debugFlag {
 		zerolog.SetGlobalLevel(zerolog.DebugLevel)
-		utils.GlobalDebugFlag = true
 	}
 }
 
 func init() {
 	rootCmd.SetHelpCommand(&cobra.Command{Hidden: true})
-
 	rootCmd.PersistentFlags().BoolVar(&debugFlag, "debug", false, "Enable debug logging")
-
 	cobra.OnInitialize(setupLogs)
-
-	rootCmd.AddCommand(switchCmd)
-	rootCmd.AddCommand(launchCmd)
-	rootCmd.AddCommand(configureCmd)
-	rootCmd.AddCommand(applyCmd)
-	rootCmd.AddCommand(applyPresetCmd)
-	rootCmd.AddCommand(createPresetCmd)
-	rootCmd.AddCommand(pullPresetCmd)
-	rootCmd.AddCommand(cleanCwdCmd)
 	rootCmd.AddCommand(serveCmd)
 }
