@@ -268,6 +268,7 @@ views.chat = (() => {
             try {
                 if (item.name === 'reset') await applyReset(item.data, item.id);
                 else if (item.name === 'session') applySnapshot(item.data);
+                else if (item.name === 'thinking') system.thinking_tokens(item.data);
                 else if (accept(item.id)) {
                     record(item);
                     dispatch(item);
@@ -1067,6 +1068,7 @@ views.chat = (() => {
         },
         thinking_tokens(m) {
             C.thinking = m.estimated_tokens || 0;
+            if (C.activity === 'Thinking') return showThinking();
             C.activity = 'Thinking';
             renderStatus();
         },
@@ -1673,7 +1675,7 @@ views.chat = (() => {
             const label = snap.status === 'compacting' ? 'Compacting' : C.activity || 'Working';
             left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span class="min-w-0 truncate bg-linear-to-r from-subtext0 via-text to-subtext0 bg-[length:200%_100%] bg-clip-text text-transparent [animation:shimmer_2.4s_linear_infinite]">${ui.esc(label)}</span>
                 <span data-turn-elapsed class="shrink-0 text-overlay1 tabular-nums"></span>
-                ${C.thinking ? `<span class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-lucide="arrow-down" class="size-3"></i>${fmt.tokens(C.thinking)}</span>` : ''}`;
+                <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-lucide="arrow-down" class="size-3"></i><span></span></span>`;
         } else if (state === 'starting') {
             left = `${ui.spinner('size-3.5 shrink-0 text-overlay1')}<span class="text-overlay1">Starting claude</span>`;
         }
@@ -1690,7 +1692,15 @@ views.chat = (() => {
             C.log.toggleAttribute('data-status', !!html);
             if (html && C.stick) scrollDown();
         }
+        showThinking();
         tick();
+    };
+
+    const showThinking = () => {
+        const el = $('[data-thinking]');
+        if (!el) return;
+        el.hidden = !C.thinking;
+        el.lastElementChild.textContent = fmt.tokens(C.thinking);
     };
 
     const fiveHour = () => C.snap?.limits?.unifiedWindows?.five_hour;

@@ -82,6 +82,7 @@ const live = (() => {
             s.handler?.('reset', data, s.lastId);
         });
         listen('session', (data) => s.handler?.('session', data, ''));
+        listen('thinking', (data) => s.handler?.('thinking', data, ''));
         for (const name of ['message', 'approval']) {
             listen(name, (data, e) => {
                 s.lastId = e.lastEventId;

@@ -27,6 +27,7 @@ const (
 	drainGrace     = 3 * time.Second
 	stderrTail     = 8 << 10
 	contextTimeout = 30 * time.Second
+	thinkingEvery  = time.Second
 )
 
 var (
@@ -102,6 +103,10 @@ type Session struct {
 	subs     map[*Subscription]struct{}
 	waiting  map[string]chan reply
 	shutdown bool
+
+	thinkingLine  []byte
+	thinkingSent  time.Time
+	thinkingTimer *time.Timer
 }
 
 func spawn(h *Host, cfg Config) (*Session, error) {
@@ -295,6 +300,10 @@ func (s *Session) handle(line []byte) {
 		if ignored[h.Subtype] {
 			return
 		}
+		if h.Subtype == "thinking_tokens" {
+			s.thinking(line)
+			return
+		}
 		kind += "/" + h.Subtype
 	case "user":
 		rewritten, err := s.host.images.Rewrite(line)
@@ -305,6 +314,7 @@ func (s *Session) handle(line []byte) {
 	}
 
 	s.mu.Lock()
+	s.thinkingLine = nil
 	c := s.r.reduce(kind, line)
 	s.publishLocked(s.log.append("message", line, c.anchor))
 	if c.reset {
@@ -330,6 +340,33 @@ func (s *Session) handle(line []byte) {
 	if kind == "result" {
 		go s.refreshSettings()
 	}
+}
+
+func (s *Session) thinking(line []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.thinkingLine = line
+	if s.thinkingTimer != nil {
+		return
+	}
+	if wait := thinkingEvery - time.Since(s.thinkingSent); wait > 0 {
+		s.thinkingTimer = time.AfterFunc(wait, func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.thinkingTimer = nil
+			s.flushThinkingLocked()
+		})
+		return
+	}
+	s.flushThinkingLocked()
+}
+
+func (s *Session) flushThinkingLocked() {
+	if s.thinkingLine == nil {
+		return
+	}
+	s.publishLocked(Event{Name: "thinking", Data: s.thinkingLine})
+	s.thinkingLine, s.thinkingSent = nil, time.Now()
 }
 
 func (s *Session) deliver(line []byte) {
