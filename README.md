@@ -10,7 +10,7 @@
 
 ClaudeX is an opinionated companion for Claude Code. It runs sessions across your Claude accounts from one local web UI, and keeps every instruction and skill inside the project.
 
-<img src=".github/assets/philosophy.jpg" alt="ClaudeX philosophy" width="100%" />
+<img src=".github/assets/philosophy.png" alt="ClaudeX philosophy" width="100%" />
 
 ## Security
 
@@ -30,9 +30,8 @@ Built to run Claude Code work from one page:
 And kept deliberately small:
 
 - **Instructions and skills only.** `AGENTS.md` and skills drive every chat and subagent.
-- **Presets.** Skills plus an `AGENTS.md` partial, kept once and linked into projects.
+- **Presets.** Skills, rules, and MCP servers you own, kept once and linked into projects.
 - **No extras.** No hooks, custom agents, memory, or global skills. The only plugin wires language servers.
-- **Summaries over compaction.** The `session-summary` skill replaces auto-compaction.
 - **Project-local.** Skills, instructions, and `.mcp.json` stay in the project, hidden from git.
 
 ## Screenshots
@@ -118,8 +117,17 @@ claudex serve --root ~/code  # http://127.0.0.1:8080
 
 The rest of `serve` is in [docs/serve.md](docs/serve.md).
 
+### Presets
+
+A preset is a directory you write or track from a git repository. claudex ships none. A preset holds any of:
+
+- Skills, linked into the project's `.agents/skills/`.
+- An `AGENTS.partial.md`, written as its own section of the project's `AGENTS.md`.
+- An `mcp.json`, merged into the project's `.mcp.json`.
+
+A local preset is a directory under `~/.config/claudex/presets/`. Settings tracks one from `owner/repo` or a git URL and pulls it again before each apply. [docs/presets.md](docs/presets.md) covers the layout, `preset.yaml`, and what applying does.
+
 ## Notes
 
 - **Accounts** are `~/.claude` and every `~/.claudeN`, such as `~/.claude2`.
-- **Presets** bundle skills, `AGENTS.md` rules, and MCP servers. [docs/presets.md](docs/presets.md) covers writing one.
 - **Another repo's agent files** stay in your working tree when the repository tracks them. [docs/foreign-agent-files.md](docs/foreign-agent-files.md) covers the sparse-checkout that removes them.
