@@ -71,7 +71,7 @@ func Apply(cfg ApplyConfig) error {
 	if err := ApplyBase(cfg.Root, cfg.Base, cfg.BaseSkills); err != nil {
 		return err
 	}
-	if _, _, err := WriteGitExclude(cfg.Root); err != nil {
+	if err := WriteGitExclude(cfg.Root); err != nil {
 		return err
 	}
 	if err := PruneDeadSkillLinks(cfg.Root); err != nil {

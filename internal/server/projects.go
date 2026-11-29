@@ -720,6 +720,5 @@ func (s *Server) writeProjectMCP(dir string, names []string, custom []mcp.Entry)
 	if err := mcp.WriteProject(dir, servers); err != nil {
 		return err
 	}
-	_, _, err = workspace.WriteGitExclude(dir)
-	return err
+	return workspace.WriteGitExclude(dir)
 }

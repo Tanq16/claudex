@@ -116,8 +116,7 @@ func Clean(root string) error {
 		return err
 	}
 	if _, err := os.Lstat(filepath.Join(root, MCPFile)); err == nil {
-		_, _, err := WriteGitExclude(root)
-		return err
+		return WriteGitExclude(root)
 	}
 	return StripGitExclude(root)
 }
@@ -222,10 +221,10 @@ func removeIfLink(path string) error {
 	return os.Remove(path)
 }
 
-func WriteGitExclude(root string) (string, bool, error) {
+func WriteGitExclude(root string) error {
 	path, prefix, ok, err := gitExcludePath(root)
 	if err != nil || !ok {
-		return "", false, err
+		return err
 	}
 	block := excludeBegin + "\n" + strings.Join([]string{
 		prefix + AgentsFile,
@@ -239,10 +238,7 @@ func WriteGitExclude(root string) (string, bool, error) {
 	if body != "" {
 		body = strings.TrimRight(body, "\n") + "\n"
 	}
-	if err := writeFileAtomic(path, []byte(body+block), projectModes.file); err != nil {
-		return "", false, err
-	}
-	return path, true, nil
+	return writeFileAtomic(path, []byte(body+block), projectModes.file)
 }
 
 func StripGitExclude(root string) error {

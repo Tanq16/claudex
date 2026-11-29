@@ -51,8 +51,7 @@ func MergePresetMCP(root string, p *Preset) error {
 	if err := mcp.WriteProject(root, project); err != nil {
 		return err
 	}
-	_, _, err = WriteGitExclude(root)
-	return err
+	return WriteGitExclude(root)
 }
 
 func removePresetMCP(root string, p *Preset) error {
