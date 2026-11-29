@@ -27,7 +27,7 @@ An invocation with no argument, or an unrecognized one, is a request to say whic
 
 One file, holding the current session at the top and the sessions before it, compressed, below. Create the directories if they are missing.
 
-`.agents/` is already excluded from git in a project `claudex apply` has been run in, so the file never reaches a commit. Outside such a project, write it anyway and say in one line that the path is not excluded, so the user can decide before it shows up in `git status`.
+`.agents/` is already excluded from git in a project ClaudeX has applied presets to, so the file never reaches a commit. Outside such a project, write it anyway and say in one line that the path is not excluded, so the user can decide before it shows up in `git status`.
 
 ## pause
 
