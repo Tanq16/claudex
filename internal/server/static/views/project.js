@@ -786,6 +786,19 @@
         } catch {}
     };
 
+    const refreshSoon = async () => {
+        const cur = S;
+        if (cur.refreshing) {
+            cur.refreshAgain = true;
+            return;
+        }
+        cur.refreshing = true;
+        cur.refreshAgain = false;
+        await Promise.all([loadGit(), loadTree(), new Promise((r) => setTimeout(r, 2000))]);
+        cur.refreshing = false;
+        if (cur.refreshAgain && S === cur) refreshSoon();
+    };
+
     const setDrawer = (open) => {
         if (S.tier !== 'mobile') return;
         S.drawer = open;
@@ -832,7 +845,7 @@
     };
 
     const mountCenter = () => {
-        if (S.centerMode === 'attached') views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: loadTree });
+        if (S.centerMode === 'attached') views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon });
         renderPaneSwitch();
         const content = $('[data-p-content]');
         content.addEventListener('click', markdownLinks);
@@ -1504,8 +1517,10 @@
                 pane: 'chat',
                 git: null,
                 treeSeq: 0,
+                refreshing: false,
+                refreshAgain: false,
                 poll: setInterval(() => {
-                    if (document.visibilityState !== 'visible') return;
+                    if (document.visibilityState !== 'visible' || S.centerMode === 'attached') return;
                     loadGit();
                     loadTree();
                 }, 60000),

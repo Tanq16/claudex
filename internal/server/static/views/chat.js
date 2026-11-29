@@ -19,6 +19,7 @@ views.chat = (() => {
     const HIDDEN = new Set(['TaskList', 'TaskGet', 'AskUserQuestion', 'ExitPlanMode']);
     const TODO_TOOLS = new Set(['TaskCreate', 'TaskUpdate']);
     const AGENT_TOOLS = new Set(['Agent', 'Task']);
+    const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash']);
     const CONTEXT_TONES = { system_prompt: 'blue', system_tools: 'sapphire', mcp_tools: 'teal', custom_agents: 'pink', memory_files: 'peach', skills: 'yellow', messages: 'mauve', compact_buffer: 'overlay0' };
     const AGENT_TONES = ['sapphire', 'teal', 'pink', 'lavender'];
     const EFFORTS = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
@@ -315,11 +316,13 @@ views.chat = (() => {
         if (events.length && parseId(events[0].id)[1] > C.seq + 1) return false;
         C.init = data.init || C.init;
         C.snap = data.session;
+        C.backlog = true;
         for (const ev of events) {
             if (!accept(ev.id)) continue;
             record(ev);
             safe(() => dispatch({ name: ev.event, data: ev.data }));
         }
+        C.backlog = false;
         for (const raw of C.snap.pending || []) {
             if (!C.approvals.has(raw.request_id)) safe(() => approval(raw));
         }
@@ -705,6 +708,7 @@ views.chat = (() => {
         if (!row) return;
         const r = m.tool_use_result && typeof m.tool_use_result === 'object' ? m.tool_use_result : {};
         const { block, el } = row;
+        if (FILE_TOOLS.has(block.name) && !C.replaying && !C.backlog) C.hooks.onFileChange?.();
         const state = el.querySelector('[data-state]');
         const meta = el.querySelector('[data-meta]');
         const detail = el.querySelector('[data-detail]');
