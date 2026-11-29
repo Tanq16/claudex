@@ -877,7 +877,7 @@ views.settings = (() => {
             icon: 'wand-sparkles',
             confirmLabel: 'Apply defaults',
             message: account.settingsFound
-                ? `Sets ${plural(account.drift.length, 'drifted key')} in ${target} to the configure defaults.`
+                ? `Sets ${plural(account.drift.length, 'drifted key')} in ${target} to the defaults.`
                 : `Creates ${target} with the ${plural(s.data.defaultsCount, 'active default')}.`,
         });
         if (ok) await run(`apply:${dir}`, 'Apply defaults', () => api.applyDefaults(dir), `${dir} matches the defaults`);
