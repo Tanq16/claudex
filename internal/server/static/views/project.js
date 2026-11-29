@@ -170,9 +170,10 @@
 
     const expandTo = (path) => {
         const parts = path.split('/');
-        const before = S.expanded.size;
-        for (let i = 1; i < parts.length; i++) S.expanded.add(parts.slice(0, i).join('/'));
-        return S.expanded.size !== before;
+        for (let i = 1; i < parts.length; i++) {
+            const dir = parts.slice(0, i).join('/');
+            if (!S.expanded.has(dir)) setExpanded(dir, true);
+        }
     };
 
     const busyButton = (key, label, opts) => ui.button(label, {
@@ -284,58 +285,125 @@
         if (isAttached(p)) views.chat.paintLive();
     };
 
-    const treeRows = (node, depth) => node.children.map((c) => {
-        const pad = `style="padding-left:${depth * 14 + 8}px"`;
+    const treeRow = (c) => {
+        const pad = `style="padding-left:${(c.path.split('/').length - 1) * 14 + 8}px"`;
         const selected = c.path === S.selected ? 'data-selected' : '';
         const base = `flex h-8 w-full items-center gap-2 rounded-xl pr-2 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 ${ui.cls.focus} data-selected:bg-surface0 data-selected:text-text data-drop:bg-mauve/15 data-drop:text-mauve ${c.ignored ? 'opacity-60' : ''}`;
         const [label, tone] = CHANGES[c.change] || [];
         const name = `<span class="${ui.cls.rowText} ${tone ? `text-${tone}` : ''}">${ui.esc(c.name)}</span>`;
         if (c.type === 'dir') {
             const open = S.expanded.has(c.path);
-            return `<li role="treeitem" aria-expanded="${open}">
-                <button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" data-tree-dir="${ui.esc(c.path)}" tabindex="-1" class="${base}" ${pad}>
+            return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" data-tree-dir="${ui.esc(c.path)}" tabindex="-1" class="${base}" ${pad}>
                     <i data-lucide="chevron-right" data-chevron class="size-3.5 shrink-0 text-overlay0 transition-transform duration-150 ${open ? 'rotate-90' : ''}"></i>
                     <i data-lucide="folder" data-closed class="size-4 shrink-0 text-overlay1 ${open ? 'hidden' : ''}"></i>
                     <i data-lucide="folder-open" data-open class="size-4 shrink-0 text-overlay1 ${open ? '' : 'hidden'}"></i>
                     ${name}
                     ${tone ? `<span data-tip="Uncommitted changes" class="ml-auto grid w-3 shrink-0 place-items-center">${ui.dot(tone)}</span>` : ''}
-                </button>
-                <ul role="group" ${open ? '' : 'hidden'}>${treeRows(c, depth + 1)}</ul>
-            </li>`;
+                </button>`;
         }
         const [icon, iconTone] = fileIcon(c);
-        return `<li role="treeitem">
-            <button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="${selected ? 0 : -1}" ${selected} class="${base}" ${pad}>
+        return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} class="${base}" ${pad}>
                 <span class="size-3.5 shrink-0"></span>
                 <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone}"></i>
                 ${name}
                 ${c.type === 'symlink' ? `<span class="flex min-w-0 shrink items-center gap-1 text-xs text-overlay0"><i data-lucide="arrow-right" class="size-3 shrink-0"></i><span class="truncate font-mono">${ui.esc(c.target)}</span></span>` : ''}
                 ${tone ? `<span data-tip="${label}" class="ml-auto w-3 shrink-0 text-center font-mono text-[11px] font-medium text-${tone}">${c.change}</span>` : ''}
-            </button>
-        </li>`;
-    }).join('');
+            </button>`;
+    };
+
+    const treeItem = (c) => {
+        if (c.type !== 'dir') return `<li role="treeitem">${treeRow(c)}</li>`;
+        const open = S.expanded.has(c.path);
+        return `<li role="treeitem" aria-expanded="${open}">${treeRow(c)}${open ? `<ul role="group">${treeRows(c)}</ul>` : ''}</li>`;
+    };
+
+    const treeRows = (node) => node.children.map(treeItem).join('');
+
+    const rowOf = (path) => $(`[data-p-tree-list] [data-path="${CSS.escape(path)}"]`);
+
+    const ensureTabStop = () => {
+        const ul = $('[data-p-tree-list]');
+        if (ul && !ul.querySelector('[tabindex="0"]')) (ul.querySelector('[data-selected]') || ul.querySelector('button'))?.setAttribute('tabindex', '0');
+    };
 
     const renderTree = () => {
         const ul = $('[data-p-tree-list]');
         if (!ul || !S.tree) return;
         const top = ul.scrollTop;
         ul.querySelectorAll(':scope > li').forEach((li) => li.remove());
-        ul.insertAdjacentHTML('afterbegin', S.tree.children.length ? treeRows(S.tree, 0) : `<li class="px-3 py-6 text-center text-sm text-overlay1">No files yet</li>`);
+        ul.insertAdjacentHTML('afterbegin', S.tree.children.length ? treeRows(S.tree) : `<li class="px-3 py-6 text-center text-sm text-overlay1">No files yet</li>`);
         ui.icons(ul);
         ul.scrollTop = top;
-        if (!ul.querySelector('[tabindex="0"]')) ul.querySelector('button')?.setAttribute('tabindex', '0');
+        ensureTabStop();
+    };
+
+    const sameRow = (a, b) => ['kind', 'target', 'ignored', 'change'].every((k) => a[k] === b[k]);
+
+    const patchGroup = (list, prev, next) => {
+        const before = new Map(prev.children.map((c) => [c.path, c]));
+        const items = new Map([...list.children].map((li) => [li.firstElementChild?.dataset.path, li]));
+        const kept = new Set(next.children.map((c) => c.path));
+        for (const [path, li] of items) if (!kept.has(path)) li.remove();
+        let at = null;
+        for (const c of next.children) {
+            const old = before.get(c.path);
+            let li = items.get(c.path);
+            if (!li || old?.type !== c.type) {
+                li?.remove();
+                if (at) at.insertAdjacentHTML('afterend', treeItem(c));
+                else list.insertAdjacentHTML('afterbegin', treeItem(c));
+                li = at ? at.nextElementSibling : list.firstElementChild;
+                ui.icons(li);
+            } else {
+                if ((at ? at.nextElementSibling : list.firstElementChild) !== li) {
+                    if (at) at.after(li);
+                    else list.prepend(li);
+                }
+                const row = li.firstElementChild;
+                if (!sameRow(old, c)) {
+                    row.insertAdjacentHTML('beforebegin', treeRow(c));
+                    const fresh = row.previousElementSibling;
+                    fresh.tabIndex = row.tabIndex;
+                    row.remove();
+                    ui.icons(fresh);
+                }
+                const group = c.type === 'dir' && li.querySelector(':scope > [role="group"]');
+                if (group) patchGroup(group, old, c);
+            }
+            at = li;
+        }
+    };
+
+    const patchTree = (prev) => {
+        const ul = $('[data-p-tree-list]');
+        if (!ul) return;
+        if (!prev.children.length || !S.tree.children.length) {
+            if (prev.children.length !== S.tree.children.length) renderTree();
+            return;
+        }
+        const focused = document.activeElement?.closest?.('[data-p-tree-list] [data-path]')?.dataset.path;
+        patchGroup(ul, prev, S.tree);
+        if (focused && !ul.contains(document.activeElement)) rowOf(focused)?.focus({ preventScroll: true });
+        ensureTabStop();
     };
 
     const setExpanded = (path, open) => {
         if (open) S.expanded.add(path);
         else S.expanded.delete(path);
         const row = $(`[data-tree-dir="${CSS.escape(path)}"]`);
-        if (!row) return;
+        const node = S.index.get(path);
+        if (!row || node?.type !== 'dir') return;
         row.parentElement.setAttribute('aria-expanded', String(open));
-        row.nextElementSibling.hidden = !open;
         row.querySelector('[data-chevron]').classList.toggle('rotate-90', open);
         row.querySelector('[data-closed]').classList.toggle('hidden', open);
         row.querySelector('[data-open]').classList.toggle('hidden', !open);
+        const group = row.nextElementSibling;
+        if (group?.contains(document.activeElement)) row.focus();
+        if (group?.querySelector('[tabindex="0"]')) row.tabIndex = 0;
+        group?.remove();
+        if (!open) return;
+        row.insertAdjacentHTML('afterend', `<ul role="group">${treeRows(node)}</ul>`);
+        ui.icons(row.nextElementSibling);
     };
 
     const markSelected = () => {
@@ -353,7 +421,6 @@
     const revealDir = (path) => {
         expandTo(`${path}/x`);
         S.folder = path;
-        renderTree();
         if (S.tier === 'mobile') setDrawer(true);
         else if (S.panels.tree?.collapsed) S.panels.tree.toggle(false);
         const row = $(`[data-tree-dir="${CSS.escape(path)}"]`);
@@ -372,7 +439,7 @@
         S.selected = path;
         S.folder = dirname(path);
         showPane('file');
-        if (expandTo(path) || !$(`[data-p-tree-list] [data-path="${CSS.escape(path)}"]`)) renderTree();
+        expandTo(path);
         markSelected();
         if (S.tier === 'mobile') setDrawer(false);
         S.loading = true;
@@ -655,25 +722,19 @@
     };
 
     const loadTree = async () => {
+        const cur = S;
+        const seq = ++cur.treeSeq;
         try {
-            const cur = S;
-            const tree = await api.tree(S.name);
-            if (S !== cur) return;
-            S.tree = tree;
-            S.index = indexTree(tree);
+            const tree = await api.tree(cur.name);
+            if (S !== cur || seq !== cur.treeSeq) return;
+            const prev = cur.tree;
+            cur.tree = tree;
+            cur.index = indexTree(tree);
+            if (prev) patchTree(prev);
+            else renderTree();
         } catch (err) {
             ui.toast(`Loading files failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
         }
-    };
-
-    const reloadTree = async () => {
-        const cur = S;
-        const before = JSON.stringify(S.tree);
-        await loadTree();
-        if (S !== cur || !$('[data-project]') || JSON.stringify(S.tree) === before) return;
-        const focused = document.activeElement?.closest?.('[data-p-tree-list] [data-path]')?.dataset.path;
-        renderTree();
-        if (focused) $(`[data-p-tree-list] [data-path="${CSS.escape(focused)}"]`)?.focus();
     };
 
     const PR_STATES = {
@@ -771,7 +832,7 @@
     };
 
     const mountCenter = () => {
-        if (S.centerMode === 'attached') views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: reloadTree });
+        if (S.centerMode === 'attached') views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: loadTree });
         renderPaneSwitch();
         const content = $('[data-p-content]');
         content.addEventListener('click', markdownLinks);
@@ -908,7 +969,6 @@
         } else {
             renderViewer(true);
             loadTree().then(() => {
-                renderTree();
                 if (S.centerMode !== 'attached') openFile(defaultPath());
             });
         }
@@ -1443,10 +1503,11 @@
                 centerMode: 'detached',
                 pane: 'chat',
                 git: null,
+                treeSeq: 0,
                 poll: setInterval(() => {
                     if (document.visibilityState !== 'visible') return;
                     loadGit();
-                    reloadTree();
+                    loadTree();
                 }, 60000),
             };
             document.addEventListener('dragenter', onDragEnter);
@@ -1474,13 +1535,14 @@
             renderSession();
             loadGit();
             const cur = S;
+            const selected = S.selected;
+            const shown = !!selected && !!rowOf(selected);
             await loadTree();
             if (S !== cur || !$('[data-project]')) return;
-            renderTree();
             if (S.centerMode === 'attached' && !S.selected) return;
             const node = S.index.get(S.selected);
             if (!node || node.type === 'dir') return openFile(defaultPath());
-            markSelected();
+            if (!shown || S.selected !== selected) markSelected();
             try {
                 const f = await api.file(S.name, S.selected);
                 if (S !== cur || S.selected !== f.path) return;
