@@ -32,6 +32,7 @@ And kept deliberately small:
 - **Instructions and skills only.** `AGENTS.md` and skills drive every chat and subagent.
 - **Presets.** Skills, rules, and MCP servers you own, kept once and linked into projects.
 - **No extras.** No hooks, custom agents, memory, or global skills. The only plugin wires language servers.
+- **No auto-compaction.** The account defaults turn it off. Set `autoCompactEnabled` to `true` in Settings to turn it back on.
 - **Project-local.** Skills, instructions, and `.mcp.json` stay in the project, hidden from git.
 
 ## Screenshots
