@@ -159,7 +159,7 @@ func presetAt(dir string) (presetSource, error) {
 
 func resolveInRepo(clone, path string) (string, error) {
 	if filepath.IsAbs(path) {
-		return "", fmt.Errorf("--path resolves from the repository root, so it cannot be absolute")
+		return "", fmt.Errorf("the preset path resolves from the repository root, so it cannot be absolute")
 	}
 	dir := filepath.Join(clone, filepath.Clean("/"+path))
 	info, err := os.Stat(dir)
