@@ -669,7 +669,7 @@ views.chat = (() => {
             <button type="button" data-action="chat-detail" class="group flex ${nested ? 'h-7' : 'h-8'} w-full items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
                 <i data-lucide="${icon}" class="size-3.5 shrink-0 text-overlay1"></i>
                 <span class="shrink-0 font-medium text-subtext1">${ui.esc(block.name)}</span>
-                <span data-tip="${ui.esc(block.input?.description || value)}" class="min-w-0 flex-1 truncate font-mono text-xs text-overlay1">${ui.esc(value)}</span>
+                <span data-tip="${ui.esc(block.input?.description || value)}" ${block.input?.description ? '' : 'data-tip-overflow'} class="min-w-0 flex-1 truncate font-mono text-xs text-overlay1">${ui.esc(value)}</span>
                 <span data-meta class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${block.name === 'Bash' ? `<span data-start="${start}"></span>` : ''}</span>
                 <span data-state class="flex w-10 shrink-0 items-center justify-end gap-1 text-xs text-overlay0 tabular-nums">${ui.spinner('size-3.5 text-overlay1')}</span>
             </button>
@@ -894,7 +894,7 @@ views.chat = (() => {
         const li = append(`<li data-bg="${ui.esc(m.task_id)}" data-live-task class="${rise()}"><section class="rounded-2xl bg-surface0/50 p-3">
             <header class="flex items-center gap-3">
                 ${ui.tile('terminal', 'green', 'sm')}
-                <span class="min-w-0 flex-1"><span class="block truncate text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
+                <span class="min-w-0 flex-1"><span class="block truncate text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-overflow class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
                 <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${runningChip()}<span data-start="${C.lastTs || Date.now()}"></span></span>
                 <span data-bg-stop>${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` })}</span>
             </header>
@@ -1215,7 +1215,7 @@ views.chat = (() => {
         const input = r.input || {};
         const always = suggestion(r);
         const body = `<div data-scroll class="max-h-[28rem] overflow-y-auto rounded-2xl bg-base px-5 py-4"><article class="markdown-body chat-tile"></article></div>
-            ${input.planFilePath ? `<p data-tip="${ui.esc(input.planFilePath)}" class="mt-2 truncate px-1 font-mono text-xs text-overlay1">${ui.esc(input.planFilePath)}</p>` : ''}
+            ${input.planFilePath ? `<p data-tip="${ui.esc(input.planFilePath)}" data-tip-overflow class="mt-2 truncate px-1 font-mono text-xs text-overlay1">${ui.esc(input.planFilePath)}</p>` : ''}
             <div data-plan-feedback hidden class="mt-3"><textarea name="plan-feedback" data-plan-text rows="3" spellcheck="false" class="${ui.cls.input} resize-none leading-relaxed" placeholder="What should change in the plan?"></textarea></div>
             ${requestMeta(r)}`;
         const footer = `${ui.button('Keep planning', { variant: 'ghost', size: 'sm', attrs: 'data-plan="keep"' })}
@@ -1503,7 +1503,7 @@ views.chat = (() => {
         const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${cls}"><i data-lucide="x" class="size-3"></i></button>`;
         const el = paint('[data-chat-files]', files.map((f, i) => (f.url
             ? `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-surface1 object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-surface1')}</span>`
-            : `<span class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full bg-surface1 pr-1 pl-3 text-xs text-text"><i data-lucide="${f.file.type === 'application/pdf' ? 'file-text' : 'file'}" class="size-3.5 shrink-0 text-overlay1"></i><span data-tip="${ui.esc(f.file.name)}" class="truncate">${ui.esc(f.file.name)}</span>${remove(f, i, 'size-6')}</span>`)).join(''));
+            : `<span class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full bg-surface1 pr-1 pl-3 text-xs text-text"><i data-lucide="${f.file.type === 'application/pdf' ? 'file-text' : 'file'}" class="size-3.5 shrink-0 text-overlay1"></i><span data-tip="${ui.esc(f.file.name)}" data-tip-overflow class="truncate">${ui.esc(f.file.name)}</span>${remove(f, i, 'size-6')}</span>`)).join(''));
         el.hidden = !files.length;
     };
 

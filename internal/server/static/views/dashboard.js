@@ -185,7 +185,7 @@ views.dashboard = {
                     <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-mauve/15 text-mauve"><i data-lucide="${attached ? 'messages-square' : 'folder-git-2'}" class="size-5"></i></span>
                     <div class="min-w-0 flex-1">
                         <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="outline-none focus-visible:underline">${name}</a></h3>
-                        <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}">${ui.esc(p.dir)}</p>
+                        <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</p>
                     </div>
                     ${attached && run ? `<span class="flex shrink-0 flex-col items-end gap-1">${live.stateChip(run.state)}${run.pending ? ui.chip(`${run.pending} pending`, { tone: 'yellow', icon: 'shield-question' }) : ''}</span>` : ''}
                 </header>
@@ -250,7 +250,7 @@ views.dashboard = {
                     ${exited ? `<span class="shrink-0 self-center">${live.stateChip('exited')}</span>` : ''}
                     <span class="shrink-0 text-xs text-overlay1" data-tip="Last active">${ui.esc(ui.timeAgo(p.lastActive))}</span>
                 </span>
-                <span class="block truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}">${ui.esc(p.dir)}</span>
+                <span class="block truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</span>
                 ${this.multiAccount() ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="user-round" class="size-3 shrink-0"></i><span class="truncate">${ui.esc(this.accountLabel(p.account))}</span></span>` : ''}
             </span>
             <span class="hidden max-w-[45%] flex-wrap justify-end gap-1.5 3xl:flex">${p.presets.map((x) => ui.chip(x)).join('')}</span>
@@ -267,7 +267,7 @@ views.dashboard = {
             <i data-lucide="folder" class="size-4 shrink-0 text-overlay0"></i>
             <span class="min-w-0 flex-1">
                 <span class="block text-sm wrap-anywhere text-subtext0">${name}</span>
-                <span class="block truncate font-mono text-xs text-overlay0" data-tip="${ui.esc(path)}">${ui.esc(path)}</span>
+                <span class="block truncate font-mono text-xs text-overlay0" data-tip="${ui.esc(path)}" data-tip-overflow>${ui.esc(path)}</span>
                 ${d.foreign.length ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-peach"><i data-lucide="file-warning" class="size-3 shrink-0"></i><span class="truncate">${d.foreign.length} ${d.foreign.length === 1 ? 'file' : 'files'} claudex did not create</span></span>` : ''}
             </span>
             ${ui.iconButton(busy === 'track' ? 'loader-circle' : 'folder-plus', { tip: 'Start tracking', size: 'sm', variant: 'secondary', action: 'dash-track', spin: busy === 'track', disabled: !!busy, attrs: `data-name="${name}"` })}
