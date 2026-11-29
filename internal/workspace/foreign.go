@@ -15,8 +15,7 @@ const OldFilesZip = "old-ai-files.zip"
 var foreignCandidates = []string{MCPFile, ClaudeDir, AgentsDir, ClaudeFile, AgentsFile}
 
 func Owned(root string) bool {
-	open, _ := markers("")
-	if !strings.Contains(readFile(filepath.Join(root, AgentsFile)), open) {
+	if !strings.Contains(readFile(filepath.Join(root, AgentsFile)), openPrefix) {
 		return false
 	}
 	if target, err := os.Readlink(filepath.Join(root, ClaudeFile)); err != nil || target != AgentsFile {

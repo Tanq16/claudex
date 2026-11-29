@@ -194,10 +194,10 @@ views.dashboard = {
                         <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="${m.icon}" class="size-3.5"></i>${m.label}</dt>
                         <dd class="mt-0.5 truncate text-sm text-subtext1">${m.value}</dd>
                     </div>`).join('')}
-                    <div class="col-span-2 min-w-0">
+                    ${p.presets.length ? `<div class="col-span-2 min-w-0">
                         <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="layers" class="size-3.5"></i>Presets</dt>
                         <dd class="mt-1 flex flex-wrap gap-1.5">${p.presets.map((x) => ui.chip(x)).join('')}</dd>
-                    </div>
+                    </div>` : ''}
                 </dl>
                 <footer class="mt-auto flex items-center gap-2">
                     ${ui.button(busy === 'restart' ? 'Restarting' : 'Restart', { icon: busy === 'restart' ? 'loader-circle' : 'rotate-cw', spin: busy === 'restart', size: 'sm', action: 'dash-restart', disabled: !!busy, attrs: `data-name="${name}"` })}

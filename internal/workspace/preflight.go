@@ -10,7 +10,7 @@ type Conflict struct {
 	Why  string
 }
 
-func PreflightBase(root string) []Conflict {
+func PreflightLayout(root string) []Conflict {
 	c := check{root: root}
 	c.dir(AgentsDir)
 	c.dir(filepath.Join(AgentsDir, SkillsDir))

@@ -44,7 +44,7 @@ views.settings = (() => {
     };
 
     const counts = () => ({
-        ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.builtin.length + s.data.presets.remote.length, mcp: s.data.mcpLibrary.length } : {}),
+        ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.local.length + s.data.presets.remote.length, mcp: s.data.mcpLibrary.length } : {}),
         ...(s.defaults ? { defaults: s.defaults.rows.filter((r) => r.active).length } : {}),
     });
 
@@ -225,12 +225,11 @@ views.settings = (() => {
         ui.icons(host);
     };
 
-    const builtinCard = (p) => `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+    const localCard = (p) => `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
         <header class="flex items-center gap-3">
-            ${circle(icon('package'))}
+            ${circle(icon('folder'))}
             <h4 class="min-w-0 flex-1 truncate font-mono text-sm font-medium text-text">${esc(p.name)}</h4>
         </header>
-        <p class="flex flex-wrap items-center gap-2">${ui.chip('embedded', { icon: 'hard-drive' })}${p.defaultOn ? ui.chip('on by default', { icon: 'check' }) : ''}</p>
         <p class="text-sm text-subtext0">${esc(p.description)}</p>
     </li>`;
 
@@ -274,11 +273,11 @@ views.settings = (() => {
     };
 
     const presetsBody = () => {
-        const { builtin, remote } = s.data.presets;
-        return `<section class="flex flex-col gap-2">
-            ${groupHeader('Built-in', builtin.length)}
-            <ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${builtin.map(builtinCard).join('')}</ul>
-        </section>
+        const { local, remote } = s.data.presets;
+        return `${local.length ? `<section class="flex flex-col gap-2">
+            ${groupHeader('Local', local.length)}
+            <ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${local.map(localCard).join('')}</ul>
+        </section>` : ''}
         <section class="flex flex-col gap-2">
             ${groupHeader('Tracked from GitHub', remote.length)}
             ${trackForm()}

@@ -7,12 +7,8 @@ import (
 	"strings"
 )
 
-const BasePreset = "base"
-
 type ApplyConfig struct {
 	Root          string
-	Base          []byte
-	BaseSkills    string
 	LocalPresets  string
 	RemotePresets string
 	Presets       []string
@@ -46,7 +42,7 @@ func (e *PresetError) Unwrap() error {
 func Apply(cfg ApplyConfig) error {
 	var selected []*Preset
 	for _, ref := range cfg.Presets {
-		if ref == BasePreset || slices.ContainsFunc(selected, func(p *Preset) bool { return p.Ref == ref }) {
+		if slices.ContainsFunc(selected, func(p *Preset) bool { return p.Ref == ref }) {
 			continue
 		}
 		p, err := FindPreset(cfg.LocalPresets, cfg.RemotePresets, ref)
@@ -56,7 +52,7 @@ func Apply(cfg ApplyConfig) error {
 		selected = append(selected, p)
 	}
 
-	conflicts := PreflightBase(cfg.Root)
+	conflicts := PreflightLayout(cfg.Root)
 	for _, p := range selected {
 		for _, c := range PreflightPresetSkills(cfg.Root, p.Skills) {
 			if !slices.Contains(conflicts, c) {
@@ -68,7 +64,7 @@ func Apply(cfg ApplyConfig) error {
 		return &ConflictError{Conflicts: conflicts}
 	}
 
-	if err := ApplyBase(cfg.Root, cfg.Base, cfg.BaseSkills); err != nil {
+	if err := ApplyLayout(cfg.Root); err != nil {
 		return err
 	}
 	if err := WriteGitExclude(cfg.Root); err != nil {
@@ -96,13 +92,6 @@ func Apply(cfg ApplyConfig) error {
 		}
 	}
 	return nil
-}
-
-func Presets(root string) []string {
-	if !Applied(root) {
-		return nil
-	}
-	return append([]string{BasePreset}, AppliedPresets(root)...)
 }
 
 func AppliedPresets(root string) []string {

@@ -20,7 +20,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/convo"
-	"github.com/tanq16/claudex/internal/embedded"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/session"
@@ -115,7 +114,7 @@ func (s *Server) projects(st *state.State) []projectView {
 			RCName:     p.RCName,
 			Account:    s.abbrev(p.Account),
 			Active:     session.Active(windows, name) || attachedLive,
-			Presets:    workspace.Presets(dir),
+			Presets:    workspace.AppliedPresets(dir),
 			MCP:        mcp.ProjectNames(dir),
 			Connectors: p.Connectors,
 			Stash:      fileExists(s.stashPath(dir)) && !fileExists(filepath.Join(dir, workspace.ResumeFile)),
@@ -279,7 +278,7 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		}
 	}
 
-	if len(req.Presets) > 0 {
+	if len(req.Presets) > 0 || workspace.Applied(dir) {
 		if err := s.applyPresets(r.Context(), st, dir, req.Presets); err != nil {
 			return nil, err
 		}
@@ -560,9 +559,6 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	if len(req.Presets) == 0 {
-		return nil, fail(http.StatusBadRequest, "pick at least one preset")
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
@@ -579,7 +575,7 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	return map[string]any{"name": name, "presets": workspace.Presets(dir)}, nil
+	return map[string]any{"name": name, "presets": workspace.AppliedPresets(dir)}, nil
 }
 
 func (s *Server) applyPresets(ctx context.Context, st *state.State, dir string, refs []string) error {
@@ -588,9 +584,6 @@ func (s *Server) applyPresets(ctx context.Context, st *state.State, dir string, 
 	}
 	local, remote := paths.PresetsDir(s.home), paths.RemotePresetsDir(s.home)
 	for _, ref := range refs {
-		if ref == workspace.BasePreset {
-			continue
-		}
 		if _, err := workspace.FindPreset(local, remote, ref); errors.Is(err, fs.ErrNotExist) {
 			return fail(http.StatusBadRequest, "no preset named %s", ref)
 		} else if err != nil {
@@ -599,8 +592,6 @@ func (s *Server) applyPresets(ctx context.Context, st *state.State, dir string, 
 	}
 	return workspace.Apply(workspace.ApplyConfig{
 		Root:          dir,
-		Base:          embedded.AgentsBase,
-		BaseSkills:    paths.BaseSkillsDir(s.home),
 		LocalPresets:  local,
 		RemotePresets: remote,
 		Presets:       refs,
