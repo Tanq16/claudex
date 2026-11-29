@@ -121,4 +121,5 @@ The rest of `serve` is in [docs/serve.md](docs/serve.md).
 ## Notes
 
 - **Accounts** are `~/.claude` and every `~/.claudeN`, such as `~/.claude2`.
+- **Presets** bundle skills, `AGENTS.md` rules, and MCP servers. [docs/presets.md](docs/presets.md) covers writing one.
 - **Another repo's agent files** stay in your working tree when the repository tracks them. [docs/foreign-agent-files.md](docs/foreign-agent-files.md) covers the sparse-checkout that removes them.
