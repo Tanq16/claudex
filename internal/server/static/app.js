@@ -94,11 +94,12 @@ const app = {
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
         const recent = (store.state?.projects ?? []).filter((p) => p.active).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
-        const sep = '<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1"></span>';
-        document.getElementById('nav-sessions').innerHTML = recent.map((p) => {
+        document.getElementById('nav-sessions').innerHTML = recent.map((p, i) => {
             const on = p.name === here;
-            return `<a href="#/project/${ui.esc(encodeURIComponent(p.name))}" class="min-w-0 max-w-48 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
-        }).join(sep);
+            const wide = i >= 4 ? 'max-xl:hidden' : '';
+            const sep = i ? `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1 ${wide}"></span>` : '';
+            return `${sep}<a href="#/project/${ui.esc(encodeURIComponent(p.name))}" class="min-w-0 max-w-48 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${wide} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
+        }).join('');
     },
 };
 
