@@ -32,38 +32,34 @@ func Applied(root string) bool {
 	return err == nil && info.IsDir()
 }
 
-func ApplyBase(root string, base []byte, skillsDir string) ([]string, error) {
+func ApplyBase(root string, base []byte, skillsDir string) error {
 	names := skillNames(skillsDir)
 	for _, name := range names {
 		if err := removeCopy(filepath.Join(SkillsPath(root), name)); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if err := LinkSkills(root, skillsDir, names); err != nil {
-		return nil, err
+		return err
 	}
 	if err := UpsertSection(root, "", string(base)); err != nil {
-		return nil, err
+		return err
 	}
 	if err := ensureLink(filepath.Join(root, ClaudeFile), AgentsFile); err != nil {
-		return nil, err
+		return err
 	}
 	if err := os.MkdirAll(filepath.Join(root, ClaudeDir), 0o755); err != nil {
-		return nil, err
+		return err
 	}
-	if err := ensureLink(filepath.Join(root, ClaudeDir, SkillsDir), filepath.Join("..", AgentsDir, SkillsDir)); err != nil {
-		return nil, err
-	}
-	return names, nil
+	return ensureLink(filepath.Join(root, ClaudeDir, SkillsDir), filepath.Join("..", AgentsDir, SkillsDir))
 }
 
-func PruneDeadSkillLinks(root string) ([]string, error) {
+func PruneDeadSkillLinks(root string) error {
 	dir := SkillsPath(root)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var pruned []string
 	for _, e := range entries {
 		if e.Type()&os.ModeSymlink == 0 {
 			continue
@@ -73,11 +69,10 @@ func PruneDeadSkillLinks(root string) ([]string, error) {
 			continue
 		}
 		if err := os.Remove(path); err != nil {
-			return pruned, err
+			return err
 		}
-		pruned = append(pruned, e.Name())
 	}
-	return pruned, nil
+	return nil
 }
 
 func LinkSkills(root, srcDir string, names []string) error {

@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/tanq16/claudex/internal/mcp"
 )
@@ -39,23 +38,21 @@ func (p Preset) MCPServers() (map[string]jsontext.Value, error) {
 	return doc.MCPServers, nil
 }
 
-func MergePresetMCP(root string, p *Preset) ([]string, error) {
+func MergePresetMCP(root string, p *Preset) error {
 	servers, err := p.MCPServers()
 	if err != nil || len(servers) == 0 {
-		return nil, err
+		return err
 	}
 	project, err := mcp.ProjectServers(root)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	maps.Copy(project, servers)
 	if err := mcp.WriteProject(root, project); err != nil {
-		return nil, err
+		return err
 	}
-	if _, _, err := WriteGitExclude(root); err != nil {
-		return nil, err
-	}
-	return slices.Sorted(maps.Keys(servers)), nil
+	_, _, err = WriteGitExclude(root)
+	return err
 }
 
 func removePresetMCP(root string, p *Preset) error {

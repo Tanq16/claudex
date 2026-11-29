@@ -157,7 +157,7 @@ func (s *Server) handleApplyDefaults(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := accounts.Configure(dir, "", embedded.StatuslineScript, defaults); err != nil {
+	if err := accounts.Configure(dir, embedded.StatuslineScript, defaults); err != nil {
 		return nil, fail(http.StatusConflict, "%v", err)
 	}
 	if err := defaults.Save(paths.DefaultsFile(s.home)); err != nil {

@@ -164,29 +164,6 @@ func (p Preset) Partial() string {
 	return strings.TrimSpace(string(data))
 }
 
-func ScaffoldPreset(dir, name string) (string, error) {
-	if !validName(name) {
-		return "", fmt.Errorf("%q is not a valid preset name; use lowercase letters, digits, and single hyphens", name)
-	}
-	target := filepath.Join(dir, name)
-	if _, err := os.Stat(target); err == nil {
-		return "", fmt.Errorf("%s already exists", target)
-	}
-	if err := os.MkdirAll(filepath.Join(target, SkillsDir), configModes.dir); err != nil {
-		return "", err
-	}
-	files := map[string]string{
-		ManifestName: fmt.Sprintf("name: %s\ndescription: What this preset is for, shown in the picker\n\n# skills: []  # optional, defaults to every skill under skills/\n", name),
-		PartialName:  "",
-	}
-	for base, body := range files {
-		if err := os.WriteFile(filepath.Join(target, base), []byte(body), configModes.file); err != nil {
-			return "", err
-		}
-	}
-	return target, nil
-}
-
 func validName(name string) bool {
 	if name == "" || len(name) > 64 {
 		return false

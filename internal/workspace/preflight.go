@@ -31,12 +31,6 @@ func PreflightPresetSkills(root string, names []string) []Conflict {
 	return c.found
 }
 
-func PreflightAgentsFile(root string) []Conflict {
-	c := check{root: root}
-	c.file(AgentsFile)
-	return c.found
-}
-
 type check struct {
 	root  string
 	found []Conflict

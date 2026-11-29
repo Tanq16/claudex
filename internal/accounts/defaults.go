@@ -287,7 +287,7 @@ func drift(dir string, settings map[string]any, d *Defaults) []Drift {
 	switch s, isString := command.(string); {
 	case !ok:
 		drift = append(drift, Drift{Key: statuslineKey, Expected: script, Actual: "missing"})
-	case !isString || (s != script && !strings.HasPrefix(s, script+" ")):
+	case !isString || s != script:
 		drift = append(drift, Drift{Key: statuslineKey, Expected: script, Actual: display(command)})
 	}
 
