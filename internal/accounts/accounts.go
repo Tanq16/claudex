@@ -13,15 +13,10 @@ import (
 	"github.com/tanq16/claudex/internal/fsutil"
 )
 
-func Configure(dir string, statusline []byte, d *Defaults) error {
+func Configure(dir string, d *Defaults) error {
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
 		return fmt.Errorf("account config dir not found: %s", dir)
-	}
-
-	statuslinePath := filepath.Join(dir, "statusline.sh")
-	if err := os.WriteFile(statuslinePath, statusline, 0o755); err != nil {
-		return err
 	}
 
 	settingsPath := filepath.Join(dir, "settings.json")
@@ -40,10 +35,6 @@ func Configure(dir string, statusline []byte, d *Defaults) error {
 	for key, value := range d.Settings {
 		setPath(settings, key, value)
 	}
-	for key, value := range owned {
-		setPath(settings, key, value)
-	}
-	setPath(settings, statuslineKey, statuslinePath)
 
 	out, err := json.Marshal(settings, jsontext.WithIndent("  "))
 	if err != nil {

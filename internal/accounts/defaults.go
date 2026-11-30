@@ -14,11 +14,6 @@ import (
 	"github.com/tanq16/claudex/internal/fsutil"
 )
 
-const (
-	statuslineKey = "statusLine.command"
-	ownedPrefix   = "statusLine"
-)
-
 var builtin = map[string]any{
 	"attribution.commit":                "",
 	"attribution.pr":                    "",
@@ -42,11 +37,6 @@ var builtin = map[string]any{
 	"awaySummaryEnabled":                false,
 	"env.DISABLE_AUTOUPDATER":           "1",
 	"env.ENABLE_CLAUDEAI_MCP_SERVERS":   "false",
-}
-
-var owned = map[string]any{
-	"statusLine.type":    "command",
-	"statusLine.padding": 0,
 }
 
 type Defaults struct {
@@ -87,22 +77,9 @@ func (d *Defaults) Save(path string) error {
 	return fsutil.WriteFileAtomic(path, append(data, '\n'), 0o600)
 }
 
-func Owned(key string) bool {
-	return key == ownedPrefix || strings.HasPrefix(key, ownedPrefix+".")
-}
-
-func OwnedSettings(dir string) map[string]any {
-	m := maps.Clone(owned)
-	m[statuslineKey] = filepath.Join(dir, "statusline.sh")
-	return m
-}
-
 func (d *Defaults) Set(key string, value any) error {
 	if key == "" || slices.Contains(strings.Split(key, "."), "") {
 		return fmt.Errorf("%q is not a settings key", key)
-	}
-	if Owned(key) {
-		return fmt.Errorf("%s is managed by claudex", key)
 	}
 	if value == nil {
 		return fmt.Errorf("%s needs a value", key)
@@ -125,7 +102,7 @@ func (d *Defaults) Reset(key string) bool {
 func (d *Defaults) stale(dir string) []string {
 	var keys []string
 	for _, key := range d.Written[dir] {
-		if _, active := d.Settings[key]; !active && !Owned(key) {
+		if _, active := d.Settings[key]; !active {
 			keys = append(keys, key)
 		}
 	}
@@ -133,9 +110,6 @@ func (d *Defaults) stale(dir string) []string {
 }
 
 func (d *Defaults) Manages(key string) bool {
-	if Owned(key) {
-		return true
-	}
 	for active := range d.Settings {
 		if key == active || strings.HasPrefix(key, active+".") {
 			return true
@@ -156,14 +130,11 @@ func (d *Defaults) Flatten(doc map[string]any, schemaKeys []string) (map[string]
 	flat := map[string]any{}
 	var errs []error
 	walk(doc, "", d.splitter(schemaKeys), func(key string, value any) {
-		switch {
-		case Owned(key):
-			errs = append(errs, fmt.Errorf("%s is managed by claudex", key))
-		case value == nil:
+		if value == nil {
 			errs = append(errs, fmt.Errorf("%s needs a value", key))
-		default:
-			flat[key] = value
+			return
 		}
+		flat[key] = value
 	})
 	return flat, errors.Join(errs...)
 }
@@ -269,26 +240,16 @@ func RemoveKey(dir, key string) error {
 }
 
 func drift(dir string, settings map[string]any, d *Defaults) []Drift {
-	want := maps.Clone(d.Settings)
-	maps.Copy(want, owned)
 	var drift []Drift
-	for _, key := range slices.Sorted(maps.Keys(want)) {
+	for _, key := range slices.Sorted(maps.Keys(d.Settings)) {
+		want := d.Settings[key]
 		got, ok := getPath(settings, key)
 		switch {
 		case !ok:
-			drift = append(drift, Drift{Key: key, Expected: display(want[key]), Actual: "missing"})
-		case display(got) != display(want[key]):
-			drift = append(drift, Drift{Key: key, Expected: display(want[key]), Actual: display(got)})
+			drift = append(drift, Drift{Key: key, Expected: display(want), Actual: "missing"})
+		case display(got) != display(want):
+			drift = append(drift, Drift{Key: key, Expected: display(want), Actual: display(got)})
 		}
-	}
-
-	script := filepath.Join(dir, "statusline.sh")
-	command, ok := getPath(settings, statuslineKey)
-	switch s, isString := command.(string); {
-	case !ok:
-		drift = append(drift, Drift{Key: statuslineKey, Expected: script, Actual: "missing"})
-	case !isString || s != script:
-		drift = append(drift, Drift{Key: statuslineKey, Expected: script, Actual: display(command)})
 	}
 
 	for _, key := range d.stale(dir) {

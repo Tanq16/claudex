@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/tanq16/claudex/internal/accounts"
-	"github.com/tanq16/claudex/internal/embedded"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/parser"
 	"github.com/tanq16/claudex/internal/paths"
@@ -144,7 +143,7 @@ func (s *Server) handleApplyDefaults(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := accounts.Configure(dir, embedded.StatuslineScript, defaults); err != nil {
+	if err := accounts.Configure(dir, defaults); err != nil {
 		return nil, fail(http.StatusConflict, "%v", err)
 	}
 	if err := defaults.Save(paths.DefaultsFile(s.home)); err != nil {

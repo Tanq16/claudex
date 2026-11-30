@@ -179,16 +179,12 @@ views.settings = (() => {
         }
         const names = [...groups.keys()].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)));
         const envAdd = ui.button('Variable', { icon: 'plus', size: 'sm', variant: 'ghost', action: 'settings-env-add' });
-        return `${names.length
+        return names.length
             ? names.map((g) => `<section class="flex flex-col gap-1">
                 ${groupHeader(g ? `<span class="font-mono normal-case tracking-normal">${esc(g)}</span>` : 'General', groups.get(g).length, g === 'env' ? envAdd : '')}
                 <ul class="flex flex-col">${groups.get(g).map((r) => keyRow(r, g)).join('')}</ul>
             </section>`).join('')
-            : ui.empty({ icon: q ? 'search-x' : 'sliders-horizontal', title: q ? 'No matching keys' : 'No active keys', action: q ? '' : ui.button('Add key', { icon: 'plus', action: 'settings-default-add' }) })}
-            ${!q ? `<section class="flex flex-col gap-2">
-                ${groupHeader('Managed by claudex', d.owned.length, ui.chip('per account', { icon: 'lock' }))}
-                <p class="flex flex-wrap gap-2 px-1">${d.owned.map((k) => ui.chip(k, { mono: true })).join('')}</p>
-            </section>` : ''}`;
+            : ui.empty({ icon: q ? 'search-x' : 'sliders-horizontal', title: q ? 'No matching keys' : 'No active keys', action: q ? '' : ui.button('Add key', { icon: 'plus', action: 'settings-default-add' }) });
     };
 
     const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
@@ -198,7 +194,6 @@ views.settings = (() => {
         <textarea name="defaults-json" data-field="defaults.json" aria-label="Defaults as settings.json" spellcheck="false" class="${ui.cls.input} min-h-64 flex-1 resize-none font-mono text-xs leading-relaxed">${esc(documentText())}</textarea>
         <p data-json-error role="alert" class="${s.json.error ? '' : 'hidden'} px-1 text-sm whitespace-pre-line text-red">${esc(s.json.error)}</p>
         <footer class="flex flex-wrap items-center justify-end gap-2">
-            <span class="mr-auto px-1 text-xs text-overlay1">statusLine stays out of this document</span>
             ${ui.button('Revert', { icon: 'undo-2', size: 'sm', variant: 'ghost', action: 'settings-json-revert', disabled: !s.json.dirty || s.json.saving, attrs: 'data-json-btn' })}
             ${ui.button(s.json.saving ? 'Saving' : 'Save', { icon: s.json.saving ? 'loader-circle' : 'check', spin: s.json.saving, size: 'sm', variant: 'primary', action: 'settings-json-save', disabled: !s.json.dirty || s.json.saving, attrs: 'data-json-btn' })}
         </footer>
