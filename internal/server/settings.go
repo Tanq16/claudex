@@ -111,9 +111,9 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 			report.Drift[i].Expected = s.abbrev(report.Drift[i].Expected)
 			report.Drift[i].Actual = s.abbrev(report.Drift[i].Actual)
 		}
-		globals, err := accounts.Globals(dir)
+		globals, err := accounts.Globals(dir, paths.DefaultAccount(s.home))
 		if err != nil {
-			return nil, fmt.Errorf("listing global skills and agents in %s failed: %w", a.Dir, err)
+			return nil, fmt.Errorf("listing globals in %s failed: %w", a.Dir, err)
 		}
 		for i := range globals {
 			globals[i].Path = s.abbrev(globals[i].Path)
@@ -163,8 +163,8 @@ func (s *Server) handleApplyDefaults(r *http.Request) (any, error) {
 
 func (s *Server) handleClearGlobals(r *http.Request) (any, error) {
 	var req struct {
-		Dir   string   `json:"dir"`
-		Paths []string `json:"paths"`
+		Dir   string            `json:"dir"`
+		Items []accounts.Global `json:"items"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -173,11 +173,10 @@ func (s *Server) handleClearGlobals(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	confirmed := make([]string, len(req.Paths))
-	for i, p := range req.Paths {
-		confirmed[i] = paths.Expand(s.home, p)
+	for i := range req.Items {
+		req.Items[i].Path = paths.Expand(s.home, req.Items[i].Path)
 	}
-	removed, err := accounts.ClearGlobals(dir, confirmed)
+	removed, err := accounts.ClearGlobals(r.Context(), dir, paths.DefaultAccount(s.home), req.Items)
 	if err != nil {
 		return nil, fmt.Errorf("clearing globals in %s stopped after %d removed: %w", s.abbrev(dir), removed, err)
 	}

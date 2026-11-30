@@ -88,12 +88,21 @@ views.settings = (() => {
         </li>`;
     };
 
+    const kinds = {
+        skill: { label: 'Skills', chip: 'skill', icon: 'book-open' },
+        agent: { label: 'Agents', chip: 'agent', icon: 'bot' },
+        command: { label: 'Commands', chip: 'command', icon: 'square-slash' },
+        rule: { label: 'Rules', chip: 'rule', icon: 'scroll-text' },
+        mcp: { label: 'MCP servers', chip: 'MCP', icon: 'server' },
+        plugin: { label: 'Plugins', chip: 'plugin', icon: 'puzzle' },
+    };
+
     const globalRow = (g) => `<li class="flex items-center gap-2 rounded-xl bg-surface0/50 px-3 py-1.5">
         <p class="min-w-0 flex-1 font-mono text-xs">
             <span data-tip="${esc(g.name)}" data-tip-overflow class="block ${ui.cls.rowText} text-subtext1">${esc(g.name)}</span>
             <span data-tip="${esc(g.path)}" data-tip-overflow class="block ${ui.cls.rowText} text-overlay1">${esc(g.path)}</span>
         </p>
-        ${ui.chip(g.kind, { icon: g.kind === 'agent' ? 'bot' : 'book-open' })}
+        ${ui.chip(kinds[g.kind].chip, { icon: kinds[g.kind].icon })}
     </li>`;
 
     const accountCard = (a) => {
@@ -118,7 +127,7 @@ views.settings = (() => {
                 <ul class="flex flex-col gap-1.5">${unmanaged.map((k) => unmanagedRow(a, k)).join('')}</ul>
             </section>` : ''}
             ${globals.length ? `<section class="flex flex-col gap-1.5">
-                ${groupHeader('Global skills and agents', globals.length, ui.button(clearing ? 'Clearing' : 'Clear', { icon: clearing ? 'loader-circle' : 'eraser', spin: clearing, disabled: clearing, size: 'sm', variant: 'danger', action: 'settings-clear-globals', attrs: `data-dir="${esc(a.dir)}"` }))}
+                ${groupHeader('Globals', globals.length, ui.button(clearing ? 'Clearing' : 'Clear', { icon: clearing ? 'loader-circle' : 'eraser', spin: clearing, disabled: clearing, size: 'sm', variant: 'danger', action: 'settings-clear-globals', attrs: `data-dir="${esc(a.dir)}"` }))}
                 <ul class="flex flex-col gap-1.5">${globals.map(globalRow).join('')}</ul>
             </section>` : ''}
             ${a.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(a.dir)}/settings.json</span>.</p>`}
@@ -892,28 +901,42 @@ views.settings = (() => {
     });
 
     const confirmClear = (dir, globals) => new Promise((resolve) => {
+        const groups = Object.keys(kinds).map((kind) => ({ kind, items: globals.filter((g) => g.kind === kind) })).filter((g) => g.items.length);
+        const selected = new Set(groups.map((g) => g.kind));
+        const shown = (g) => (g.kind === 'mcp' || g.kind === 'plugin' ? g.name : g.path);
         let answered = false;
         const m = ui.modal.open({
             title: `Clear globals in ${dir}`,
             icon: 'eraser',
             tone: 'red',
             size: 'sm',
-            body: `<p class="text-sm leading-relaxed text-subtext0">Deletes ${plural(globals.length, 'path')} for every project on this account. A symlink loses only its link.</p>
-                <ul class="my-3 flex flex-col gap-1 ${ui.cls.well} px-3 py-2 font-mono text-xs text-subtext1">${globals.map((g) => `<li class="break-all">${esc(g.path)}</li>`).join('')}</ul>
+            body: `<p class="text-sm leading-relaxed text-subtext0">Deletes the checked groups for every project on this account. A symlink loses only its link.</p>
+                <ul class="my-3 flex flex-col gap-2">${groups.map(({ kind, items }) => `<li class="${ui.cls.well} pb-2.5">
+                    ${ui.checkbox({ name: `clear-kind:${kind}`, label: kinds[kind].label, checked: true })}
+                    <ul class="flex flex-col gap-1 pr-3 pl-11 font-mono text-xs text-subtext1">${items.map((g) => `<li class="break-all">${esc(shown(g))}</li>`).join('')}</ul>
+                </li>`).join('')}</ul>
                 <p class="mb-2 text-sm text-subtext0">Type <span class="font-mono text-text">${esc(dir)}</span> to confirm.</p>
                 <input name="clear-globals-confirm" data-typed placeholder="${esc(dir)}" aria-label="Account directory" autocomplete="off" spellcheck="false" class="${ui.cls.input} font-mono" autofocus>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Clear', { icon: 'eraser', variant: 'danger-solid', disabled: true, attrs: 'data-clear' })}`,
-            onClose: () => { if (!answered) resolve(false); },
+            onClose: () => { if (!answered) resolve(null); },
         });
         const input = m.el.querySelector('[data-typed]');
         const go = m.el.querySelector('[data-clear]');
-        input.addEventListener('input', () => { go.disabled = input.value.trim() !== dir; });
+        const sync = () => { go.disabled = input.value.trim() !== dir || !selected.size; };
+        input.addEventListener('input', sync);
+        m.el.addEventListener('ui-change', (e) => {
+            const kind = e.detail.name?.match(/^clear-kind:(.+)$/)?.[1];
+            if (!kind) return;
+            if (e.detail.value) selected.add(kind);
+            else selected.delete(kind);
+            sync();
+        });
         m.el.addEventListener('click', (e) => {
             if (e.target.closest('[data-close]')) m.close();
             if (e.target.closest('[data-clear]') && !go.disabled) {
                 answered = true;
                 m.close();
-                resolve(true);
+                resolve(globals.filter((g) => selected.has(g.kind)));
             }
         });
     });
@@ -921,8 +944,10 @@ views.settings = (() => {
     ui.on('settings-clear-globals', async (el) => {
         const dir = el.dataset.dir;
         const globals = s.data.accounts.find((a) => a.dir === dir)?.globals || [];
-        if (!globals.length || !(await confirmClear(dir, globals))) return;
-        await run(`globals:${dir}`, 'Clear globals', () => api.clearGlobals(dir, globals.map((g) => g.path)), (r) => `Cleared ${plural(r.removed, 'global item')} from ${r.dir}`);
+        if (!globals.length) return;
+        const items = await confirmClear(dir, globals);
+        if (!items) return;
+        await run(`globals:${dir}`, 'Clear globals', () => api.clearGlobals(dir, items), (r) => `Cleared ${plural(r.removed, 'global item')} from ${r.dir}`);
     });
 
     ui.on('settings-preset-update', (el) => {
