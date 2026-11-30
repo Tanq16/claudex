@@ -71,9 +71,6 @@ func (s *Server) handleDefaults(r *http.Request) (any, error) {
 
 	rows := []defaultRow{}
 	for _, e := range c.Entries {
-		if accounts.Owned(e.Key) {
-			continue
-		}
 		v, active := d.Settings[e.Key]
 		rows = append(rows, defaultRow{Entry: e, Active: active, Value: v, InSchema: true})
 	}
@@ -96,7 +93,6 @@ func (s *Server) handleDefaults(r *http.Request) (any, error) {
 	return map[string]any{
 		"rows":     rows,
 		"document": d.Document(),
-		"owned":    slices.Sorted(maps.Keys(accounts.OwnedSettings(""))),
 		"schema":   status,
 	}, nil
 }

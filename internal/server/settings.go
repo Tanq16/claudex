@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -15,7 +16,6 @@ import (
 	"time"
 
 	"github.com/tanq16/claudex/internal/accounts"
-	"github.com/tanq16/claudex/internal/embedded"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/parser"
 	"github.com/tanq16/claudex/internal/paths"
@@ -34,6 +34,7 @@ type accountSettings struct {
 	SettingsFound bool                 `json:"settingsFound"`
 	Drift         []accounts.Drift     `json:"drift"`
 	Unmanaged     []accounts.Unmanaged `json:"unmanaged"`
+	Globals       []accounts.Global    `json:"globals"`
 	Projects      int                  `json:"projects"`
 }
 
@@ -110,13 +111,20 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 			report.Drift[i].Expected = s.abbrev(report.Drift[i].Expected)
 			report.Drift[i].Actual = s.abbrev(report.Drift[i].Actual)
 		}
+		globals, err := accounts.Globals(dir, paths.DefaultAccount(s.home))
+		if err != nil {
+			return nil, fmt.Errorf("listing globals in %s failed: %w", a.Dir, err)
+		}
+		for i := range globals {
+			globals[i].Path = s.abbrev(globals[i].Path)
+		}
 		count := 0
 		for _, p := range st.Projects {
 			if p.Account == dir {
 				count++
 			}
 		}
-		views = append(views, accountSettings{accountView: a, SettingsFound: report.Found, Drift: report.Drift, Unmanaged: report.Unmanaged, Projects: count})
+		views = append(views, accountSettings{accountView: a, SettingsFound: report.Found, Drift: report.Drift, Unmanaged: report.Unmanaged, Globals: globals, Projects: count})
 	}
 	return map[string]any{
 		"root":          s.abbrev(s.root),
@@ -144,13 +152,35 @@ func (s *Server) handleApplyDefaults(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := accounts.Configure(dir, embedded.StatuslineScript, defaults); err != nil {
+	if err := accounts.Configure(dir, defaults); err != nil {
 		return nil, fail(http.StatusConflict, "%v", err)
 	}
 	if err := defaults.Save(paths.DefaultsFile(s.home)); err != nil {
 		return nil, err
 	}
 	return map[string]string{"dir": s.abbrev(dir)}, nil
+}
+
+func (s *Server) handleClearGlobals(r *http.Request) (any, error) {
+	var req struct {
+		Dir   string            `json:"dir"`
+		Items []accounts.Global `json:"items"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	dir, err := s.resolveAccount(req.Dir)
+	if err != nil {
+		return nil, err
+	}
+	for i := range req.Items {
+		req.Items[i].Path = paths.Expand(s.home, req.Items[i].Path)
+	}
+	removed, err := accounts.ClearGlobals(r.Context(), dir, paths.DefaultAccount(s.home), req.Items)
+	if err != nil {
+		return nil, fmt.Errorf("clearing globals in %s stopped after %d removed: %w", s.abbrev(dir), removed, err)
+	}
+	return map[string]any{"dir": s.abbrev(dir), "removed": removed}, nil
 }
 
 func (s *Server) handleValidatePreset(r *http.Request) (any, error) {

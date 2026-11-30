@@ -172,6 +172,7 @@ func (s *Server) Setup() error {
 	s.mux.HandleFunc("POST /api/accounts/apply-defaults", s.api(s.handleApplyDefaults))
 	s.mux.HandleFunc("POST /api/accounts/adopt", s.api(s.handleAdoptKey))
 	s.mux.HandleFunc("POST /api/accounts/remove-key", s.api(s.handleRemoveKey))
+	s.mux.HandleFunc("POST /api/accounts/clear-globals", s.api(s.handleClearGlobals))
 	s.mux.HandleFunc("GET /api/defaults", s.api(s.handleDefaults))
 	s.mux.HandleFunc("PUT /api/defaults", s.api(s.handleSetDefault))
 	s.mux.HandleFunc("PUT /api/defaults/document", s.api(s.handleReplaceDefaults))
