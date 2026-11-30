@@ -88,10 +88,20 @@ views.settings = (() => {
         </li>`;
     };
 
+    const globalRow = (g) => `<li class="flex items-center gap-2 rounded-xl bg-surface0/50 px-3 py-1.5">
+        <p class="min-w-0 flex-1 font-mono text-xs">
+            <span data-tip="${esc(g.name)}" data-tip-overflow class="block ${ui.cls.rowText} text-subtext1">${esc(g.name)}</span>
+            <span data-tip="${esc(g.path)}" data-tip-overflow class="block ${ui.cls.rowText} text-overlay1">${esc(g.path)}</span>
+        </p>
+        ${ui.chip(g.kind, { icon: g.kind === 'agent' ? 'bot' : 'book-open' })}
+    </li>`;
+
     const accountCard = (a) => {
         const c = compliance(a);
         const pending = busy(`apply:${a.dir}`);
+        const clearing = busy(`globals:${a.dir}`);
         const unmanaged = a.unmanaged || [];
+        const globals = a.globals || [];
         return `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
             <header class="flex items-start gap-3">
                 ${circle(icon('user-round'))}
@@ -106,6 +116,10 @@ views.settings = (() => {
             ${unmanaged.length ? `<section class="flex flex-col gap-1.5">
                 ${groupHeader('Not in the defaults', unmanaged.length)}
                 <ul class="flex flex-col gap-1.5">${unmanaged.map((k) => unmanagedRow(a, k)).join('')}</ul>
+            </section>` : ''}
+            ${globals.length ? `<section class="flex flex-col gap-1.5">
+                ${groupHeader('Global skills and agents', globals.length, ui.button(clearing ? 'Clearing' : 'Clear', { icon: clearing ? 'loader-circle' : 'eraser', spin: clearing, disabled: clearing, size: 'sm', variant: 'danger', action: 'settings-clear-globals', attrs: `data-dir="${esc(a.dir)}"` }))}
+                <ul class="flex flex-col gap-1.5">${globals.map(globalRow).join('')}</ul>
             </section>` : ''}
             ${a.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(a.dir)}/settings.json</span>.</p>`}
             ${c.tone === 'green' ? '' : `<footer class="flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-apply', attrs: `data-dir="${esc(a.dir)}"` })}</footer>`}
@@ -875,6 +889,40 @@ views.settings = (() => {
                 : `Creates ${target} with the ${plural(s.data.defaultsCount, 'active default')}.`,
         });
         if (ok) await run(`apply:${dir}`, 'Apply defaults', () => api.applyDefaults(dir), `${dir} matches the defaults`);
+    });
+
+    const confirmClear = (dir, globals) => new Promise((resolve) => {
+        let answered = false;
+        const m = ui.modal.open({
+            title: `Clear globals in ${dir}`,
+            icon: 'eraser',
+            tone: 'red',
+            size: 'sm',
+            body: `<p class="text-sm leading-relaxed text-subtext0">Deletes ${plural(globals.length, 'path')} for every project on this account. A symlink loses only its link.</p>
+                <ul class="my-3 flex flex-col gap-1 ${ui.cls.well} px-3 py-2 font-mono text-xs text-subtext1">${globals.map((g) => `<li class="break-all">${esc(g.path)}</li>`).join('')}</ul>
+                <p class="mb-2 text-sm text-subtext0">Type <span class="font-mono text-text">${esc(dir)}</span> to confirm.</p>
+                <input name="clear-globals-confirm" data-typed placeholder="${esc(dir)}" aria-label="Account directory" autocomplete="off" spellcheck="false" class="${ui.cls.input} font-mono" autofocus>`,
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Clear', { icon: 'eraser', variant: 'danger-solid', disabled: true, attrs: 'data-clear' })}`,
+            onClose: () => { if (!answered) resolve(false); },
+        });
+        const input = m.el.querySelector('[data-typed]');
+        const go = m.el.querySelector('[data-clear]');
+        input.addEventListener('input', () => { go.disabled = input.value.trim() !== dir; });
+        m.el.addEventListener('click', (e) => {
+            if (e.target.closest('[data-close]')) m.close();
+            if (e.target.closest('[data-clear]') && !go.disabled) {
+                answered = true;
+                m.close();
+                resolve(true);
+            }
+        });
+    });
+
+    ui.on('settings-clear-globals', async (el) => {
+        const dir = el.dataset.dir;
+        const globals = s.data.accounts.find((a) => a.dir === dir)?.globals || [];
+        if (!globals.length || !(await confirmClear(dir, globals))) return;
+        await run(`globals:${dir}`, 'Clear globals', () => api.clearGlobals(dir, globals.map((g) => g.path)), (r) => `Cleared ${plural(r.removed, 'global item')} from ${r.dir}`);
     });
 
     ui.on('settings-preset-update', (el) => {

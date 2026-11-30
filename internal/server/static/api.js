@@ -85,6 +85,7 @@ const api = (() => {
         replaceDefaults: (settings) => put('/api/defaults/document', { settings }),
         adoptKey: (dir, key) => post('/api/accounts/adopt', { dir, key }),
         removeKey: (dir, key) => post('/api/accounts/remove-key', { dir, key }),
+        clearGlobals: (dir, paths) => post('/api/accounts/clear-globals', { dir, paths }),
         addRemotePreset: (repo, path) => post('/api/presets/remote', { repo, path }),
         updateRemotePreset: (name) => post('/api/presets/remote/update', { name }),
         removeRemotePreset: (name) => post('/api/presets/remote/remove', { name }),

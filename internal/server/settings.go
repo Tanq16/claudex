@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -33,6 +34,7 @@ type accountSettings struct {
 	SettingsFound bool                 `json:"settingsFound"`
 	Drift         []accounts.Drift     `json:"drift"`
 	Unmanaged     []accounts.Unmanaged `json:"unmanaged"`
+	Globals       []accounts.Global    `json:"globals"`
 	Projects      int                  `json:"projects"`
 }
 
@@ -109,13 +111,20 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 			report.Drift[i].Expected = s.abbrev(report.Drift[i].Expected)
 			report.Drift[i].Actual = s.abbrev(report.Drift[i].Actual)
 		}
+		globals, err := accounts.Globals(dir)
+		if err != nil {
+			return nil, fmt.Errorf("listing global skills and agents in %s failed: %w", a.Dir, err)
+		}
+		for i := range globals {
+			globals[i].Path = s.abbrev(globals[i].Path)
+		}
 		count := 0
 		for _, p := range st.Projects {
 			if p.Account == dir {
 				count++
 			}
 		}
-		views = append(views, accountSettings{accountView: a, SettingsFound: report.Found, Drift: report.Drift, Unmanaged: report.Unmanaged, Projects: count})
+		views = append(views, accountSettings{accountView: a, SettingsFound: report.Found, Drift: report.Drift, Unmanaged: report.Unmanaged, Globals: globals, Projects: count})
 	}
 	return map[string]any{
 		"root":          s.abbrev(s.root),
@@ -150,6 +159,29 @@ func (s *Server) handleApplyDefaults(r *http.Request) (any, error) {
 		return nil, err
 	}
 	return map[string]string{"dir": s.abbrev(dir)}, nil
+}
+
+func (s *Server) handleClearGlobals(r *http.Request) (any, error) {
+	var req struct {
+		Dir   string   `json:"dir"`
+		Paths []string `json:"paths"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	dir, err := s.resolveAccount(req.Dir)
+	if err != nil {
+		return nil, err
+	}
+	confirmed := make([]string, len(req.Paths))
+	for i, p := range req.Paths {
+		confirmed[i] = paths.Expand(s.home, p)
+	}
+	removed, err := accounts.ClearGlobals(dir, confirmed)
+	if err != nil {
+		return nil, fmt.Errorf("clearing globals in %s stopped after %d removed: %w", s.abbrev(dir), removed, err)
+	}
+	return map[string]any{"dir": s.abbrev(dir), "removed": removed}, nil
 }
 
 func (s *Server) handleValidatePreset(r *http.Request) (any, error) {
