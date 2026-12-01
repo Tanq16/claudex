@@ -718,6 +718,7 @@ const ui = {
         };
         const ty = thumb('top-0 w-1.5 hover:w-2');
         const tx = thumb('left-0 h-1.5 hover:h-2');
+        const grip = el.tagName === 'TEXTAREA' ? host.querySelector('[data-ui="grip"]') : null;
         const cue = el.hasAttribute('data-scroll-cue');
         let hideTimer;
         let dragging = null;
@@ -741,7 +742,7 @@ const ui = {
             const corner = Math.max(px(el, 'borderBottomRightRadius') / 2, px(host, 'borderBottomRightRadius') / 2 - below);
             track = [
                 Math.max(6, px(el, 'borderTopRightRadius') / 2, px(host, 'borderTopRightRadius') / 2 - above),
-                Math.max(6, corner, wide ? ui.scrollLane : 0),
+                Math.max(6, corner, wide ? ui.scrollLane : 0, grip ? el.offsetTop + el.offsetHeight - grip.offsetTop + 4 : 0),
             ];
             trackX = [
                 Math.max(6, px(el, 'borderBottomLeftRadius') / 2, px(host, 'borderBottomLeftRadius') / 2 - below),
