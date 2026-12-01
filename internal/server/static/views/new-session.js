@@ -348,14 +348,14 @@ views.newSession = (() => {
             ? `<ul class="-mx-3 flex flex-col">${library().map((p) => `<li>${ui.checkbox({ name: `ns-preset:${p.name}`, label: p.name, hint: p.hint, checked: s.presets.has(p.name) })}</li>`).join('')}</ul>`
             : note('muted', 'info', 'No presets yet. Track one in Settings.'));
 
-        const presetButton = () => ui.button(s.presetPending ? 'Checking' : 'Add', { icon: s.presetPending ? 'loader-circle' : 'plus', spin: s.presetPending, type: 'submit', disabled: s.presetPending });
+        const presetButton = () => ui.button(s.presetPending ? 'Checking' : 'Add', { icon: s.presetPending ? 'loader-circle' : 'plus', spin: s.presetPending, disabled: s.presetPending, attrs: 'data-ns="preset-add"' });
 
         const presetsHtml = () => `
             <div data-region="preset-list">${presetListHtml()}</div>
-            <form data-ns="preset-form" class="flex gap-2">
+            <div class="flex gap-2">
                 ${ui.input({ name: 'ns-preset-draft', value: s.presetDraft, placeholder: 'owner-repo/preset', mono: true, attrs: 'autocapitalize="off" aria-label="Add a preset by name"' })}
                 <span data-region="preset-button" class="contents">${presetButton()}</span>
-            </form>
+            </div>
             <div data-region="preset-error">${s.presetError ? note('red', 'circle-alert', ui.esc(s.presetError)) : ''}</div>`;
 
         const mcpHtml = () => {
@@ -410,7 +410,8 @@ views.newSession = (() => {
                     variant: 'primary',
                     disabled: Boolean(reason) || s.launching,
                     tip: reason,
-                    attrs: 'data-ns="launch"',
+                    type: 'submit',
+                    attrs: 'form="new-session-form"',
                 })}`;
         };
 
@@ -421,7 +422,7 @@ views.newSession = (() => {
             title: 'New session',
             icon: 'square-terminal',
             size: 'xl',
-            body: `
+            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start 3xl:grid-cols-3">
                 <div class="flex flex-col gap-3 3xl:contents">
                     <div data-region="source" class="contents">${sourceHtml()}</div>
                     <div data-region="session" class="contents">${well({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
@@ -429,7 +430,8 @@ views.newSession = (() => {
                 <div class="flex flex-col gap-3">
                     ${well({ icon: 'layers', title: 'Presets', aside: `<span data-region="preset-count">${countChip(s.presets.size)}</span>`, body: `<div data-region="presets" class="flex flex-col gap-3">${presetsHtml()}</div>` })}
                     ${well({ icon: 'plug', title: 'MCP servers', aside: `<span data-region="mcp-count">${countChip(s.mcp.size)}</span>`, body: `<div data-region="mcp">${mcpHtml()}</div>` })}
-                </div>`,
+                </div>
+            </form>`,
             footer: footerHtml(),
             onClose: () => {
                 s.closed = true;
@@ -438,7 +440,6 @@ views.newSession = (() => {
         });
         const el = m.el;
         const body = el.querySelector('[data-modal-body]');
-        body.classList.add('grid', 'grid-cols-1', 'content-start', 'gap-3', 'lg:grid-cols-2', 'lg:items-start', '3xl:grid-cols-3');
 
         const paint = (region, html) => {
             const r = el.querySelector(`[data-region="${region}"]`);
@@ -679,10 +680,15 @@ views.newSession = (() => {
             paintFooter();
         });
 
-        el.addEventListener('submit', (e) => {
-            if (!e.target.matches('[data-ns="preset-form"]')) return;
+        el.querySelector('form').addEventListener('submit', (e) => {
             e.preventDefault();
-            addPreset();
+            launch();
+        });
+
+        el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' || !e.target.matches('[data-name="ns-preset-draft"], [data-name="ns-repo-query"]')) return;
+            e.preventDefault();
+            if (e.target.dataset.name === 'ns-preset-draft') addPreset();
         });
 
         el.addEventListener('click', (e) => {
@@ -709,8 +715,8 @@ views.newSession = (() => {
                 const name = s.dir;
                 m.close();
                 app.go(`#/project/${encodeURIComponent(name)}`);
-            } else if (action === 'launch') {
-                launch();
+            } else if (action === 'preset-add') {
+                addPreset();
             } else {
                 return;
             }
