@@ -1,17 +1,12 @@
 .PHONY: help assets verify-assets font fontawesome pdfjs clean build build-for build-all version
 
-# =============================================================================
-# Variables
-# =============================================================================
 APP_NAME := claudex
 MODULE := github.com/tanq16/claudex
 
-# Build variables (set by CI or use defaults)
 VERSION ?= dev-build
 GOOS ?= $(shell go env GOOS)
 GOARCH ?= $(shell go env GOARCH)
 
-# Pinned asset versions. Bump deliberately, never float.
 TAILWIND_VERSION    := 4.3.5
 LUCIDE_VERSION      := 1.77.0
 FONTAWESOME_VERSION := 7.3.1
@@ -33,14 +28,10 @@ STAMP      := $(STATIC_DIR)/.assets-stamp
 # one gets ttf, which is roughly twice the bytes.
 UA := Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
 
-# Console colors
 CYAN := \033[0;36m
 GREEN := \033[0;32m
 NC := \033[0m
 
-# =============================================================================
-# Help
-# =============================================================================
 help: ## Show this help
 	@echo "$(CYAN)Available targets:$(NC)"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  $(GREEN)%-20s$(NC) %s\n", $$1, $$2}'
@@ -52,9 +43,6 @@ clean: ## Remove built binaries and downloaded assets
 	@rm -rf $(JS_DIR) $(CSS_DIR) $(FONTS_DIR) $(FA_DIR)
 	@echo "$(GREEN)Cleaned$(NC)"
 
-# =============================================================================
-# Assets
-# =============================================================================
 assets: $(STAMP) ## Download pinned frontend assets (never committed)
 	@:
 
@@ -116,9 +104,6 @@ verify-assets: ## Fail early if the embedded tree is missing an asset
 	@test -s $(CSS_DIR)/google-sans.css || (echo "google-sans.css missing, run 'make assets'" && exit 1)
 	@test -s $(CSS_DIR)/jetbrains-mono.css || (echo "jetbrains-mono.css missing, run 'make assets'" && exit 1)
 
-# =============================================================================
-# Build
-# =============================================================================
 build: assets verify-assets ## Build binary for current platform
 	@go build -ldflags="-s -w -X '$(MODULE)/cmd.AppVersion=$(VERSION)'" -o $(APP_NAME) .
 	@echo "$(GREEN)Built: ./$(APP_NAME)$(NC)"
@@ -133,10 +118,6 @@ build-all: assets verify-assets ## Build all platform binaries
 	@$(MAKE) build-for GOOS=darwin GOARCH=amd64
 	@$(MAKE) build-for GOOS=darwin GOARCH=arm64
 
-
-# =============================================================================
-# Version
-# =============================================================================
 version: ## Calculate next version from commit message
 	@LATEST_TAG=$$(git tag --sort=-v:refname | head -n1 || echo "0.0.0"); \
 	LATEST_TAG=$${LATEST_TAG#v}; \
