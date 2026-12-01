@@ -1223,7 +1223,7 @@ views.chat = (() => {
         const always = suggestion(r);
         const body = `<div data-scroll class="max-h-[28rem] overflow-y-auto rounded-2xl bg-base px-5 py-4"><article class="markdown-body chat-tile"></article></div>
             ${input.planFilePath ? `<p data-tip="${ui.esc(input.planFilePath)}" data-tip-overflow class="mt-2 truncate px-1 font-mono text-xs text-overlay1">${ui.esc(input.planFilePath)}</p>` : ''}
-            <div data-plan-feedback hidden class="mt-3"><textarea name="plan-feedback" data-plan-text rows="3" spellcheck="false" class="${ui.cls.input} resize-none leading-relaxed" placeholder="What should change in the plan?"></textarea></div>
+            <div data-plan-feedback hidden class="mt-3">${ui.textarea({ name: 'plan-feedback', rows: 3, placeholder: 'What should change in the plan?' })}</div>
             ${requestMeta(r)}`;
         const footer = `${ui.button('Keep planning', { variant: 'ghost', size: 'sm', attrs: 'data-plan="keep"' })}
             ${always ? ui.button(always.label.replace(/^Allow/, 'Approve'), { size: 'sm', attrs: 'data-plan="always"' }) : ''}

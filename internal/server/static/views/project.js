@@ -894,7 +894,7 @@
                             ${mobile ? panelBtn('x', 'Close', 'project-drawer-close') : ''}
                         </header>
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
-                        <ul role="tree" data-p-tree-list data-scroll class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
+                        <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
                     </aside>
                     <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-13 data-rail-right:mr-13 3xl:data-rail-left:ml-14 3xl:data-rail-right:mr-14">${centerHtml()}</section>
                     ${mobile ? '' : `
