@@ -1919,7 +1919,33 @@ views.chat = (() => {
         const open = body.classList.toggle('hidden') === false;
         b.setAttribute('aria-expanded', String(open));
     });
-    ui.on('chat-image', (b) => ui.modal.open({ title: 'Image', icon: 'image', size: 'xl', body: `<img src="${ui.esc(b.dataset.src)}" alt="" class="mx-auto max-w-full rounded-2xl">` }));
+
+    const viewerBar =(title, close) => `<div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 p-3 *:pointer-events-auto">
+        <span class="flex h-10 min-w-0 items-center rounded-full bg-surface0 px-4 max-sm:hidden"><span data-tip="${ui.esc(title)}" data-tip-overflow class="truncate text-sm text-text">${ui.esc(title)}</span></span>
+        <span class="ml-auto"></span>
+        ${ui.iconButton('x', { tip: 'Close', variant: 'secondary', action: close })}
+    </div>`;
+
+    let imageViewer = null;
+    ui.on('chat-image', (b) => {
+        imageViewer?.close();
+        const el = document.createElement('section');
+        el.className = 'fixed inset-0 z-40 flex items-center justify-center bg-base';
+        el.innerHTML = `<img src="${ui.esc(b.dataset.src)}" alt="" class="max-h-full max-w-full object-contain">${viewerBar('Image', 'chat-image-close')}`;
+        ui.layer().appendChild(el);
+        ui.icons(el);
+        const keys = new AbortController();
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') imageViewer?.close(); }, { signal: keys.signal });
+        imageViewer = {
+            close() {
+                keys.abort();
+                ui.tooltip.hide();
+                el.remove();
+                imageViewer = null;
+            },
+        };
+    });
+    ui.on('chat-image-close', () => imageViewer?.close());
     ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
     ui.on('chat-send', () => C && submit());
     ui.on('chat-attach', () => C && $('[data-chat-file-input]').click());
