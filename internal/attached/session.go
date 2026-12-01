@@ -708,7 +708,7 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 
 func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {
 	if s.acp != nil {
-		return s.acpInterrupt()
+		return s.acpInterrupt(ctx)
 	}
 	return s.request(ctx, "interrupt", nil)
 }

@@ -216,12 +216,12 @@ func (s *Session) call(ctx context.Context, method string, params any) (jsontext
 	}
 }
 
-func (s *Session) rpcNotify(method string, params any) error {
+func (s *Session) rpcNotify(ctx context.Context, method string, params any) error {
 	line, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
 	if err != nil {
 		return err
 	}
-	return s.enqueue(context.Background(), line)
+	return s.enqueue(ctx, line)
 }
 
 func (s *Session) rpcReply(ctx context.Context, id jsontext.Value, result any) error {
@@ -984,7 +984,7 @@ func (s *Session) acpPlanApproved() {
 	s.acpQueued(proceedPrompt)
 }
 
-func (s *Session) acpInterrupt() (jsontext.Value, error) {
+func (s *Session) acpInterrupt(ctx context.Context) (jsontext.Value, error) {
 	type pendingReply struct {
 		id     jsontext.Value
 		result any
@@ -1007,10 +1007,10 @@ func (s *Session) acpInterrupt() (jsontext.Value, error) {
 	s.mu.Unlock()
 	s.host.notify()
 	for _, r := range replies {
-		s.rpcReply(context.Background(), r.id, r.result)
+		s.rpcReply(ctx, r.id, r.result)
 	}
 	if prompting {
-		if err := s.rpcNotify("session/cancel", map[string]any{"sessionId": sid}); err != nil {
+		if err := s.rpcNotify(ctx, "session/cancel", map[string]any{"sessionId": sid}); err != nil {
 			return nil, err
 		}
 	}
