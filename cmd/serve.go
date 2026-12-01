@@ -24,7 +24,7 @@ var serveCmd = &cobra.Command{
 	Short: "Serve the web UI that manages the projects under a root directory and their Claude sessions",
 	Args:  cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
-		srv := server.New(server.Config{Host: serveFlags.host, Port: serveFlags.port, Root: serveFlags.root})
+		srv := server.New(server.Config{Host: serveFlags.host, Port: serveFlags.port, Root: serveFlags.root, Version: AppVersion})
 		if err := srv.Setup(); err != nil {
 			log.Fatal().Err(err).Msg("failed to set up server")
 		}

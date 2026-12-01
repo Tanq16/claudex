@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -139,6 +140,61 @@ func ProjectNames(dir string) []string {
 		return nil
 	}
 	return slices.Sorted(maps.Keys(servers))
+}
+
+func ACPServers(dir string) ([]any, error) {
+	servers, err := ProjectServers(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		var c struct {
+			Type    string            `json:"type"`
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+			Command string            `json:"command"`
+			Args    []string          `json:"args"`
+			Env     map[string]string `json:"env"`
+		}
+		if err := json.Unmarshal(servers[name], &c); err != nil {
+			return nil, fmt.Errorf("mcpServers.%s in %s is not a server entry: %w", name, projectFile, err)
+		}
+		switch c.Type {
+		case "http", "sse":
+			out = append(out, map[string]any{"type": c.Type, "name": name, "url": c.URL, "headers": pairs(c.Headers)})
+		case "", "stdio":
+			args := c.Args
+			if args == nil {
+				args = []string{}
+			}
+			out = append(out, map[string]any{"name": name, "command": absCommand(dir, c.Command), "args": args, "env": pairs(c.Env)})
+		default:
+			return nil, fmt.Errorf("mcpServers.%s in %s has type %q, which Antigravity does not support", name, projectFile, c.Type)
+		}
+	}
+	return out, nil
+}
+
+func absCommand(dir, command string) string {
+	if filepath.IsAbs(command) {
+		return command
+	}
+	if strings.ContainsRune(command, filepath.Separator) {
+		return filepath.Join(dir, command)
+	}
+	if resolved, err := exec.LookPath(command); err == nil {
+		return resolved
+	}
+	return command
+}
+
+func pairs(m map[string]string) []map[string]string {
+	out := make([]map[string]string, 0, len(m))
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		out = append(out, map[string]string{"name": k, "value": m[k]})
+	}
+	return out
 }
 
 func WriteProject(dir string, servers map[string]jsontext.Value) error {

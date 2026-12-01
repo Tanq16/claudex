@@ -6,8 +6,11 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -16,6 +19,8 @@ import (
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/convo"
+	"github.com/tanq16/claudex/internal/mcp"
+	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/session"
 	"github.com/tanq16/claudex/internal/state"
 )
@@ -26,6 +31,9 @@ const (
 )
 
 func (s *Server) startAttached(name, dir string, p state.Project, continueLast bool) error {
+	if p.Antigravity() {
+		return s.startAgy(name, dir, p, continueLast)
+	}
 	if err := accounts.Trust(p.Account, s.launcher.DefaultAccount, dir); err != nil {
 		return fmt.Errorf("trusting %s for the account: %w", dir, err)
 	}
@@ -39,6 +47,35 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 		Env:      accounts.Env(p.Account, s.launcher.DefaultAccount),
 		Args:     session.SharedArgs(p.Connectors, s.launcher.PluginDir),
 		Continue: continueLast,
+	}
+	if a := p.Attached; a != nil {
+		cfg.Model, cfg.Effort, cfg.PermissionMode = a.Model, a.Effort, a.PermissionMode
+	}
+	cfg.PermissionMode = cmp.Or(cfg.PermissionMode, "bypassPermissions")
+	return s.host.Start(cfg)
+}
+
+func (s *Server) startAgy(name, dir string, p state.Project, continueLast bool) error {
+	servers, err := mcp.ACPServers(dir)
+	if err != nil {
+		return fail(http.StatusConflict, "%v", err)
+	}
+	logFile := paths.AgyLogFile(s.home, name)
+	if err := os.MkdirAll(filepath.Dir(logFile), 0o700); err != nil {
+		return err
+	}
+	if err := os.Remove(logFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	cfg := attached.Config{
+		Name:          name,
+		Dir:           dir,
+		Env:           os.Environ(),
+		Continue:      continueLast,
+		Antigravity:   true,
+		MCP:           servers,
+		LogFile:       logFile,
+		ClientVersion: s.cfg.Version,
 	}
 	if a := p.Attached; a != nil {
 		cfg.Model, cfg.Effort, cfg.PermissionMode = a.Model, a.Effort, a.PermissionMode
@@ -165,7 +202,7 @@ func (s *Server) handlePrompt(r *http.Request) (any, error) {
 	}
 	defer r.MultipartForm.RemoveAll()
 	text := r.FormValue("text")
-	blocks, saved, err := s.attachments(r, r.MultipartForm.File["files"])
+	blocks, saved, err := s.attachments(r, r.MultipartForm.File["files"], sess.Antigravity())
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +289,63 @@ func (s *Server) handleSetting(apply func(*attached.Session, context.Context, st
 		}
 		return map[string]string{field: value}, nil
 	}
+}
+
+func (s *Server) handlePermissionMode(r *http.Request) (any, error) {
+	var req map[string]string
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	mode := strings.TrimSpace(req["mode"])
+	if mode == "" {
+		return nil, fail(http.StatusBadRequest, "mode is required")
+	}
+	name := r.PathValue("name")
+	sess, err := s.attachedSession(name)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := commandContext(r)
+	defer cancel()
+	err = sess.SetPermissionMode(ctx, mode)
+	if errors.Is(err, attached.ErrNeedsRestart) {
+		err = s.restartWithMode(name, mode)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"mode": mode}, nil
+}
+
+func (s *Server) restartWithMode(name, mode string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := s.loadState()
+	if err != nil {
+		return err
+	}
+	dir, p, err := s.tracked(st, name)
+	if err != nil {
+		return err
+	}
+	next := state.Attached{}
+	if p.Attached != nil {
+		next = *p.Attached
+	}
+	if live, ok := s.host.Settings()[name]; ok {
+		next.Model, next.Effort = live.Model, live.Effort
+	}
+	next.PermissionMode = mode
+	p.Attached = &next
+	p.LastActive = time.Now().UnixMilli()
+	st.Projects[dir] = p
+	if err := s.saveState(st); err != nil {
+		return err
+	}
+	if err := s.host.Stop(name); err != nil && !errors.Is(err, attached.ErrNotRunning) {
+		return err
+	}
+	return s.startAttached(name, dir, p, true)
 }
 
 func (s *Server) handleContext(r *http.Request) (any, error) {

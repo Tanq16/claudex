@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	ModeDetached = "detached"
-	ModeAttached = "attached"
+	ModeDetached     = "detached"
+	ModeAttached     = "attached"
+	AgentAntigravity = "antigravity"
 )
 
 type Project struct {
@@ -23,6 +24,7 @@ type Project struct {
 	Connectors bool      `json:"connectors"`
 	LastActive int64     `json:"lastActive,omitzero"`
 	Mode       string    `json:"mode,omitzero"`
+	Agent      string    `json:"agent,omitzero"`
 	Attached   *Attached `json:"attached,omitzero"`
 }
 
@@ -36,6 +38,10 @@ type Attached struct {
 
 func (p Project) SessionMode() string {
 	return cmp.Or(p.Mode, ModeDetached)
+}
+
+func (p Project) Antigravity() bool {
+	return p.Agent == AgentAntigravity
 }
 
 type RemotePreset struct {

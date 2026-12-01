@@ -31,10 +31,12 @@ const (
 )
 
 var (
-	ErrRunning    = errors.New("an attached session is already running")
-	ErrNotRunning = errors.New("no attached session is running")
-	ErrNoRequest  = errors.New("no such pending request")
-	ErrBadAnswer  = errors.New("invalid answer")
+	ErrRunning      = errors.New("an attached session is already running")
+	ErrNotRunning   = errors.New("no attached session is running")
+	ErrNoRequest    = errors.New("no such pending request")
+	ErrBadAnswer    = errors.New("invalid answer")
+	ErrUnsupported  = errors.New("Antigravity sessions do not support this")
+	ErrNeedsRestart = errors.New("the change needs a restart")
 )
 
 type RefusedError struct {
@@ -66,6 +68,10 @@ type Config struct {
 	Model          string
 	Effort         string
 	PermissionMode string
+	Antigravity    bool
+	MCP            []any
+	LogFile        string
+	ClientVersion  string
 }
 
 type Settings struct {
@@ -94,6 +100,7 @@ type Session struct {
 	requests  atomic.Uint64
 	wmu       sync.Mutex
 	stderr    tail
+	acp       *acpSession
 
 	mu       sync.Mutex
 	log      eventLog
@@ -110,29 +117,11 @@ type Session struct {
 }
 
 func spawn(h *Host, cfg Config) (*Session, error) {
-	claude, err := exec.LookPath("claude")
+	cmd, err := command(cfg)
 	if err != nil {
 		return nil, err
 	}
-	args := []string{
-		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--permission-prompt-tool=stdio", "--thinking-display", "summarized", "--allow-dangerously-skip-permissions",
-	}
-	if cfg.Continue {
-		args = append(args, "--continue")
-	}
-	if cfg.Model != "" {
-		args = append(args, "--model", cfg.Model)
-	}
-	if cfg.Effort != "" {
-		args = append(args, "--effort", cfg.Effort)
-	}
-	if cfg.PermissionMode != "" && cfg.PermissionMode != "default" {
-		args = append(args, "--permission-mode", cfg.PermissionMode)
-	}
-	cmd := exec.Command(claude, append(args, cfg.Args...)...)
 	cmd.Dir = cfg.Dir
-	cmd.Env = environ(cfg.Env)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = drainGrace
 
@@ -161,6 +150,10 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 		taskInfo:  map[string]Task{},
 		todoCalls: map[string]todoCall{},
 	}
+	if cfg.Antigravity {
+		s.acp = newACP(cfg)
+		s.log.complete = true
+	}
 	cmd.Stderr = &s.stderr
 
 	stdin, err := cmd.StdinPipe()
@@ -184,8 +177,41 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	go s.write(stdin)
 	go s.read(stdout)
 	go s.wait(stdout)
-	go s.initialize()
+	if s.acp != nil {
+		go s.acpStart()
+	} else {
+		go s.initialize()
+	}
 	return s, nil
+}
+
+func command(cfg Config) (*exec.Cmd, error) {
+	if cfg.Antigravity {
+		return acpCommand(cfg)
+	}
+	claude, err := exec.LookPath("claude")
+	if err != nil {
+		return nil, err
+	}
+	args := []string{
+		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--permission-prompt-tool=stdio", "--thinking-display", "summarized", "--allow-dangerously-skip-permissions",
+	}
+	if cfg.Continue {
+		args = append(args, "--continue")
+	}
+	if cfg.Model != "" {
+		args = append(args, "--model", cfg.Model)
+	}
+	if cfg.Effort != "" {
+		args = append(args, "--effort", cfg.Effort)
+	}
+	if cfg.PermissionMode != "" && cfg.PermissionMode != "default" {
+		args = append(args, "--permission-mode", cfg.PermissionMode)
+	}
+	cmd := exec.Command(claude, append(args, cfg.Args...)...)
+	cmd.Env = environ(cfg.Env)
+	return cmd, nil
 }
 
 func environ(base []string) []string {
@@ -220,7 +246,11 @@ func (s *Session) read(stdout io.Reader) {
 	for {
 		line, err := br.ReadBytes('\n')
 		if line = bytes.TrimSpace(line); len(line) > 0 {
-			s.handle(line)
+			if s.acp != nil {
+				s.acpReceive(line)
+			} else {
+				s.handle(line)
+			}
 		}
 		if err != nil {
 			return
@@ -243,6 +273,9 @@ func (s *Session) wait(stdout *os.File) {
 	exit := &Exit{Code: s.cmd.ProcessState.ExitCode(), Stderr: s.stderr.String()}
 	if err != nil {
 		exit.Error = err.Error()
+	}
+	if s.acp != nil {
+		s.acpExit(exit)
 	}
 	s.mu.Lock()
 	s.r.snap.State, s.r.snap.Turn, s.r.snap.Exit, s.r.pending = StateExited, false, exit, nil
@@ -314,19 +347,7 @@ func (s *Session) handle(line []byte) {
 	}
 
 	s.mu.Lock()
-	s.thinkingLine = nil
-	c := s.r.reduce(kind, line)
-	s.publishLocked(s.log.append("message", line, c.anchor))
-	if c.reset {
-		s.resetAt = s.log.last
-	}
-	if s.resetAt > 0 && !s.r.tasksRunning() {
-		s.log.restart(s.resetAt)
-		s.resetAt = 0
-	}
-	if c.snapshot {
-		s.changedLocked()
-	}
+	c := s.ingestLocked(kind, line)
 	s.mu.Unlock()
 	if c.snapshot {
 		s.host.notify()
@@ -340,6 +361,23 @@ func (s *Session) handle(line []byte) {
 	if kind == "result" {
 		go s.refreshSettings()
 	}
+}
+
+func (s *Session) ingestLocked(kind string, line []byte) change {
+	s.thinkingLine = nil
+	c := s.r.reduce(kind, line)
+	s.publishLocked(s.log.append("message", line, c.anchor))
+	if c.reset {
+		s.resetAt = s.log.last
+	}
+	if s.resetAt > 0 && !s.r.tasksRunning() {
+		s.log.restart(s.resetAt)
+		s.resetAt = 0
+	}
+	if c.snapshot {
+		s.changedLocked()
+	}
+	return c
 }
 
 func (s *Session) thinking(line []byte) {
@@ -540,6 +578,10 @@ func (s *Session) snapshotLocked() Snapshot {
 	return snap
 }
 
+func (s *Session) Antigravity() bool {
+	return s.acp != nil
+}
+
 func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string, error) {
 	if strings.TrimSpace(text) == "" && len(blocks) == 0 {
 		return "", fmt.Errorf("%w: the prompt is empty", ErrBadAnswer)
@@ -596,6 +638,10 @@ func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string
 	if err != nil {
 		return "", err
 	}
+	if s.acp != nil {
+		s.acpPrompt(text, blocks)
+		return id, nil
+	}
 	return id, s.enqueue(ctx, wire)
 }
 
@@ -635,7 +681,11 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 	if !ok {
 		return ErrNoRequest
 	}
-	if err := s.respond(ctx, id, payload, ""); err != nil {
+	respond := func() error { return s.respond(ctx, id, payload, "") }
+	if s.acp != nil {
+		respond = func() error { return s.acpAnswer(ctx, id, payload) }
+	}
+	if err := respond(); err != nil {
 		return err
 	}
 	data, err := json.Marshal(map[string]any{"request_id": id, "response": payload}, lenient)
@@ -645,24 +695,39 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 	s.mu.Lock()
 	s.publishLocked(s.log.append("approval", data, ""))
 	s.changedLocked()
+	if s.acp != nil {
+		s.acpSettleLocked()
+	}
 	s.mu.Unlock()
 	s.host.notify()
 	return nil
 }
 
 func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {
+	if s.acp != nil {
+		return s.acpInterrupt()
+	}
 	return s.request(ctx, "interrupt", nil)
 }
 
 func (s *Session) StopTask(ctx context.Context, taskID string) (jsontext.Value, error) {
+	if s.acp != nil {
+		return nil, ErrUnsupported
+	}
 	return s.request(ctx, "stop_task", map[string]any{"task_id": taskID})
 }
 
 func (s *Session) TaskOutput(ctx context.Context, taskID string) (jsontext.Value, error) {
+	if s.acp != nil {
+		return nil, ErrUnsupported
+	}
 	return s.request(ctx, "get_task_output", map[string]any{"task_id": taskID})
 }
 
 func (s *Session) SetModel(ctx context.Context, model string) error {
+	if s.acp != nil {
+		return s.acpSetModel(ctx, model)
+	}
 	if _, err := s.request(ctx, "set_model", map[string]any{"model": model}); err != nil {
 		return err
 	}
@@ -672,6 +737,9 @@ func (s *Session) SetModel(ctx context.Context, model string) error {
 }
 
 func (s *Session) SetEffort(ctx context.Context, effort string) error {
+	if s.acp != nil {
+		return s.acpSetOption(ctx, "thought_level", effort)
+	}
 	if _, err := s.request(ctx, "apply_flag_settings", map[string]any{"settings": map[string]any{"effortLevel": effort}}); err != nil {
 		return err
 	}
@@ -681,6 +749,9 @@ func (s *Session) SetEffort(ctx context.Context, effort string) error {
 }
 
 func (s *Session) SetPermissionMode(ctx context.Context, mode string) error {
+	if s.acp != nil {
+		return s.acpSetMode(ctx, mode)
+	}
 	if _, err := s.request(ctx, "set_permission_mode", map[string]any{"mode": mode}); err != nil {
 		return err
 	}
@@ -689,6 +760,14 @@ func (s *Session) SetPermissionMode(ctx context.Context, mode string) error {
 }
 
 func (s *Session) ContextUsage(ctx context.Context, detail string) (*Context, error) {
+	if s.acp != nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.r.snap.Context == nil {
+			return &Context{}, nil
+		}
+		return new(*s.r.snap.Context), nil
+	}
 	fields := map[string]any{}
 	if detail != "" {
 		fields["detail"] = detail

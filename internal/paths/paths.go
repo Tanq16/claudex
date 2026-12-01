@@ -101,6 +101,10 @@ func SettingsSchemaFile(home string) string {
 	return filepath.Join(ConfigDir(home), "settings-schema.json")
 }
 
+func AgyLogFile(home, project string) string {
+	return filepath.Join(ConfigDir(home), "agy-logs", project+".log")
+}
+
 func ProjectsDir(home string) string {
 	return filepath.Join(ConfigDir(home), "projects")
 }

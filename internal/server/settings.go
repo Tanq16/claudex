@@ -120,7 +120,7 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 		}
 		count := 0
 		for _, p := range st.Projects {
-			if p.Account == dir {
+			if p.Account == dir && !p.Antigravity() {
 				count++
 			}
 		}
@@ -132,6 +132,7 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 		"defaultsCount": len(defaults.Settings),
 		"presets":       s.presets(st),
 		"mcpLibrary":    lib,
+		"antigravity":   s.agySettings(st),
 	}, nil
 }
 
