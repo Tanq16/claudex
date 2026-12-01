@@ -69,47 +69,47 @@ func ConfigDir(home string) string {
 	return filepath.Join(home, ".config", "claudex")
 }
 
-func GlobalPluginDir(home string) string {
-	return filepath.Join(ConfigDir(home), "global")
+func GlobalPluginDir(config string) string {
+	return filepath.Join(config, "global")
 }
 
-func PresetsDir(home string) string {
-	return filepath.Join(ConfigDir(home), "presets")
+func PresetsDir(config string) string {
+	return filepath.Join(config, "presets")
 }
 
-func RemotePresetsDir(home string) string {
-	return filepath.Join(ConfigDir(home), "remote-presets")
+func RemotePresetsDir(config string) string {
+	return filepath.Join(config, "remote-presets")
 }
 
-func ImagesDir(home string) string {
-	return filepath.Join(ConfigDir(home), "images")
+func ImagesDir(config string) string {
+	return filepath.Join(config, "images")
 }
 
-func StateFile(home string) string {
-	return filepath.Join(ConfigDir(home), "state.json")
+func StateFile(config string) string {
+	return filepath.Join(config, "state.json")
 }
 
-func MCPLibraryFile(home string) string {
-	return filepath.Join(ConfigDir(home), "mcp-library.json")
+func MCPLibraryFile(config string) string {
+	return filepath.Join(config, "mcp-library.json")
 }
 
-func DefaultsFile(home string) string {
-	return filepath.Join(ConfigDir(home), "defaults.json")
+func DefaultsFile(config string) string {
+	return filepath.Join(config, "defaults.json")
 }
 
-func SettingsSchemaFile(home string) string {
-	return filepath.Join(ConfigDir(home), "settings-schema.json")
+func SettingsSchemaFile(config string) string {
+	return filepath.Join(config, "settings-schema.json")
 }
 
-func AgyLogFile(home, project string) string {
-	return filepath.Join(ConfigDir(home), "agy-logs", project+".log")
+func AgyLogFile(config, project string) string {
+	return filepath.Join(config, "agy-logs", project+".log")
 }
 
-func ProjectsDir(home string) string {
-	return filepath.Join(ConfigDir(home), "projects")
+func ProjectsDir(config string) string {
+	return filepath.Join(config, "projects")
 }
 
-func ResumeStash(home, projectDir string) string {
+func ResumeStash(config, projectDir string) string {
 	sum := sha256.Sum256([]byte(projectDir))
-	return filepath.Join(ConfigDir(home), "resume-stash", filepath.Base(projectDir)+"-"+hex.EncodeToString(sum[:6])+".md")
+	return filepath.Join(config, "resume-stash", filepath.Base(projectDir)+"-"+hex.EncodeToString(sum[:6])+".md")
 }

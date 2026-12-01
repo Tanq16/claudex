@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json/v2"
@@ -38,10 +39,11 @@ const (
 )
 
 type Config struct {
-	Host    string
-	Port    int
-	Root    string
-	Version string
+	Host      string
+	Port      int
+	ConfigDir string
+	Root      string
+	Version   string
 }
 
 type Server struct {
@@ -49,6 +51,7 @@ type Server struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	home        string
+	config      string
 	root        string
 	launcher    session.Launcher
 	host        *attached.Host
@@ -73,9 +76,12 @@ func (s *Server) Setup() error {
 		return fmt.Errorf("resolving the home directory: %w", err)
 	}
 	s.home = home
+	if s.config, err = filepath.Abs(cmp.Or(s.cfg.ConfigDir, paths.ConfigDir(home))); err != nil {
+		return fmt.Errorf("resolving the config directory %s: %w", s.cfg.ConfigDir, err)
+	}
 
 	if s.cfg.Root == "" {
-		s.cfg.Root = paths.ProjectsDir(home)
+		s.cfg.Root = paths.ProjectsDir(s.config)
 		if err := os.MkdirAll(s.cfg.Root, 0o700); err != nil {
 			return fmt.Errorf("creating the projects directory: %w", err)
 		}
@@ -92,22 +98,22 @@ func (s *Server) Setup() error {
 	}
 	s.root = root
 
-	if err := workspace.EnsureRemotePresets(paths.RemotePresetsDir(home)); err != nil {
+	if err := workspace.EnsureRemotePresets(paths.RemotePresetsDir(s.config)); err != nil {
 		return fmt.Errorf("creating the remote presets directory: %w", err)
 	}
-	if _, err := state.Load(paths.StateFile(home)); err != nil {
+	if _, err := state.Load(paths.StateFile(s.config)); err != nil {
 		return err
 	}
 
 	s.launcher = session.Launcher{DefaultAccount: paths.DefaultAccount(home)}
-	pluginDir := paths.GlobalPluginDir(home)
+	pluginDir := paths.GlobalPluginDir(s.config)
 	if err := plugins.BuildGlobalPlugin(pluginDir); err != nil {
 		log.Warn().Err(err).Msg("could not prepare the global plugin; sessions start without it")
 	} else {
 		s.launcher.PluginDir = pluginDir
 	}
 
-	if s.images, err = images.New(paths.ImagesDir(home), "/api/images/"); err != nil {
+	if s.images, err = images.New(paths.ImagesDir(s.config), "/api/images/"); err != nil {
 		return fmt.Errorf("creating the image store: %w", err)
 	}
 	s.host = attached.NewHost(s.images, logAttached)
@@ -314,11 +320,11 @@ func (s *Server) abbrev(path string) string {
 }
 
 func (s *Server) loadState() (*state.State, error) {
-	return state.Load(paths.StateFile(s.home))
+	return state.Load(paths.StateFile(s.config))
 }
 
 func (s *Server) saveState(st *state.State) error {
-	return st.Save(paths.StateFile(s.home))
+	return st.Save(paths.StateFile(s.config))
 }
 
 func (s *Server) dirOf(name string) (string, error) {

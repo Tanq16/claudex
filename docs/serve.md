@@ -5,9 +5,10 @@ A local web UI that manages the projects under one root directory and the Claude
 ```bash
 claudex serve                                   # http://127.0.0.1:8080, projects under ~/.config/claudex/projects
 claudex serve --root ~/code -p 9000
+claudex serve --config ~/claudex-work           # state, settings, presets, and projects under ~/claudex-work
 ```
 
-`serve` also builds the global plugin under `~/.config/claudex/` at every start.
+`--config` names the directory holding claudex's state, settings, presets, MCP library, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it. `serve` also builds the global plugin there at every start.
 
 ## Session modes
 

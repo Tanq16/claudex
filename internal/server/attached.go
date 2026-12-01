@@ -60,7 +60,7 @@ func (s *Server) startAgy(name, dir string, p state.Project, continueLast bool) 
 	if err != nil {
 		return fail(http.StatusConflict, "%v", err)
 	}
-	logFile := paths.AgyLogFile(s.home, name)
+	logFile := paths.AgyLogFile(s.config, name)
 	if err := os.MkdirAll(filepath.Dir(logFile), 0o700); err != nil {
 		return err
 	}

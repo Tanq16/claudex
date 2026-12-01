@@ -65,7 +65,7 @@ func (s *Server) handleState(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.home))
+	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func fileExists(path string) bool {
 }
 
 func (s *Server) stashPath(dir string) string {
-	return paths.ResumeStash(s.home, dir)
+	return paths.ResumeStash(s.config, dir)
 }
 
 func (s *Server) handleDirectories(r *http.Request) (any, error) {
@@ -610,7 +610,7 @@ func (s *Server) applyPresets(ctx context.Context, st *state.State, dir string, 
 	if err := s.refreshRemotePresets(ctx, st, refs); err != nil {
 		return err
 	}
-	local, remote := paths.PresetsDir(s.home), paths.RemotePresetsDir(s.home)
+	local, remote := paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config)
 	for _, ref := range refs {
 		if _, err := workspace.FindPreset(local, remote, ref); errors.Is(err, fs.ErrNotExist) {
 			return fail(http.StatusBadRequest, "no preset named %s", ref)
@@ -691,7 +691,7 @@ func (s *Server) handleSetMCP(r *http.Request) (any, error) {
 }
 
 func (s *Server) selectLibraryMCP(dir string, selected []string) error {
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.home))
+	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
 	if err != nil {
 		return err
 	}
@@ -709,7 +709,7 @@ func (s *Server) selectLibraryMCP(dir string, selected []string) error {
 }
 
 func (s *Server) writeProjectMCP(dir string, names []string, custom []mcp.Entry) error {
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.home))
+	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
 	if err != nil {
 		return err
 	}

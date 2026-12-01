@@ -26,11 +26,11 @@ type defaultRow struct {
 }
 
 func (s *Server) loadDefaults() (*accounts.Defaults, error) {
-	return accounts.LoadDefaults(paths.DefaultsFile(s.home))
+	return accounts.LoadDefaults(paths.DefaultsFile(s.config))
 }
 
 func (s *Server) catalog(ctx context.Context) (schema.Catalog, error) {
-	path := paths.SettingsSchemaFile(s.home)
+	path := paths.SettingsSchemaFile(s.config)
 	c, err := schema.Load(path)
 	if errors.Is(err, fs.ErrNotExist) && s.schemaTried.CompareAndSwap(false, true) {
 		ctx, cancel := context.WithTimeout(ctx, schemaTimeout)
@@ -131,7 +131,7 @@ func (s *Server) handleReplaceDefaults(r *http.Request) (any, error) {
 		return nil, fail(http.StatusBadRequest, "%v", err)
 	}
 	d.Settings = flat
-	if err := d.Save(paths.DefaultsFile(s.home)); err != nil {
+	if err := d.Save(paths.DefaultsFile(s.config)); err != nil {
 		return nil, err
 	}
 	return map[string]int{"keys": len(flat)}, nil
@@ -167,7 +167,7 @@ func (s *Server) handleAdoptKey(r *http.Request) (any, error) {
 	if err := d.Set(req.Key, value); err != nil {
 		return nil, fail(http.StatusBadRequest, "%v", err)
 	}
-	if err := d.Save(paths.DefaultsFile(s.home)); err != nil {
+	if err := d.Save(paths.DefaultsFile(s.config)); err != nil {
 		return nil, err
 	}
 	return map[string]string{"key": req.Key}, nil
@@ -206,7 +206,7 @@ func (s *Server) handleSetDefault(r *http.Request) (any, error) {
 		return nil, err
 	}
 	req.Key = strings.TrimSpace(req.Key)
-	if c, err := schema.Load(paths.SettingsSchemaFile(s.home)); err == nil {
+	if c, err := schema.Load(paths.SettingsSchemaFile(s.config)); err == nil {
 		if e, ok := c.Find(req.Key); ok {
 			if err := e.Check(req.Value); err != nil {
 				return nil, fail(http.StatusBadRequest, "%v", err)
@@ -223,7 +223,7 @@ func (s *Server) handleSetDefault(r *http.Request) (any, error) {
 	if err := d.Set(req.Key, req.Value); err != nil {
 		return nil, fail(http.StatusBadRequest, "%v", err)
 	}
-	if err := d.Save(paths.DefaultsFile(s.home)); err != nil {
+	if err := d.Save(paths.DefaultsFile(s.config)); err != nil {
 		return nil, err
 	}
 	return map[string]string{"key": req.Key}, nil
@@ -240,7 +240,7 @@ func (s *Server) handleResetDefault(r *http.Request) (any, error) {
 	if !d.Reset(key) {
 		return nil, fail(http.StatusNotFound, "%s is not an active key", key)
 	}
-	if err := d.Save(paths.DefaultsFile(s.home)); err != nil {
+	if err := d.Save(paths.DefaultsFile(s.config)); err != nil {
 		return nil, err
 	}
 	return map[string]string{"key": key}, nil
@@ -249,7 +249,7 @@ func (s *Server) handleResetDefault(r *http.Request) (any, error) {
 func (s *Server) handleRefreshSchema(r *http.Request) (any, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), schemaTimeout)
 	defer cancel()
-	c, err := schema.Refresh(ctx, paths.SettingsSchemaFile(s.home))
+	c, err := schema.Refresh(ctx, paths.SettingsSchemaFile(s.config))
 	if err != nil {
 		return nil, fail(http.StatusBadGateway, "fetching the settings schema failed: %v", err)
 	}
