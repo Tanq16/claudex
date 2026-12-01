@@ -173,8 +173,8 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 				continue
 			}
 			child.Type = "dir"
-			if err := walkTree(root, rel, child, ignored, changes); err != nil {
-				return err
+			if walkTree(root, rel, child, ignored, changes) != nil {
+				child.Children = []*treeNode{}
 			}
 		case e.Type().IsRegular():
 			info, err := e.Info()
