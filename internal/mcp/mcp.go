@@ -157,8 +157,8 @@ func ACPServers(dir string) ([]any, error) {
 			Args    []string          `json:"args"`
 			Env     map[string]string `json:"env"`
 		}
-		if err := json.Unmarshal(servers[name], &c); err != nil {
-			return nil, fmt.Errorf("mcpServers.%s in %s is not a server entry: %w", name, projectFile, err)
+		if json.Unmarshal(servers[name], &c) != nil {
+			continue
 		}
 		switch c.Type {
 		case "http":
@@ -169,8 +169,6 @@ func ACPServers(dir string) ([]any, error) {
 				args = []string{}
 			}
 			out = append(out, map[string]any{"name": name, "command": absCommand(dir, c.Command), "args": args, "env": pairs(c.Env)})
-		default:
-			return nil, fmt.Errorf("mcpServers.%s in %s has type %q, which Antigravity does not support", name, projectFile, c.Type)
 		}
 	}
 	return out, nil

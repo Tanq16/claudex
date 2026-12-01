@@ -38,7 +38,7 @@ The new-session dialog picks Claude or Antigravity for a project, and a director
 - **`/clear`:** a message that is exactly `/clear` closes the conversation and starts a new one in the same process.
 - **Plans:** a plan `agy` writes in Plan mode becomes the plan card. Approving it returns to the previous mode and tells `agy` to proceed.
 - **MCP servers:** the project's `.mcp.json` servers go to `agy` with each session, and `agy` reads no other project MCP file.
-- **MCP transports:** `agy` takes stdio and `http` servers. A `.mcp.json` entry of any other type, including the legacy `sse`, stops the session from starting with an error naming the server.
+- **MCP transports:** `agy` takes stdio and `http` servers, so claudex leaves out any other `.mcp.json` entry, including the legacy `sse`.
 - **Attachments:** images go inline, and other files are saved under `.agents/attachments/` with their paths added to the message.
 - **Not available:** account switching, claude.ai connectors, Remote Control, detached mode, and stopping background tasks.
 - **Logs:** each session logs to `~/.config/claudex/agy-logs/<project>.log`, and the error lines from its tail show when `agy` exits.
