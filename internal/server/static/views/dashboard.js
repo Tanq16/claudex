@@ -5,7 +5,7 @@ views.dashboard = {
     dirSeq: 0,
 
     mount(el) {
-        el.innerHTML = `<section class="flex h-full flex-col gap-3 md:gap-4 3xl:gap-6">
+        el.innerHTML = `<section class="flex h-full flex-col gap-3 md:gap-4">
             <header data-dash-header class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-3"></header>
             <div data-dash-body class="min-h-0 flex-1"></div>
         </section>`;
@@ -106,20 +106,20 @@ views.dashboard = {
             });
             return;
         }
-        body.className = 'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_20rem] lg:grid-cols-[minmax(0,1fr)_24rem] 3xl:grid-cols-[minmax(0,1fr)_40rem] 3xl:gap-6';
+        body.className = 'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_20rem] lg:grid-cols-[minmax(0,1fr)_24rem] 3xl:grid-cols-[minmax(0,1fr)_40rem]';
         body.innerHTML = `
             <section data-region="active" class="flex min-h-0 flex-col">
                 <header class="flex items-center gap-3 pb-3 pl-1">
-                    <h2 class="flex-1 font-display text-lg font-medium text-text">Active sessions</h2>
+                    <h2 class="flex-1 font-display text-[16px] font-medium text-text">Active sessions</h2>
                     ${ui.button('New session', { icon: 'plus', variant: 'primary', size: 'sm', action: 'new-session' })}
                 </header>
                 <div data-scroll="lane" class="-mr-3.5 min-h-0 flex-1 overflow-y-auto rounded-3xl">
-                    <ul data-list="active" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))] 3xl:gap-4"></ul>
+                    <ul data-list="active" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))]"></ul>
                 </div>
             </section>
             <section data-region="tracked" class="flex min-h-0 flex-col rounded-3xl bg-mantle">
                 <header class="flex shrink-0 flex-col gap-3 p-3 md:p-4 md:pb-3">
-                    <h2 class="px-1 font-display text-lg font-medium text-text max-md:hidden">Inactive</h2>
+                    <h2 class="px-1 font-display text-[16px] font-medium text-text max-md:hidden">Inactive</h2>
                     <div class="relative">
                         ${ui.search({ name: 'dash-filter', placeholder: 'Filter', value: this.local.filter, attrs: 'data-dash-filter' })}
                         <span data-dash-clear class="absolute top-1/2 right-1 -translate-y-1/2 ${this.local.filter ? '' : 'hidden'}">${ui.iconButton('x', { tip: 'Clear filter', action: 'dash-clear-filter', size: 'sm', variant: 'inset' })}</span>

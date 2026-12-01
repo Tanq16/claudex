@@ -380,7 +380,7 @@ views.settings = (() => {
     const panel = (x) => `<section aria-labelledby="settings-${x.id}" class="${x.id === s.section ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col rounded-3xl bg-mantle 3xl:flex">
         <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-4 md:px-6 md:pt-6">
             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-text">${icon(x.icon)}</span>
-            <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-lg font-medium text-text">${x.label}</h2>
+            <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
             ${x.id === 'mcp' && s.data?.mcpLibrary.length ? ui.button('Add server', { icon: 'plus', size: 'sm', action: 'settings-mcp-add', collapse: true }) : ''}
             ${x.id === 'defaults' ? `${ui.iconButton(busy('schema') ? 'loader-circle' : 'cloud-download', { tip: 'Refresh upstream schema', size: 'sm', variant: 'secondary', action: 'settings-schema-refresh', spin: busy('schema'), disabled: busy('schema') })}
                 ${ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true })}` : ''}
@@ -388,9 +388,9 @@ views.settings = (() => {
         <div data-scroll data-scroll-key="${x.id}" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-5 md:px-6 md:pb-6">${body(x.id)}</div>
     </section>`;
 
-    const view = () => `<section aria-label="Settings" class="flex h-full flex-col gap-4 3xl:gap-6">
+    const view = () => `<section aria-label="Settings" class="flex h-full flex-col gap-4">
         ${pageHead()}
-        <div class="flex min-h-0 flex-1 flex-col 3xl:grid 3xl:grid-cols-4 3xl:grid-rows-1 3xl:gap-6">${sections.map(panel).join('')}</div>
+        <div class="flex min-h-0 flex-1 flex-col gap-4 3xl:grid 3xl:grid-cols-4 3xl:grid-rows-1">${sections.map(panel).join('')}</div>
     </section>`;
 
     const render = () => {

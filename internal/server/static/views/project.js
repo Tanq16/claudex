@@ -264,7 +264,7 @@
             ui.icons(el);
         };
         paint($('[data-p-session-head]'), `
-            <h2 class="min-w-0 flex-1 truncate font-display text-sm font-medium text-text">Session</h2>
+            <h2 class="min-w-0 flex-1 truncate font-display text-[16px] font-medium text-text">Session</h2>
             ${primary(p, 'sm')}
             ${narrowButton('sm')}
             ${ui.iconButton('panel-right-close', { tip: 'Hide session details', action: 'project-toggle-details', size: 'sm' })}`);
@@ -272,7 +272,7 @@
         paint($('[data-p-bar]'), `
             ${ui.iconButton('folder-tree', { tip: 'Files', action: 'project-toggle-tree' })}
             <div class="flex min-w-0 flex-1 items-center gap-2 px-1">
-                <h1 class="truncate font-display text-xl text-text">${ui.esc(p.name)}</h1>
+                <h1 class="truncate font-display text-2xl text-text">${ui.esc(p.name)}</h1>
                 <span data-tip="${p.active ? 'Active' : 'Inactive'}" class="size-2 shrink-0 rounded-full ${p.active ? 'bg-green' : 'bg-overlay0'}"></span>
             </div>`);
         paint($('[data-p-bar-actions]'), `${primary(p, 'md')}${ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' })}`);
@@ -852,7 +852,7 @@
         const mobile = S.tier === 'mobile';
         const treeCls = mobile
             ? 'fixed inset-y-3 left-3 z-40 flex w-[min(21rem,calc(100vw-3rem))] flex-col rounded-3xl bg-mantle transition-transform duration-200'
-            : 'mr-3 flex flex-col rounded-3xl bg-mantle 3xl:mr-4';
+            : 'mr-4 flex flex-col rounded-3xl bg-mantle';
         const rail = (side, cls, inner = '') => `<nav data-p-rail="${side}" aria-label="${side === 'left' ? 'Files' : 'Session'}" class="${cls} flex w-10 shrink-0 flex-col items-center gap-1 pt-2 md:pt-3">${inner}</nav>`;
         return `
             <section data-project class="relative flex h-full flex-col gap-3">
@@ -869,7 +869,7 @@
                     <aside data-p-tree aria-label="Files" class="${treeCls}" ${mobile ? 'style="transform:translateX(calc(-100% - 1.5rem))"' : ''}>
                         <header class="flex h-14 shrink-0 items-center gap-0.5 pr-2 md:h-16 ${mobile ? 'pl-5' : 'pl-2'}">
                             ${mobile ? '' : panelBtn('panel-left-close', 'Hide files', 'project-toggle-tree')}
-                            <h2 data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-sm font-medium text-text">${ui.esc(p.name)}</h2>
+                            <h2 data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-text">${ui.esc(p.name)}</h2>
                             ${panelBtn('search', 'Find a file or folder', 'project-find')}
                             ${panelBtn('file-plus', 'New file', 'project-new-file')}
                             ${panelBtn('upload', 'Upload files', 'project-upload')}
@@ -879,9 +879,9 @@
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
                         <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
                     </aside>
-                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-13 data-rail-right:mr-13 3xl:data-rail-left:ml-14 3xl:data-rail-right:mr-14">${centerHtml()}</section>
+                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-14 data-rail-right:mr-14">${centerHtml()}</section>
                     ${mobile ? '' : `
-                    <aside data-p-details aria-label="Session details" class="ml-3 flex flex-col rounded-3xl bg-mantle 3xl:ml-4">
+                    <aside data-p-details aria-label="Session details" class="ml-4 flex flex-col rounded-3xl bg-mantle">
                         <header data-p-session-head class="flex h-14 shrink-0 items-center gap-1.5 pr-2 pl-5 md:h-16"></header>
                         <div data-p-pane-switch="side" class="min-w-64 shrink-0 px-3 pb-3 empty:hidden"></div>
                         <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>

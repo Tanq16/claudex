@@ -6,7 +6,7 @@ views.newSession = (() => {
         <section class="flex flex-col gap-4 rounded-3xl bg-base p-4 md:p-5 ${cls}">
             <header class="flex items-center gap-2.5">
                 <i data-lucide="${icon}" class="size-4 text-overlay1"></i>
-                <h3 class="flex-1 font-display text-sm font-medium text-text">${title}</h3>
+                <h3 class="flex-1 font-display text-[16px] font-medium text-text">${title}</h3>
                 ${aside}
             </header>
             ${body}
