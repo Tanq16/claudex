@@ -497,6 +497,9 @@ func (s *Session) acpInitLocked() {
 }
 
 func (s *Session) acpFail(err error) {
+	if errors.Is(err, ErrNotRunning) {
+		return
+	}
 	msg := err.Error()
 	if strings.Contains(msg, "Authentication required") {
 		msg = "agy is not signed in. Sign in by running agy once in a terminal, then restart."
