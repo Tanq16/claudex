@@ -619,6 +619,9 @@ func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string
 		return "", ErrNotRunning
 	}
 	s.mu.Lock()
+	if s.acp != nil && !s.acp.prompting {
+		s.acpFlushLocked()
+	}
 	event, err := json.Marshal(map[string]any{
 		"type":               "user",
 		"uuid":               id,

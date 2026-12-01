@@ -83,6 +83,9 @@ func (s *Session) acpUpdateLocked(u acpUpdate) bool {
 	case "tool_call", "tool_call_update":
 		s.acpToolLocked(u)
 	case "usage_update":
+		if !a.prompting {
+			s.acpFlushLocked()
+		}
 		if u.Size > 0 {
 			s.r.snap.Context = &Context{TotalTokens: u.Used, MaxTokens: u.Size, Percentage: float64(u.Used) / float64(u.Size) * 100}
 			s.changedLocked()
