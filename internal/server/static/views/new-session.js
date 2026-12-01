@@ -140,7 +140,14 @@ views.newSession = (() => {
             s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
             if (!s.modeTouched) s.sessionMode = p?.mode === 'detached' ? 'detached' : 'attached';
-            if (!s.agentTouched) s.agent = p?.agent === 'antigravity' ? 'antigravity' : 'claude';
+            if (!s.agentTouched) {
+                const agent = p?.agent === 'antigravity' ? 'antigravity' : 'claude';
+                if (agent !== s.agent) {
+                    s.model = '';
+                    s.effort = '';
+                }
+                s.agent = agent;
+            }
             if (agy()) loadAgyModels();
             s.rc = p?.mode === 'detached' ? Boolean(p.rcName) : true;
         };
@@ -269,12 +276,16 @@ views.newSession = (() => {
 
         const saved = (options, hint) => [{ value: '', label: 'Saved', hint }, ...options];
 
+        const agyLevels = () => {
+            const model = s.agyModels.find((m) => m.value === s.model);
+            return model ? model.efforts : [...new Set(s.agyModels.flatMap((m) => m.efforts))];
+        };
+
         const agyFieldsHtml = () => {
             if (s.agyError) return note('red', 'circle-alert', `Antigravity models failed to load: ${ui.esc(s.agyError)}`);
             if (!s.agyModels) return spinner('Loading the Antigravity models');
             const hint = "The project's last setting, or agy's default";
-            const model = s.agyModels.find((m) => m.value === s.model);
-            const levels = model ? model.efforts : [...new Set(s.agyModels.flatMap((m) => m.efforts))];
+            const levels = agyLevels();
             return `<div class="grid gap-3 sm:grid-cols-3">
                 ${ui.field('Model', ui.select({ name: 'ns-model', value: s.model, icon: 'sparkles', options: saved(s.agyModels.map((m) => ({ value: m.value, label: m.label })), hint) }))}
                 ${ui.field('Effort', ui.select({ name: 'ns-effort', value: levels.includes(s.effort) ? s.effort : '', icon: 'gauge', options: saved(levels.map((v) => ({ value: v, label: views.chat.efforts[v] || v })), hint), attrs: levels.length ? '' : 'disabled' }))}
@@ -619,7 +630,10 @@ views.newSession = (() => {
                 s.continue = value;
             } else if (name === 'ns-model') {
                 s.model = value;
-                if (agy()) paint('mode-fields', modeFieldsHtml());
+                if (agy()) {
+                    if (!agyLevels().includes(s.effort)) s.effort = '';
+                    paint('mode-fields', modeFieldsHtml());
+                }
             } else if (name === 'ns-effort') {
                 s.effort = value;
             } else if (name === 'ns-permission') {
