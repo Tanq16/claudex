@@ -131,10 +131,15 @@ func (s *Server) Setup() (err error) {
 		return err
 	}
 	go func() {
+		prune := time.Tick(24 * time.Hour)
 		for {
 			select {
 			case <-s.ctx.Done():
 				return
+			case <-prune:
+				if err := s.images.Prune(); err != nil {
+					log.Warn().Err(err).Msg("could not prune the image store")
+				}
 			case <-s.host.Changed():
 				s.syncAttached()
 			}

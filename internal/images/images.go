@@ -50,16 +50,24 @@ func New(dir, prefix string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	s := &Store{dir: dir, prefix: prefix}
+	if err := s.Prune(); err != nil {
 		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Prune() error {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return err
 	}
 	for _, e := range entries {
 		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > maxAge {
-			os.Remove(filepath.Join(dir, e.Name()))
+			os.Remove(filepath.Join(s.dir, e.Name()))
 		}
 	}
-	return &Store{dir: dir, prefix: prefix}, nil
+	return nil
 }
 
 func (s *Store) Path(name string) (string, bool) {
