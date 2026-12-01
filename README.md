@@ -30,7 +30,7 @@ Built to run Claude Code work from one page:
 And kept deliberately small:
 
 - **Instructions and skills only.** `AGENTS.md` and skills drive every chat and subagent.
-- **Presets.** Skills, rules, and MCP servers you own, kept once and linked into projects.
+- **Presets.** Skills, rules, and MCP servers you own, kept once and copied into projects.
 - **No extras.** No hooks, custom agents, memory, or global skills. The only plugin wires language servers.
 - **No auto-compaction.** The account defaults turn it off. Set `autoCompactEnabled` to `true` in Settings to turn it back on.
 - **Project-local.** Skills, instructions, and `.mcp.json` stay in the project, hidden from git.
@@ -122,7 +122,7 @@ The rest of `serve` is in [docs/serve.md](docs/serve.md).
 
 A preset is a directory you write or track from a git repository. claudex ships none. A preset holds any of:
 
-- Skills, linked into the project's `.agents/skills/`.
+- Skills, copied into the project's `.agents/skills/`.
 - An `AGENTS.partial.md`, written as its own section of the project's `AGENTS.md`.
 - An `mcp.json`, merged into the project's `.mcp.json`.
 

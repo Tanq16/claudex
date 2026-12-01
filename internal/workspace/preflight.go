@@ -26,7 +26,7 @@ func PreflightPresetSkills(root string, names []string) []Conflict {
 	c.dir(AgentsDir)
 	c.dir(filepath.Join(AgentsDir, SkillsDir))
 	for _, name := range names {
-		c.ownedLink(filepath.Join(AgentsDir, SkillsDir, name))
+		c.ownedSkill(filepath.Join(AgentsDir, SkillsDir, name))
 	}
 	return c.found
 }
@@ -68,13 +68,16 @@ func (c *check) link(rel, target string) {
 	}
 }
 
-func (c *check) ownedLink(rel string) {
+func (c *check) ownedSkill(rel string) {
 	path := filepath.Join(c.root, rel)
 	if _, err := os.Readlink(path); err == nil {
 		return
 	}
-	if _, err := os.Lstat(path); err == nil {
-		c.add(rel, "exists and is not a claudex symlink")
+	if _, err := os.Lstat(path); err != nil {
+		return
+	}
+	if _, ok := skillOwner(path); !ok {
+		c.add(rel, "exists and is not a skill claudex copied")
 	}
 }
 
