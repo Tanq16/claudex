@@ -234,12 +234,7 @@
                 </dl>
             </section>
             ${isAttached(p) ? '<div data-p-live class="flex flex-col gap-6 empty:hidden"></div>' : ''}
-            ${p.stash ? `
-            <section class="flex items-center gap-3 rounded-2xl bg-peach/10 p-3">
-                <i data-lucide="archive-restore" class="size-5 shrink-0 text-peach"></i>
-                <p class="min-w-0 flex-1 text-sm text-subtext1">A resume file is stashed from the last clean.</p>
-                ${ui.button('Restore', { size: 'sm', action: 'project-restore', disabled: busy })}
-            </section>` : ''}
+            ${p.stash ? ui.banner({ tone: 'peach', icon: 'archive-restore', body: 'A resume file is stashed from the last clean.', actions: ui.button('Restore', { size: 'sm', action: 'project-restore', disabled: busy }) }) : ''}
             <section>
                 ${sectionHead('MCP servers', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-mcp-edit', disabled: busy }))}
                 ${chips(p.mcp, 'plug', 'No project MCP servers.')}
@@ -558,16 +553,6 @@
             <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-overlay1"><i data-lucide="loader-circle" class="size-6 animate-spin"></i></div>
         </div>`;
 
-    const notice = ({ icon, tone, title, detail, action = '' }) => `
-        <div class="flex flex-1 items-center justify-center p-6">
-            <section class="flex w-full max-w-md flex-col items-center gap-3 rounded-3xl bg-base px-6 py-10 text-center">
-                <span class="flex size-14 items-center justify-center rounded-full bg-surface0 ${tone}"><i data-lucide="${icon}" class="size-6"></i></span>
-                <h2 class="font-display text-lg text-text">${title}</h2>
-                ${detail}
-                ${action}
-            </section>
-        </div>`;
-
     const scroller = (inner) => `<div data-p-scroller data-scroll class="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-b-3xl">${inner}</div>`;
 
     const renderMarkdown = (content, f) => {
@@ -661,16 +646,15 @@
         if (!S.selected || !f) {
             content.innerHTML = scroller(ui.empty({ icon: 'file-search', title: S.tree ? 'Nothing selected' : 'Loading files', hint: S.tree ? 'Pick a file from the tree.' : '' }));
         } else if (f.error) {
-            content.innerHTML = scroller(notice({ icon: 'file-x-2', tone: 'text-red', title: 'Could not open this file', detail: `<p class="text-sm text-overlay1">${ui.esc(f.error)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
+            content.innerHTML = scroller(ui.empty({ icon: 'file-x-2', title: 'Could not open this file', hint: ui.esc(f.error), action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
         } else if (f.kind === 'symlink') {
             const resolved = resolvePath(dirname(f.path), f.target);
             const node = S.index.get(resolved);
             const label = node?.type === 'dir' ? `Reveal ${resolved}/` : `Open ${resolved}`;
-            content.innerHTML = scroller(notice({
+            content.innerHTML = scroller(ui.empty({
                 icon: 'link-2',
-                tone: 'text-teal',
-                title: `${ui.esc(f.path.split('/').pop())} is a symlink`,
-                detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-surface0 px-4 py-1.5 font-mono text-sm text-subtext1"><i data-lucide="arrow-right" class="size-4 shrink-0 text-overlay1"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
+                title: `${f.path.split('/').pop()} is a symlink`,
+                hint: `Points to <span class="font-mono break-all text-subtext0">${ui.esc(f.target)}</span>`,
                 action: node ? ui.button(label, { icon: node.type === 'dir' ? 'folder-open' : 'file-text', variant: 'primary', action: 'project-open-target', attrs: `data-path="${ui.esc(resolved)}"` }) : '<p class="text-sm text-overlay1">The target is outside the project or missing.</p>',
             }));
         } else if (f.kind === 'image') {
@@ -690,11 +674,10 @@
         } else if (f.kind === 'binary') {
             const node = S.index.get(f.path);
             const [icon] = node ? fileIcon(node) : ['file-box'];
-            content.innerHTML = scroller(notice({
+            content.innerHTML = scroller(ui.empty({
                 icon,
-                tone: 'text-overlay1',
                 title: 'No preview',
-                detail: `<p class="text-sm text-overlay1"><span class="font-mono text-subtext1">${ui.esc(f.path.split('/').pop())}</span> · ${fmtSize(f.size || 0)}</p>`,
+                hint: `<span class="font-mono text-subtext0">${ui.esc(f.path.split('/').pop())}</span> · ${fmtSize(f.size || 0)}`,
             }));
         } else if (f.kind === 'markdown' && S.mode === 'rendered') {
             renderMarkdown(content, f);

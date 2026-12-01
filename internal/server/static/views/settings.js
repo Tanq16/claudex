@@ -181,7 +181,7 @@ views.settings = (() => {
     const summary = (v) => (Array.isArray(v) ? plural(v.length, 'item') : v && typeof v === 'object' ? plural(Object.keys(v).length, 'key') : valueText(v));
 
     const schemaLine = (sc) => (sc.error
-        ? `<p class="flex items-center gap-2 rounded-2xl bg-red/10 px-4 py-3 text-sm text-red">${icon('cloud-off', 'size-4')}<span class="min-w-0 flex-1">${esc(sc.error)}</span></p>`
+        ? ui.banner({ tone: 'red', icon: 'cloud-off', title: 'Could not fetch the upstream schema', body: esc(sc.error) })
         : `<p class="flex items-center gap-2 px-1 text-xs text-overlay1">${icon('file-json', 'size-3.5')}<span class="min-w-0 flex-1 truncate">${plural(sc.keys, 'key')} in the schema, fetched ${ui.timeAgo(sc.fetchedAt)}</span></p>`);
 
     const valueControl = (r) => {

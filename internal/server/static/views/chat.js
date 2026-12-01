@@ -70,8 +70,6 @@ views.chat = (() => {
     const isLive = () => LIVE.has(C?.snap?.state);
     const binary = () => (store.state?.projects.find((p) => p.name === C?.name)?.agent === 'antigravity' ? 'agy' : 'claude');
 
-    const runningChip = () => `<span class="inline-flex items-center gap-2 rounded-full bg-green/15 px-2.5 py-1 text-xs font-medium text-green">${ui.dot('green', { pulse: true })}Running</span>`;
-
     const shortPath = (p) => {
         const s = String(p ?? '');
         const i = s.indexOf(`/${C.name}/`);
@@ -425,10 +423,7 @@ views.chat = (() => {
         }
     };
 
-    const emptyHtml = () => `<li data-chat-empty class="flex flex-col items-center justify-center gap-3 py-16 text-center">
-        <span class="flex size-12 items-center justify-center rounded-full bg-surface0 text-overlay1"><i data-lucide="messages-square" class="size-5"></i></span>
-        <p class="font-display text-[16px] text-text">No messages yet</p>
-    </li>`;
+    const emptyHtml = () => `<li data-chat-empty>${ui.empty({ icon: 'messages-square', title: 'No messages yet', fill: false })}</li>`;
 
     const applySnapshot = (snap) => {
         if (!C) return;
@@ -844,7 +839,7 @@ views.chat = (() => {
             <header class="flex items-center gap-3 px-1">
                 ${ui.tile('workflow', 'lavender', 'sm')}
                 <span class="min-w-0 flex-1"><span data-wf-title class="block truncate text-sm text-text">${ui.esc(workflowTitle(block.input?.script))}</span><span data-wf-sub class="block truncate font-mono text-xs text-overlay1">Starting</span></span>
-                <span data-wf-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${runningChip()}<span data-start="${start}"></span></span>
+                <span data-wf-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${start}"></span></span>
                 <span data-wf-stop></span>
             </header>
             <div data-wf-body class="mt-2 flex flex-col gap-2 empty:hidden"></div>
@@ -902,7 +897,7 @@ views.chat = (() => {
             <header class="flex items-center gap-3">
                 ${ui.tile('terminal', 'green', 'sm')}
                 <span class="min-w-0 flex-1"><span class="block truncate text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-overflow class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
-                <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${runningChip()}<span data-start="${C.lastTs || Date.now()}"></span></span>
+                <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${C.lastTs || Date.now()}"></span></span>
                 <span data-bg-stop>${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` })}</span>
             </header>
             <pre data-tail data-scroll class="mt-3 hidden max-h-40 overflow-auto rounded-2xl bg-base p-3 font-mono text-xs leading-relaxed text-subtext0"></pre>

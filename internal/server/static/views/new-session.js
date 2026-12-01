@@ -188,16 +188,13 @@ views.newSession = (() => {
                     ui.chip(`Last active ${ui.timeAgo(p.lastActive)}`, { icon: 'clock' }),
                 ].join('');
                 const blocked = p.active
-                    ? `<p class="flex flex-wrap items-center gap-3 rounded-2xl bg-red/10 p-3 text-sm text-red"><i data-lucide="circle-alert" class="size-4 shrink-0"></i><span class="min-w-0 flex-1">A session already runs here. One directory runs one session at a time.</span>${ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' })}</p>`
+                    ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
                     : note('muted', 'info', 'Claudex manages this directory, so presets re-apply without asking.');
                 return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
             }
             if (!u.foreign.length) return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>${note('muted', 'info', 'Claudex bootstraps it, then applies the presets you pick.')}`;
             return `${path}
-                <p class="flex flex-col gap-3 rounded-2xl bg-peach/10 p-4">
-                    <span class="flex items-start gap-2.5 text-sm text-peach"><i data-lucide="file-warning" class="mt-0.5 size-4 shrink-0"></i><span>Found files claudex did not create. Both choices end in a fresh apply.</span></span>
-                    <span class="flex flex-wrap gap-1.5">${u.foreign.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</span>
-                </p>
+                ${ui.banner({ tone: 'peach', icon: 'file-warning', title: 'Found files claudex did not create', body: `Both choices end in a fresh apply.<span class="mt-3 flex flex-wrap gap-1.5">${u.foreign.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</span>` })}
                 ${ui.choices({
                     name: 'ns-foreign',
                     value: s.foreignChoice,
