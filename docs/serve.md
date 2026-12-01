@@ -30,7 +30,7 @@ An attached session's page centers on the chat, which shows replies, tool calls,
 The new-session dialog picks Claude or Antigravity for a project, and a directory runs one session of either kind at a time. An Antigravity session runs `agy acp --disable-telemetry` attached, and its chat, approval cards, and composer work as they do for Claude.
 
 - **Requirements:** `agy` 1.5.19 or newer on the `PATH`, signed in by running `agy` once in a terminal.
-- **Environment:** every session runs with `AGY_CLI_DISABLE_AUTO_UPDATE=true` and `AGY_CLI_AUTO_COMPACT_OVERRIDE=100%`.
+- **Environment:** every `agy` run, including the `agy models` call behind the model list, gets `AGY_CLI_DISABLE_AUTO_UPDATE=true`. Sessions also get `AGY_CLI_AUTO_COMPACT_OVERRIDE=100%`.
 - **Settings:** the model, effort, and permission mode apply after the session starts, because `agy acp` takes them only over the protocol. A stored model `agy` no longer offers falls back to its default.
 - **Bypass:** Bypass is the `--dangerously-skip-permissions` launch flag, so switching into or out of it restarts the session and continues the conversation. Plan mode works with or without it.
 - **Continue:** picks the newest `agy` conversation whose directory is the project, including ones started in a terminal.

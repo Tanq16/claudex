@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -15,8 +16,9 @@ import (
 )
 
 const (
-	Binary     = "agy"
-	MinVersion = "1.5.19"
+	Binary       = "agy"
+	MinVersion   = "1.5.19"
+	NoAutoUpdate = "AGY_CLI_DISABLE_AUTO_UPDATE=true"
 )
 
 var levels = []string{"low", "medium", "high", "xhigh", "max"}
@@ -67,7 +69,9 @@ func Group(entries []Entry) []Model {
 }
 
 func Catalog(ctx context.Context) ([]Model, error) {
-	out, err := exec.CommandContext(ctx, Binary, "models").Output()
+	cmd := exec.CommandContext(ctx, Binary, "models")
+	cmd.Env = append(os.Environ(), NoAutoUpdate)
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}

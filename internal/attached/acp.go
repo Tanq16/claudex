@@ -157,7 +157,7 @@ func acpCommand(cfg Config) (*exec.Cmd, error) {
 		args = append(args, "--log-file", cfg.LogFile)
 	}
 	cmd := exec.Command(bin, args...)
-	cmd.Env = append(slices.Clone(cfg.Env), "AGY_CLI_DISABLE_AUTO_UPDATE=true", "AGY_CLI_AUTO_COMPACT_OVERRIDE=100%")
+	cmd.Env = append(slices.Clone(cfg.Env), agy.NoAutoUpdate, "AGY_CLI_AUTO_COMPACT_OVERRIDE=100%")
 	return cmd, nil
 }
 
