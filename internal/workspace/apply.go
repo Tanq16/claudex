@@ -80,8 +80,11 @@ func Apply(cfg ApplyConfig) error {
 			}
 		}
 	}
+	if err := pruneSkillCopies(cfg.Root, selected); err != nil {
+		return err
+	}
 	for _, p := range selected {
-		if err := LinkSkills(cfg.Root, p.SkillsDir(), p.Skills); err != nil {
+		if err := CopySkills(cfg.Root, p); err != nil {
 			return &PresetError{Ref: p.Ref, Err: err}
 		}
 		if err := UpsertSection(cfg.Root, p.Ref, p.Partial()); err != nil {

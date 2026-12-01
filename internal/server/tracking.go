@@ -85,6 +85,9 @@ func (s *Server) storeConnectors(name string, on bool) error {
 	if err != nil {
 		return err
 	}
+	if p.Antigravity() {
+		return fail(http.StatusBadRequest, "%s runs Antigravity, which has no claude.ai connectors", name)
+	}
 	if !slices.ContainsFunc(s.projects(st), func(v projectView) bool { return v.Name == name && v.Active }) {
 		return fail(http.StatusConflict, "%s is not running", name)
 	}

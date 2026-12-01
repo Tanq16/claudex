@@ -380,7 +380,7 @@ func (s *Server) handleUpload(r *http.Request) (any, error) {
 	return map[string]int{"count": len(files)}, nil
 }
 
-func (s *Server) attachments(r *http.Request, files []*multipart.FileHeader) ([]any, []string, error) {
+func (s *Server) attachments(r *http.Request, files []*multipart.FileHeader, imagesOnly bool) ([]any, []string, error) {
 	var blocks []any
 	var saved []string
 	var root *os.Root
@@ -392,7 +392,7 @@ func (s *Server) attachments(r *http.Request, files []*multipart.FileHeader) ([]
 	}()
 	for _, fh := range files {
 		mt := mediaType(fh)
-		if kind, ok := inlineKinds[mt]; ok {
+		if kind, ok := inlineKinds[mt]; ok && (kind == "image" || !imagesOnly) {
 			data, err := readUpload(fh)
 			if err != nil {
 				return nil, nil, err

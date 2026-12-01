@@ -76,6 +76,9 @@ const api = (() => {
             return post(`${project(name)}/upload`, form);
         },
 
+        agyModels: () => get('/api/agy/models'),
+        agyApplyDefaults: () => post('/api/agy/apply-defaults'),
+
         settings: () => get('/api/settings'),
         applyDefaults: (dir) => post('/api/accounts/apply-defaults', { dir }),
         defaults: () => get('/api/defaults'),

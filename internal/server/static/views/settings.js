@@ -43,6 +43,14 @@ views.settings = (() => {
         return { tone: 'green', icon: 'shield-check', text: 'Matches defaults' };
     };
 
+    const agyCompliance = (g) => {
+        if (!g.settingsFound) return { tone: 'red', icon: 'file-x-corner', text: 'settings.json missing' };
+        if (g.drift.length) return { tone: 'peach', icon: 'shield-alert', text: `${plural(g.drift.length, 'key')} drift` };
+        return { tone: 'green', icon: 'shield-check', text: 'Matches defaults' };
+    };
+
+    const agyAttention = () => Boolean(s.data?.antigravity?.installed && agyCompliance(s.data.antigravity).tone !== 'green');
+
     const counts = () => ({
         ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.local.length + s.data.presets.remote.length, mcp: s.data.mcpLibrary.length } : {}),
         ...(s.defaults ? { defaults: s.defaults.rows.filter((r) => r.active).length } : {}),
@@ -50,7 +58,7 @@ views.settings = (() => {
 
     const pageHead = () => {
         const c = counts();
-        const attention = s.data?.accounts.some((a) => compliance(a).tone !== 'green' || a.unmanaged?.length);
+        const attention = s.data?.accounts.some((a) => compliance(a).tone !== 'green' || a.unmanaged?.length) || agyAttention();
         return `<header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
             <h1 class="font-display text-2xl text-text max-md:hidden">Settings</h1>
             <nav aria-label="Settings sections" class="inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-mantle p-1 max-md:w-full 3xl:hidden">
@@ -135,6 +143,24 @@ views.settings = (() => {
         </li>`;
     };
 
+    const agyCard = (g) => {
+        const c = agyCompliance(g);
+        const pending = busy('agy-apply');
+        return `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+            <header class="flex items-start gap-3">
+                ${circle(icon('orbit'))}
+                <hgroup class="min-w-0 flex-1">
+                    <h3 class="truncate text-sm font-medium text-text">Antigravity</h3>
+                    <p class="truncate font-mono text-xs text-overlay1">${esc(g.dir)}</p>
+                </hgroup>
+            </header>
+            <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${ui.chip(plural(g.projects, 'project'), { icon: 'folder' })}</p>
+            ${g.drift.length ? `<ul class="flex flex-col gap-1.5">${g.drift.map(driftRow).join('')}</ul>` : ''}
+            ${g.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(g.dir)}/settings.json</span>.</p>`}
+            ${c.tone === 'green' ? '' : `<footer class="flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-agy-apply' })}</footer>`}
+        </li>`;
+    };
+
     const accountsBody = () => `
         <p class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3">
             <i data-lucide="folder-root" class="size-4 shrink-0 text-overlay1"></i>
@@ -148,7 +174,7 @@ views.settings = (() => {
             <span class="min-w-0 flex-1 text-right text-sm text-text">${plural(s.data.defaultsCount, 'active key')}</span>
             <i data-lucide="chevron-right" class="size-4 shrink-0 text-overlay0"></i>
         </a>
-        <ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${s.data.accounts.map(accountCard).join('')}</ul>`;
+        <ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${s.data.accounts.map(accountCard).join('')}${s.data.antigravity?.installed ? agyCard(s.data.antigravity) : ''}</ul>`;
 
     const valueText = (v) => (v === '' ? '""' : fmt(v));
     const groupOf = (key) => (key.includes('.') ? key.split('.')[0] : '');
@@ -883,6 +909,18 @@ views.settings = (() => {
         s.defaultsError = '';
         render();
         update();
+    });
+
+    ui.on('settings-agy-apply', async () => {
+        const g = s.data.antigravity;
+        const target = `<span class="font-mono text-text">${esc(g.dir)}/settings.json</span>`;
+        const ok = await ui.confirm({
+            title: 'Apply defaults to Antigravity',
+            icon: 'wand-sparkles',
+            confirmLabel: 'Apply defaults',
+            message: g.settingsFound ? `Sets ${plural(g.drift.length, 'drifted key')} in ${target} to the claudex defaults.` : `Creates ${target} with the claudex defaults.`,
+        });
+        if (ok) await run('agy-apply', 'Apply defaults', () => api.agyApplyDefaults(), 'Antigravity matches the defaults');
     });
 
     ui.on('settings-apply', async (el) => {

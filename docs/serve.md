@@ -25,6 +25,25 @@ The new-session dialog starts from an existing directory under the root, a new e
 
 An attached session's page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless `serve` runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, tracked remote presets, and the MCP library, whose entries carry their credentials inline in `~/.config/claudex/mcp-library.json`.
 
+## Antigravity
+
+The new-session dialog picks Claude or Antigravity for a project, and a directory runs one session of either kind at a time. An Antigravity session runs `agy acp --disable-telemetry` attached, and its chat, approval cards, and composer work as they do for Claude.
+
+- **Requirements:** `agy` 1.5.19 or newer on the `PATH`, signed in by running `agy` once in a terminal.
+- **Environment:** every `agy` run, including the `agy models` call behind the model list, gets `AGY_CLI_DISABLE_AUTO_UPDATE=true`. Sessions also get `AGY_CLI_AUTO_COMPACT_OVERRIDE=100%`.
+- **Settings:** the model, effort, and permission mode apply after the session starts, because `agy acp` takes them only over the protocol. A stored model `agy` no longer offers falls back to its default.
+- **Bypass:** Bypass is the `--dangerously-skip-permissions` launch flag, so switching into or out of it restarts the session and continues the conversation. Plan mode works with or without it.
+- **Continue:** picks the newest `agy` conversation whose directory is the project, including ones started in a terminal.
+- **History:** a stopped Antigravity project shows no chat until Continue replays the conversation.
+- **`/clear`:** a message that is exactly `/clear` closes the conversation and starts a new one in the same process.
+- **Plans:** a plan `agy` writes in Plan mode becomes the plan card. Approving it returns to the previous mode and tells `agy` to proceed.
+- **MCP servers:** the project's `.mcp.json` servers go to `agy` with each session, and `agy` reads no other project MCP file.
+- **MCP transports:** `agy` takes stdio and `http` servers, so claudex leaves out any other `.mcp.json` entry, including the legacy `sse`.
+- **Attachments:** images go inline, and other files are saved under `.agents/attachments/` with their paths added to the message.
+- **Not available:** account switching, claude.ai connectors, Remote Control, detached mode, and stopping background tasks.
+- **Logs:** each session logs to `~/.config/claudex/agy-logs/<project>.log`, and the error lines from its tail show when `agy` exits.
+- **Settings page:** an Antigravity card on the Accounts panel checks `~/.gemini/antigravity-cli/settings.json` against the claudex default `allowNonWorkspaceAccess: true` and applies it.
+
 ## Defaults editor
 
 The defaults editor shows your active keys grouped by section, each with an inline control, or the whole set as one editable `settings.json` document. Add key searches Claude Code's published settings schema (https://json.schemastore.org/claude-code-settings.json), cached at `~/.config/claudex/settings-schema.json` and refreshed from the page, and also takes keys and environment variables the schema does not list yet. Each account card lists the keys in its `settings.json` that the defaults do not cover. Adopt copies one into the defaults, and Remove deletes it from that account.

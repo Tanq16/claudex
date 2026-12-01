@@ -24,13 +24,14 @@ Built to run Claude Code work from one page:
 - Project bootstrap, including `gh` clones
 - MCP servers and settings across accounts
 - Rendered chats beside the project's files
+- Antigravity chats through `agy acp`, beside Claude
 - Session tracking, restarts, and preset re-apply
 - Conversations moved between accounts
 
 And kept deliberately small:
 
 - **Instructions and skills only.** `AGENTS.md` and skills drive every chat and subagent.
-- **Presets.** Skills, rules, and MCP servers you own, kept once and linked into projects.
+- **Presets.** Skills, rules, and MCP servers you own, kept once and copied into projects.
 - **No extras.** No hooks, custom agents, memory, or global skills. The only plugin wires language servers.
 - **No auto-compaction.** The account defaults turn it off. Set `autoCompactEnabled` to `true` in Settings to turn it back on.
 - **Project-local.** Skills, instructions, and `.mcp.json` stay in the project, hidden from git.
@@ -77,6 +78,7 @@ And kept deliberately small:
 Prerequisites:
 
 - `claude`, signed in, on your `PATH`.
+- `agy` 1.5.19 or newer, signed in, for Antigravity sessions.
 - `tmux` for detached sessions.
 - `gh`, signed in, to list and clone repositories from the web UI.
 - `git` for pulling and tracking presets.
@@ -113,6 +115,7 @@ claudex serve --root ~/code  # http://127.0.0.1:8080
 
 - **Detached sessions** run the `claude` terminal in tmux. `tmux attach -t claudex` reaches them.
 - **Attached sessions** run as a chat on the project page, with approval cards.
+- **Antigravity sessions** run `agy acp` as an attached chat, picked in the new-session dialog.
 - **New session** picks a directory, a mode, presets, MCP servers, and an account.
 - **Settings** manages the account defaults, presets, and the MCP library.
 
@@ -122,7 +125,7 @@ The rest of `serve` is in [docs/serve.md](docs/serve.md).
 
 A preset is a directory you write or track from a git repository. claudex ships none. A preset holds any of:
 
-- Skills, linked into the project's `.agents/skills/`.
+- Skills, copied into the project's `.agents/skills/`.
 - An `AGENTS.partial.md`, written as its own section of the project's `AGENTS.md`.
 - An `mcp.json`, merged into the project's `.mcp.json`.
 

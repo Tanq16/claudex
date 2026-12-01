@@ -16,8 +16,10 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rs/zerolog/log"
+	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/paths"
@@ -36,9 +38,10 @@ const (
 )
 
 type Config struct {
-	Host string
-	Port int
-	Root string
+	Host    string
+	Port    int
+	Root    string
+	Version string
 }
 
 type Server struct {
@@ -54,6 +57,9 @@ type Server struct {
 	mu          sync.Mutex
 	mux         *http.ServeMux
 	schemaTried atomic.Bool
+	agyMu       sync.Mutex
+	agyModels   []agy.Model
+	agyFetched  time.Time
 }
 
 func New(cfg Config) *Server {
@@ -158,7 +164,7 @@ func (s *Server) Setup() error {
 	s.mux.HandleFunc("GET /api/projects/{name}/tasks/{task}/output", s.api(s.handleTaskOutput))
 	s.mux.HandleFunc("PUT /api/projects/{name}/model", s.api(s.handleSetting((*attached.Session).SetModel, "model")))
 	s.mux.HandleFunc("PUT /api/projects/{name}/effort", s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
-	s.mux.HandleFunc("PUT /api/projects/{name}/permission-mode", s.api(s.handleSetting((*attached.Session).SetPermissionMode, "mode")))
+	s.mux.HandleFunc("PUT /api/projects/{name}/permission-mode", s.api(s.handlePermissionMode))
 	s.mux.HandleFunc("GET /api/projects/{name}/context", s.api(s.handleContext))
 
 	s.mux.HandleFunc("GET /api/projects/{name}/tree", s.api(s.handleTree))
@@ -168,6 +174,8 @@ func (s *Server) Setup() error {
 	s.mux.HandleFunc("POST /api/projects/{name}/files", s.api(s.handleCreateFile))
 	s.mux.HandleFunc("POST /api/projects/{name}/upload", s.api(s.handleUpload))
 
+	s.mux.HandleFunc("GET /api/agy/models", s.api(s.handleAgyModels))
+	s.mux.HandleFunc("POST /api/agy/apply-defaults", s.api(s.handleAgyApplyDefaults))
 	s.mux.HandleFunc("GET /api/settings", s.api(s.handleSettings))
 	s.mux.HandleFunc("POST /api/accounts/apply-defaults", s.api(s.handleApplyDefaults))
 	s.mux.HandleFunc("POST /api/accounts/adopt", s.api(s.handleAdoptKey))
@@ -246,7 +254,7 @@ func statusOf(err error) int {
 	switch {
 	case errors.Is(err, attached.ErrNoRequest):
 		return http.StatusNotFound
-	case errors.Is(err, attached.ErrBadAnswer):
+	case errors.Is(err, attached.ErrBadAnswer), errors.Is(err, attached.ErrUnsupported):
 		return http.StatusBadRequest
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout

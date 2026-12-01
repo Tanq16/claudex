@@ -20,7 +20,7 @@ go-strict/
 |-----|---------|-------------|
 | `name` | the directory name | The preset's name. A preset pulled from a repository installs under this name. |
 | `description` | empty | One line shown beside the name in the dialog and in Settings. |
-| `skills` | every directory under `skills/` holding a `SKILL.md` | The skills to link. A listed skill with no `skills/<skill>/SKILL.md` makes the preset invalid. |
+| `skills` | every directory under `skills/` holding a `SKILL.md` | The skills to copy. A listed skill with no `skills/<skill>/SKILL.md` makes the preset invalid. |
 
 A preset's directory name, and the `name` of a pulled preset, take lowercase letters, digits, and single hyphens, up to 64 characters.
 
@@ -44,10 +44,10 @@ How a repository's presets are found:
 ## What applying does
 
 - **Layout:** every apply links `CLAUDE.md` to `AGENTS.md` and `.claude/skills` to `.agents/skills`. A `CLAUDE.md` or `.claude/skills` that is not claudex's link stops the apply.
-- **Skills:** each skill is symlinked into the project at `.agents/skills/<skill>`, pointing at the preset's copy under `~/.config/claudex/`. A skill name already taken by a real file or directory is a conflict, and the apply stops.
+- **Skills:** each skill is copied into the project at `.agents/skills/<skill>`, with a `.claudex` file naming its preset. Applying again replaces the copy, so an edit to a preset reaches a project on that project's next apply. A skill name taken by a file or directory claudex did not copy is a conflict, and the apply stops.
 - **Rules:** `AGENTS.partial.md` becomes its own section of the project's `AGENTS.md`, between `<!-- claudex:preset:<listed name> -->` and `<!-- /claudex:preset -->`. Applying again replaces the section in place.
 - **MCP servers:** `mcp.json` uses the `.mcp.json` shape, `{"mcpServers": {...}}`. Its servers merge into the project's `.mcp.json`, and a server with the same name replaces the one already there.
-- **Removal:** unchecking a preset deletes its section and its skill links. It also deletes each of its MCP servers whose entry still matches the preset's. Unchecking every preset leaves the layout in place.
-- **Cleanup:** every apply removes skill links whose target no longer exists, which is what a skill dropped from a preset leaves behind.
+- **Removal:** unchecking a preset deletes its section and its skill copies. It also deletes each of its MCP servers whose entry still matches the preset's. Unchecking every preset leaves the layout in place.
+- **Cleanup:** every apply removes copies of skills their preset no longer lists. A skill symlink from an older claudex is replaced by a copy, or removed once its target is gone.
 
 In a git repository, `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/skills`, and `.mcp.json` go into `.git/info/exclude`, so none of them shows in `git status`.

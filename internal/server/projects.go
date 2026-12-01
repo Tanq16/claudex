@@ -36,6 +36,7 @@ type projectView struct {
 	Dir        string   `json:"dir"`
 	Name       string   `json:"name"`
 	Mode       string   `json:"mode"`
+	Agent      string   `json:"agent"`
 	RCName     string   `json:"rcName"`
 	Account    string   `json:"account"`
 	Active     bool     `json:"active"`
@@ -111,6 +112,7 @@ func (s *Server) projects(st *state.State) []projectView {
 			Dir:        s.abbrev(dir),
 			Name:       name,
 			Mode:       p.SessionMode(),
+			Agent:      p.Agent,
 			RCName:     p.RCName,
 			Account:    s.abbrev(p.Account),
 			Active:     session.Active(windows, name) || attachedLive,
@@ -192,6 +194,7 @@ func (s *Server) handleDirectories(r *http.Request) (any, error) {
 
 type startRequest struct {
 	Name           string   `json:"name"`
+	Agent          string   `json:"agent"`
 	Source         string   `json:"source"`
 	Mode           string   `json:"mode"`
 	Continue       bool     `json:"continue"`
@@ -229,6 +232,16 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 	var req startRequest
 	if err := decode(r, &req); err != nil {
 		return nil, err
+	}
+	agent, err := agentOf(req.Agent)
+	if err != nil {
+		return nil, err
+	}
+	if agent == state.AgentAntigravity {
+		if req.Mode == state.ModeDetached || req.Mode == "new" || req.Mode == "continue" {
+			return nil, fail(http.StatusBadRequest, "Antigravity sessions run attached only")
+		}
+		req.Connectors, req.RemoteControl = false, nil
 	}
 	mode, continueLast, err := launchMode(req.Mode, req.Continue)
 	if err != nil {
@@ -292,13 +305,14 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		Connectors: req.Connectors,
 		LastActive: time.Now().UnixMilli(),
 		Mode:       mode,
+		Agent:      agent,
 	}
 	if mode == state.ModeDetached && (req.RemoteControl == nil || *req.RemoteControl) {
 		p.RCName = cmp.Or(strings.TrimSpace(req.RCName), req.Name)
 	}
 	if mode == state.ModeAttached {
 		last := state.Attached{}
-		if previous.Attached != nil {
+		if previous.Attached != nil && previous.Agent == agent {
 			last = *previous.Attached
 		}
 		p.Attached = &state.Attached{
@@ -314,8 +328,18 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 	if err := s.startSession(req.Name, dir, p, continueLast); err != nil {
 		return nil, err
 	}
-	log.Info().Str("project", req.Name).Str("mode", mode).Bool("continue", continueLast).Msg("session started")
+	log.Info().Str("project", req.Name).Str("mode", mode).Str("agent", cmp.Or(agent, "claude")).Bool("continue", continueLast).Msg("session started")
 	return map[string]any{"name": req.Name, "mode": mode, "continue": continueLast}, nil
+}
+
+func agentOf(v string) (string, error) {
+	switch v {
+	case "", "claude":
+		return "", nil
+	case state.AgentAntigravity:
+		return state.AgentAntigravity, nil
+	}
+	return "", fail(http.StatusBadRequest, "agent must be claude or antigravity")
 }
 
 func (s *Server) startSession(name, dir string, p state.Project, continueLast bool) error {
@@ -465,6 +489,9 @@ func (s *Server) handleSwitch(r *http.Request) (any, error) {
 	dir, p, err := s.tracked(st, name)
 	if err != nil {
 		return nil, err
+	}
+	if p.Antigravity() {
+		return nil, fail(http.StatusBadRequest, "%s runs Antigravity, which has no Claude account to switch", name)
 	}
 	if target == p.Account {
 		return nil, fail(http.StatusBadRequest, "%s already runs under %s", name, s.abbrev(target))

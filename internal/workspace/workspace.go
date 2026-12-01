@@ -7,18 +7,20 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tanq16/claudex/internal/fsutil"
 )
 
 const (
-	AgentsFile = "AGENTS.md"
-	ClaudeFile = "CLAUDE.md"
-	AgentsDir  = ".agents"
-	ClaudeDir  = ".claude"
-	SkillsDir  = "skills"
-	MCPFile    = ".mcp.json"
+	AgentsFile  = "AGENTS.md"
+	ClaudeFile  = "CLAUDE.md"
+	AgentsDir   = ".agents"
+	ClaudeDir   = ".claude"
+	SkillsDir   = "skills"
+	SkillMarker = ".claudex"
+	MCPFile     = ".mcp.json"
 
 	openPrefix   = "<!-- claudex:"
 	closePrefix  = "<!-- /claudex:"
@@ -73,16 +75,57 @@ func PruneDeadSkillLinks(root string) error {
 	return nil
 }
 
-func LinkSkills(root, srcDir string, names []string) error {
-	if err := os.MkdirAll(SkillsPath(root), 0o755); err != nil {
+func CopySkills(root string, p *Preset) error {
+	if err := os.MkdirAll(SkillsPath(root), projectModes.dir); err != nil {
 		return err
 	}
-	for _, name := range names {
-		target, err := filepath.Abs(filepath.Join(srcDir, name))
-		if err != nil {
+	src := os.DirFS(p.SkillsDir())
+	for _, name := range p.Skills {
+		dest := filepath.Join(SkillsPath(root), name)
+		if err := removeIfLink(dest); err != nil {
 			return err
 		}
-		if err := ensureLink(filepath.Join(SkillsPath(root), name), target); err != nil {
+		if err := installTree(src, name, dest, projectModes); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dest, SkillMarker), []byte(p.Ref+"\n"), projectModes.file); err != nil {
+			os.RemoveAll(dest)
+			return err
+		}
+	}
+	return nil
+}
+
+func skillOwner(dir string) (string, bool) {
+	data, err := os.ReadFile(filepath.Join(dir, SkillMarker))
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(data)), true
+}
+
+func pruneSkillCopies(root string, selected []*Preset) error {
+	dir := SkillsPath(root)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		ref, ok := skillOwner(path)
+		if !ok {
+			continue
+		}
+		wanted := slices.ContainsFunc(selected, func(p *Preset) bool {
+			return p.Ref == ref && slices.Contains(p.Skills, e.Name())
+		})
+		if wanted {
+			continue
+		}
+		if err := os.RemoveAll(path); err != nil {
 			return err
 		}
 	}

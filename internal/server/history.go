@@ -18,6 +18,9 @@ func (s *Server) handleHistory(r *http.Request) (any, error) {
 		return nil, err
 	}
 	conv := convo.Conversation{Messages: []convo.Message{}}
+	if p.Antigravity() {
+		return conv, nil
+	}
 	anchor, live := s.host.History(name)
 	if live && anchor.Before == "" && !anchor.Whole {
 		return conv, nil
