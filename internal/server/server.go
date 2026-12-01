@@ -50,6 +50,7 @@ type Server struct {
 	cfg         Config
 	ctx         context.Context
 	cancel      context.CancelFunc
+	ln          net.Listener
 	home        string
 	config      string
 	root        string
@@ -70,7 +71,16 @@ func New(cfg Config) *Server {
 	return &Server{cfg: cfg, ctx: ctx, cancel: cancel, mux: http.NewServeMux()}
 }
 
-func (s *Server) Setup() error {
+func (s *Server) Setup() (err error) {
+	if s.ln, err = net.Listen("tcp", net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			s.ln.Close()
+		}
+	}()
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("resolving the home directory: %w", err)
@@ -206,14 +216,12 @@ func (s *Server) Setup() error {
 }
 
 func (s *Server) Run() error {
-	addr := net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))
-	log.Info().Str("addr", addr).Str("root", s.root).Msg("starting")
+	log.Info().Str("addr", s.ln.Addr().String()).Str("root", s.root).Msg("starting")
 	srv := &http.Server{
-		Addr:        addr,
 		Handler:     http.NewCrossOriginProtection().Handler(s.mux),
 		BaseContext: func(net.Listener) context.Context { return s.ctx },
 	}
-	return srv.ListenAndServe()
+	return srv.Serve(s.ln)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
