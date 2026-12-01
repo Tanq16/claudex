@@ -24,6 +24,7 @@ Built to run Claude Code work from one page:
 - Project bootstrap, including `gh` clones
 - MCP servers and settings across accounts
 - Rendered chats beside the project's files
+- Antigravity chats through `agy acp`, beside Claude
 - Session tracking, restarts, and preset re-apply
 - Conversations moved between accounts
 
@@ -77,6 +78,7 @@ And kept deliberately small:
 Prerequisites:
 
 - `claude`, signed in, on your `PATH`.
+- `agy` 1.5.19 or newer, signed in, for Antigravity sessions.
 - `tmux` for detached sessions.
 - `gh`, signed in, to list and clone repositories from the web UI.
 - `git` for pulling and tracking presets.
@@ -113,6 +115,7 @@ claudex serve --root ~/code  # http://127.0.0.1:8080
 
 - **Detached sessions** run the `claude` terminal in tmux. `tmux attach -t claudex` reaches them.
 - **Attached sessions** run as a chat on the project page, with approval cards.
+- **Antigravity sessions** run `agy acp` as an attached chat, picked in the new-session dialog.
 - **New session** picks a directory, a mode, presets, MCP servers, and an account.
 - **Settings** manages the account defaults, presets, and the MCP library.
 
