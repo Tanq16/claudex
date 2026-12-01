@@ -22,11 +22,11 @@
         const ext = node.name.split('.').pop().toLowerCase();
         if (node.type === 'symlink') return ['link-2', 'text-teal'];
         if (node.kind === 'image' || ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico'].includes(ext)) return ['file-image', 'text-pink'];
-        if (node.kind === 'pdf') return ['file-text', 'text-red'];
+        if (node.kind === 'pdf') return ['file-text', 'text-overlay1'];
         if (node.kind === 'binary') return ['file-box', 'text-overlay1'];
         if (node.kind === 'markdown') return ['file-text', 'text-sky'];
-        if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-yellow'];
-        if (node.kind === 'code') return ['file-code', 'text-peach'];
+        if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-overlay1'];
+        if (node.kind === 'code') return ['file-code', 'text-overlay1'];
         return ['file', 'text-overlay1'];
     };
 
@@ -284,7 +284,7 @@
     const treeRow = (c) => {
         const pad = `style="padding-left:${(c.path.split('/').length - 1) * 14 + 8}px"`;
         const selected = c.path === S.selected ? 'data-selected' : '';
-        const base = `flex h-8 w-full items-center gap-2 rounded-xl pr-2 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 ${ui.cls.focus} data-selected:bg-surface0 data-selected:text-text data-drop:bg-mauve/15 data-drop:text-mauve ${c.ignored ? 'opacity-60' : ''}`;
+        const base = `group flex h-8 w-full items-center gap-2 rounded-xl pr-2 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 ${ui.cls.focus} data-selected:bg-surface0 data-selected:text-text data-drop:bg-mauve/15 data-drop:text-mauve ${c.ignored ? 'opacity-60' : ''}`;
         const [label, tone] = CHANGES[c.change] || [];
         const name = `<span class="${ui.cls.rowText} ${tone ? `text-${tone}` : ''}">${ui.esc(c.name)}</span>`;
         if (c.type === 'dir') {
@@ -300,7 +300,7 @@
         const [icon, iconTone] = fileIcon(c);
         return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} class="${base}" ${pad}>
                 <span class="size-3.5 shrink-0"></span>
-                <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone}"></i>
+                <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone} group-data-selected:text-mauve"></i>
                 ${name}
                 ${c.type === 'symlink' ? `<span class="flex min-w-0 shrink items-center gap-1 text-xs text-overlay0"><i data-lucide="arrow-right" class="size-3 shrink-0"></i><span class="truncate font-mono">${ui.esc(c.target)}</span></span>` : ''}
                 ${tone ? `<span data-tip="${label}" class="ml-auto w-3 shrink-0 text-center font-mono text-[11px] font-medium text-${tone}">${c.change}</span>` : ''}
