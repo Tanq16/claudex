@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tanq16/claudex/internal/fsutil"
 	"golang.org/x/image/draw"
 )
 
@@ -99,7 +100,7 @@ func (s *Store) Thumb(path string) (string, error) {
 	if err := png.Encode(&buf, dst); err != nil {
 		return "", err
 	}
-	if err := writeOnce(thumb, buf.Bytes()); err != nil {
+	if err := fsutil.WriteFileAtomic(thumb, buf.Bytes(), 0o600); err != nil {
 		return "", err
 	}
 	return thumb, nil
@@ -175,7 +176,7 @@ func (s *Store) save(mediaType any, encoded string) (string, error) {
 	name := hex.EncodeToString(sum[:]) + "." + ext
 	path := filepath.Join(s.dir, name)
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		if err := writeOnce(path, data); err != nil {
+		if err := fsutil.WriteFileAtomic(path, data, 0o600); err != nil {
 			return "", err
 		}
 	} else if err == nil {
@@ -183,21 +184,4 @@ func (s *Store) save(mediaType any, encoded string) (string, error) {
 		os.Chtimes(path, now, now)
 	}
 	return s.prefix + name, nil
-}
-
-func writeOnce(path string, data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		os.Remove(f.Name())
-		return err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(f.Name())
-		return err
-	}
-	return os.Rename(f.Name(), path)
 }
