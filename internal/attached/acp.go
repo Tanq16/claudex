@@ -934,12 +934,23 @@ func answerContent(questions []acpQuestion, answers map[string]string) map[strin
 	content := map[string]any{}
 	for _, q := range questions {
 		picked, rest := []string{}, []string{}
-		for part := range strings.SplitSeq(answers[q.text], ", ") {
-			if c, ok := q.consts[part]; ok {
-				picked = append(picked, c)
-			} else if part = strings.TrimSpace(part); part != "" {
+		parts := strings.Split(answers[q.text], ", ")
+		for i := 0; i < len(parts); {
+			j := len(parts)
+			for ; j > i; j-- {
+				if c, ok := q.consts[strings.Join(parts[i:j], ", ")]; ok {
+					picked = append(picked, c)
+					break
+				}
+			}
+			if j > i {
+				i = j
+				continue
+			}
+			if part := strings.TrimSpace(parts[i]); part != "" {
 				rest = append(rest, part)
 			}
+			i++
 		}
 		switch {
 		case q.multi:
