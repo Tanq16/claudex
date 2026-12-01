@@ -283,7 +283,7 @@ views.settings = (() => {
         const removing = busy(`remove:${p.name}`);
         return `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
             <header class="flex items-start gap-3">
-                ${circle('<i class="fab fa-github text-[1.125rem]"></i>')}
+                ${circle('<i class="fab fa-github text-lg"></i>')}
                 <hgroup class="min-w-0 flex-1">
                     <h4 class="truncate font-mono text-sm font-medium text-text">${esc(p.name)}</h4>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(p.repo)}</p>

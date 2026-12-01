@@ -559,7 +559,7 @@
         content.innerHTML = `
             <div class="flex min-h-0 flex-1">
                 <div data-p-scroller data-p-doc data-scroll class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto rounded-bl-3xl px-5 py-6 md:px-10 md:py-8 3xl:px-16 3xl:py-12">
-                    <article data-p-markdown class="markdown-body w-full 3xl:text-[17px]!"></article>
+                    <article data-p-markdown class="markdown-body w-full"></article>
                 </div>
                 <div data-p-outline-wrap class="flex min-h-0 max-w-0 shrink-0 overflow-hidden pl-3 opacity-0 transition-[max-width,opacity] duration-300 ease-out">
                     <nav data-p-outline aria-label="Outline" class="flex min-h-0 flex-col pt-6 md:pt-8 3xl:pt-12"></nav>
@@ -659,8 +659,8 @@
             }));
         } else if (f.kind === 'image') {
             content.innerHTML = scroller(`
-                <figure class="flex flex-1 flex-col items-center justify-center gap-3 p-4 md:p-8">
-                    <img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="max-h-[calc(100dvh-20rem)] max-w-full rounded-2xl bg-base object-contain p-4">
+                <figure class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4 md:p-8">
+                    <img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="min-h-0 max-w-full rounded-2xl bg-base object-contain p-4">
                     <figcaption data-p-img-meta class="text-xs text-overlay1">${fmtSize(f.size || 0)}</figcaption>
                 </figure>`);
             const img = content.querySelector('img');

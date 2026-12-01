@@ -249,7 +249,7 @@ views.newSession = (() => {
                     ${s.repos ? ui.chip(`${s.repos.length} repos`) : ''}
                 </p>
                 ${ui.search({ name: 'ns-repo-query', value: s.repoQuery, placeholder: 'Filter by owner or name', attrs: `aria-label="Filter repositories" ${s.repos ? '' : 'disabled'}` })}
-                <div data-scroll="lane" class="-mx-1 h-72 overflow-y-auto lg:h-80 3xl:h-[26rem]"><ul role="listbox" data-region="repos" class="flex flex-col gap-0.5 px-1">${reposHtml()}</ul></div>
+                <div data-scroll="lane" class="-mx-1 h-72 overflow-y-auto lg:h-80"><ul role="listbox" data-region="repos" class="flex flex-col gap-0.5 px-1">${reposHtml()}</ul></div>
                 ${s.repo ? nameField('clone-name', s.cloneName, 'directory-name', 'Clones into') : note('muted', 'info', 'Pick a repository. The directory name defaults to its name.')}`;
         };
 
