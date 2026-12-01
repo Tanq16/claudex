@@ -161,7 +161,7 @@ func ACPServers(dir string) ([]any, error) {
 			return nil, fmt.Errorf("mcpServers.%s in %s is not a server entry: %w", name, projectFile, err)
 		}
 		switch c.Type {
-		case "http", "sse":
+		case "http":
 			out = append(out, map[string]any{"type": c.Type, "name": name, "url": c.URL, "headers": pairs(c.Headers)})
 		case "", "stdio":
 			args := c.Args
