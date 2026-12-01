@@ -38,6 +38,11 @@ views.newSession = (() => {
             rcTouched: false,
             rc: true,
             account: '',
+            agent: 'claude',
+            agentTouched: false,
+            agyModels: null,
+            agyLoading: false,
+            agyError: '',
             sessionMode: 'attached',
             modeTouched: false,
             continue: prefill.continue === true || prefill.mode === 'continue',
@@ -64,7 +69,8 @@ views.newSession = (() => {
         const taken = (name) => state().projects.some((p) => p.name === name) || (s.dirs || []).some((d) => d.name === name);
         const canContinue = () => Boolean(project() || untracked());
         const continuing = () => canContinue() && s.continue;
-        const attached = () => s.sessionMode === 'attached';
+        const agy = () => s.agent === 'antigravity';
+        const attached = () => agy() || s.sessionMode === 'attached';
         const multiAccount = () => state().accounts.length > 1;
         const defaultAccount = () => (state().accounts.find((a) => a.isDefault) || state().accounts[0])?.dir || '';
         const library = () => [
@@ -72,6 +78,19 @@ views.newSession = (() => {
             ...state().presets.remote.map((p) => ({ name: p.name, hint: p.description })),
             ...s.extraPresets,
         ];
+
+        const loadAgyModels = async () => {
+            if (s.agyModels || s.agyLoading) return;
+            s.agyLoading = true;
+            s.agyError = '';
+            try {
+                s.agyModels = await api.agyModels();
+            } catch (err) {
+                s.agyError = err.message;
+            }
+            s.agyLoading = false;
+            if (agy() && !s.closed) paint('mode-fields', modeFieldsHtml());
+        };
 
         const nameCheck = (name, verb) => {
             if (!name) return { ok: false, html: note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.') };
@@ -121,6 +140,8 @@ views.newSession = (() => {
             s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
             if (!s.modeTouched) s.sessionMode = p?.mode === 'detached' ? 'detached' : 'attached';
+            if (!s.agentTouched) s.agent = p?.agent === 'antigravity' ? 'antigravity' : 'claude';
+            if (agy()) loadAgyModels();
             s.rc = p?.mode === 'detached' ? Boolean(p.rcName) : true;
         };
 
@@ -129,7 +150,7 @@ views.newSession = (() => {
                 value: p.name,
                 label: p.name,
                 icon: 'folder-git-2',
-                hint: [p.active ? 'Active' : 'Tracked', p.mode === 'attached' ? 'Attached' : '', p.rcName && p.rcName !== p.name ? `RC ${p.rcName}` : '', multiAccount() ? state().accounts.find((a) => a.dir === p.account)?.label : ''].filter(Boolean).join(' · '),
+                hint: [p.active ? 'Active' : 'Tracked', p.agent === 'antigravity' ? 'Antigravity' : p.mode === 'attached' ? 'Attached' : '', p.rcName && p.rcName !== p.name ? `RC ${p.rcName}` : '', multiAccount() ? state().accounts.find((a) => a.dir === p.account)?.label : ''].filter(Boolean).join(' · '),
             })),
             ...(s.dirs || []).map((d) => ({
                 value: d.name,
@@ -155,6 +176,7 @@ views.newSession = (() => {
                 const chips = [
                     p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'),
                     ui.chip('Tracked', { tone: 'mauve', icon: 'folder-git-2' }),
+                    p.agent === 'antigravity' ? ui.chip('Antigravity', { icon: 'orbit' }) : '',
                     multiAccount() && account ? ui.chip(account.label, { icon: 'user-round' }) : '',
                     ui.chip(`Last active ${ui.timeAgo(p.lastActive)}`, { icon: 'clock' }),
                 ].join('');
@@ -247,7 +269,21 @@ views.newSession = (() => {
 
         const saved = (options, hint) => [{ value: '', label: 'Saved', hint }, ...options];
 
+        const agyFieldsHtml = () => {
+            if (s.agyError) return note('red', 'circle-alert', `Antigravity models failed to load: ${ui.esc(s.agyError)}`);
+            if (!s.agyModels) return spinner('Loading the Antigravity models');
+            const hint = "The project's last setting, or agy's default";
+            const model = s.agyModels.find((m) => m.value === s.model);
+            const levels = model ? model.efforts : [...new Set(s.agyModels.flatMap((m) => m.efforts))];
+            return `<div class="grid gap-3 sm:grid-cols-3">
+                ${ui.field('Model', ui.select({ name: 'ns-model', value: s.model, icon: 'sparkles', options: saved(s.agyModels.map((m) => ({ value: m.value, label: m.label })), hint) }))}
+                ${ui.field('Effort', ui.select({ name: 'ns-effort', value: levels.includes(s.effort) ? s.effort : '', icon: 'gauge', options: saved(levels.map((v) => ({ value: v, label: views.chat.efforts[v] || v })), hint), attrs: levels.length ? '' : 'disabled' }))}
+                ${ui.field('Permissions', ui.select({ name: 'ns-permission', value: s.permissionMode, icon: 'shield', options: saved(views.chat.modes.map((m) => ({ value: m.value, label: m.label, icon: m.icon })), "The project's last setting, or Bypass") }))}
+            </div>`;
+        };
+
         const modeFieldsHtml = () => {
+            if (agy()) return agyFieldsHtml();
             if (attached()) {
                 const hint = "The project's last setting, or claude's default";
                 const modeHint = "The project's last setting, or Bypass";
@@ -262,10 +298,27 @@ views.newSession = (() => {
         };
 
         const sessionHtml = () => {
+            const agentChoice = ui.choices({
+                name: 'ns-agent',
+                value: s.agent,
+                columns: 2,
+                options: [
+                    { value: 'claude', label: 'Claude', icon: 'asterisk', hint: 'Claude Code, detached or attached' },
+                    { value: 'antigravity', label: 'Antigravity', icon: 'orbit', hint: 'agy, attached as a chat' },
+                ],
+            });
+            if (agy()) {
+                return `${agentChoice}
+                    <div data-region="mode-fields" class="flex flex-col gap-3">${modeFieldsHtml()}</div>
+                    <span class="-mx-3 -my-2 flex flex-col">
+                        ${ui.switch({ name: 'ns-continue', label: 'Continue the last conversation', hint: canContinue() ? 'Picks up the newest agy conversation in this directory' : 'Needs an existing directory', checked: continuing(), disabled: !canContinue() })}
+                    </span>`;
+            }
             const accountField = multiAccount()
                 ? ui.field('Account', ui.select({ name: 'ns-account', value: s.account, icon: 'user-round', options: state().accounts.map((a) => ({ value: a.dir, label: a.label, hint: a.isDefault ? `${a.dir} · default` : a.dir, icon: 'user-round' })) }))
                 : '';
             return `
+                ${agentChoice}
                 ${ui.choices({
                     name: 'ns-session-mode',
                     value: s.sessionMode,
@@ -306,6 +359,10 @@ views.newSession = (() => {
         const countChip = (n) => ui.chip(`${n} on`, { tone: n ? 'mauve' : 'neutral' });
 
         const command = () => {
+            if (agy()) {
+                const mode = s.permissionMode || (project() ? '' : 'bypassPermissions');
+                return [['bin', 'agy'], ['flag', 'acp'], ['flag', '--disable-telemetry'], ...(mode === 'bypassPermissions' ? [['flag', '--dangerously-skip-permissions']] : [])];
+            }
             const parts = [];
             const account = s.account || defaultAccount();
             if (multiAccount() && account !== defaultAccount()) parts.push(['env', `CLAUDE_CONFIG_DIR=${account}`]);
@@ -489,14 +546,16 @@ views.newSession = (() => {
             const req = {
                 name: target(),
                 source: s.source,
+                agent: s.agent,
                 account: s.account || defaultAccount(),
-                mode: s.sessionMode,
+                mode: agy() ? 'attached' : s.sessionMode,
                 continue: continuing(),
                 presets: library().map((p) => p.name).filter((n) => s.presets.has(n)),
                 mcp: [...s.mcp],
                 connectors: s.connectors,
                 initGit: s.initGit,
             };
+            if (agy()) req.connectors = false;
             if (attached()) {
                 if (s.model) req.model = s.model;
                 if (s.effort) req.effort = s.effort;
@@ -542,6 +601,13 @@ views.newSession = (() => {
                 s.initGit = value;
             } else if (name === 'ns-account') {
                 s.account = value;
+            } else if (name === 'ns-agent') {
+                s.agent = value;
+                s.agentTouched = true;
+                s.model = '';
+                s.effort = '';
+                if (agy()) loadAgyModels();
+                paint('session', well({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
             } else if (name === 'ns-session-mode') {
                 s.sessionMode = value;
                 s.modeTouched = true;
@@ -553,6 +619,7 @@ views.newSession = (() => {
                 s.continue = value;
             } else if (name === 'ns-model') {
                 s.model = value;
+                if (agy()) paint('mode-fields', modeFieldsHtml());
             } else if (name === 'ns-effort') {
                 s.effort = value;
             } else if (name === 'ns-permission') {

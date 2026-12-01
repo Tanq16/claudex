@@ -203,7 +203,8 @@
 
     const detailsHtml = (p) => {
         const acc = accountOf(p.account);
-        const multi = store.state.accounts.length > 1;
+        const agy = p.agent === 'antigravity';
+        const multi = !agy && store.state.accounts.length > 1;
         const busy = !!S.busy;
         const row = (label, value) => `<dt class="text-overlay1">${label}</dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
         const sectionHead = (label, action = '') => `<header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${label}</h3>${action}</header>`;
@@ -227,9 +228,9 @@
                     ${row('Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
                     ${row('Last active', ui.timeAgo(p.lastActive))}
                     ${p.mode === 'attached' ? '' : row('Remote Control', remote)}
-                    ${row('Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
+                    ${agy ? row('Agent', 'Antigravity') : row('Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
                     ${row('Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
-                    ${row('Connectors', p.active ? ui.toggle({ name: 'project-connectors', checked: p.connectors, label: 'Connectors', disabled: busy }) : '<span class="text-overlay1">n/a</span>')}
+                    ${agy ? '' : row('Connectors', p.active ? ui.toggle({ name: 'project-connectors', checked: p.connectors, label: 'Connectors', disabled: busy }) : '<span class="text-overlay1">n/a</span>')}
                 </dl>
             </section>
             ${isAttached(p) ? '<div data-p-live class="flex flex-col gap-6 empty:hidden"></div>' : ''}

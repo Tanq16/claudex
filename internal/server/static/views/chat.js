@@ -68,6 +68,7 @@ views.chat = (() => {
     const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
     const shortModel = (m) => String(m || '').replace(/^claude-/, '');
     const isLive = () => LIVE.has(C?.snap?.state);
+    const binary = () => (store.state?.projects.find((p) => p.name === C?.name)?.agent === 'antigravity' ? 'agy' : 'claude');
 
     const runningChip = () => `<span class="inline-flex items-center gap-2 rounded-full bg-green/15 px-2.5 py-1 text-xs font-medium text-green">${ui.dot('green', { pulse: true })}Running</span>`;
 
@@ -824,6 +825,8 @@ views.chat = (() => {
             box.className = 'mt-2 rounded-2xl bg-surface0/50 px-4 py-3';
             box.innerHTML = '<div class="markdown-body chat-tile"></div>';
             md.render(box.firstElementChild, first);
+        } else if (status === 'completed') {
+            a.el.querySelector('[data-activity]').textContent = 'Done';
         }
         ui.icons(a.el);
         if (!runningAgents(a.group)) a.group.removeAttribute('data-live-task');
@@ -1644,7 +1647,7 @@ views.chat = (() => {
         const ok = isLive();
         const busy = BUSY.has(snap?.state);
         C.input.disabled = C.loaded && !ok;
-        C.input.placeholder = ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? 'Starting claude' : 'No session is running';
+        C.input.placeholder = ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
         const sending = boxOf(C.name).sending;
         const send = ui.iconButton(sending ? 'loader-circle' : 'arrow-up', { tip: snap?.turn ? 'Queue' : 'Send', variant: 'primary', size: 'sm', spin: sending, action: 'chat-send', disabled: !ok });
         paint('[data-chat-send]', busy ? `<span class="flex items-center gap-1.5">${ui.iconButton('square', { tip: 'Stop', variant: 'danger', size: 'sm', action: 'chat-interrupt' })}${send}</span>` : send);
@@ -1682,7 +1685,7 @@ views.chat = (() => {
                 <span data-turn-elapsed class="shrink-0 text-overlay1 tabular-nums"></span>
                 <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-lucide="arrow-down" class="size-3"></i><span></span></span>`;
         } else if (state === 'starting') {
-            left = `${ui.spinner('size-3.5 shrink-0 text-overlay1')}<span class="text-overlay1">Starting claude</span>`;
+            left = `${ui.spinner('size-3.5 shrink-0 text-overlay1')}<span class="text-overlay1">Starting ${binary()}</span>`;
         }
         if (state !== 'running' && state !== 'requires_action') C.turn.start = 0;
         const tasks = (snap?.tasks || []).filter((t) => !t.ambient);
@@ -1722,7 +1725,7 @@ views.chat = (() => {
             body = ui.banner({
                 tone: 'red',
                 icon: 'circle-x',
-                title: `claude exited with code ${snap.exit?.code ?? '?'}`,
+                title: `${binary()} exited with code ${snap.exit?.code ?? '?'}`,
                 body: err ? `<pre data-scroll class="mt-2 max-h-32 overflow-auto rounded-2xl bg-base p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-subtext0">${ui.esc(err.slice(-4000))}</pre>` : 'Restart continues the same conversation.',
                 actions: ui.button('Restart', { icon: 'rotate-cw', size: 'sm', action: 'project-restart' }),
             });

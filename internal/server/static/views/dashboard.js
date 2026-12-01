@@ -173,16 +173,18 @@ views.dashboard = {
         const busy = this.local.busy.get(p.name);
         const name = ui.esc(p.name);
         const attached = p.mode === 'attached';
+        const agy = p.agent === 'antigravity';
         const run = live.summary[p.name];
         const meta = [
             { icon: 'clock', label: 'Started', value: ui.esc(ui.timeAgo(p.startedAt)) },
-            this.multiAccount() && { icon: 'user-round', label: 'Account', value: ui.esc(this.accountLabel(p.account)) },
+            agy && { icon: 'orbit', label: 'Agent', value: 'Antigravity' },
+            !agy && this.multiAccount() && { icon: 'user-round', label: 'Account', value: ui.esc(this.accountLabel(p.account)) },
             { icon: 'plug', label: 'MCP servers', value: p.mcp.length ? `${p.mcp.length} <span class="text-overlay1">${ui.esc(p.mcp.join(', '))}</span>` : '<span class="text-overlay1">None</span>' },
         ].filter(Boolean);
         return `<li>
             <article data-action="dash-open" data-name="${name}" class="flex h-full cursor-pointer flex-col gap-3 rounded-3xl bg-mantle p-4 transition-colors hover:bg-base ${busy ? 'opacity-70' : ''}">
                 <header class="flex items-center gap-3">
-                    <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-mauve/15 text-mauve"><i data-lucide="${attached ? 'messages-square' : 'folder-git-2'}" class="size-5"></i></span>
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-mauve/15 text-mauve"><i data-lucide="${agy ? 'orbit' : attached ? 'messages-square' : 'folder-git-2'}" class="size-5"></i></span>
                     <div class="min-w-0 flex-1">
                         <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="outline-none focus-visible:underline">${name}</a></h3>
                         <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</p>
@@ -251,7 +253,9 @@ views.dashboard = {
                     <span class="shrink-0 text-xs text-overlay1" data-tip="Last active">${ui.esc(ui.timeAgo(p.lastActive))}</span>
                 </span>
                 <span class="block truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</span>
-                ${this.multiAccount() ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="user-round" class="size-3 shrink-0"></i><span class="truncate">${ui.esc(this.accountLabel(p.account))}</span></span>` : ''}
+                ${p.agent === 'antigravity'
+                    ? '<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="orbit" class="size-3 shrink-0"></i><span class="truncate">Antigravity</span></span>'
+                    : this.multiAccount() ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="user-round" class="size-3 shrink-0"></i><span class="truncate">${ui.esc(this.accountLabel(p.account))}</span></span>` : ''}
             </span>
             <span class="hidden max-w-[45%] flex-wrap justify-end gap-1.5 3xl:flex">${p.presets.map((x) => ui.chip(x)).join('')}</span>
             ${ui.iconButton('plus', { tip: 'New session', size: 'sm', variant: 'secondary', action: 'dash-new', attrs: `data-name="${name}"` })}
@@ -326,12 +330,13 @@ ui.on('dash-restart', (el) => {
 
 ui.on('dash-stop', async (el) => {
     const { name } = el.dataset;
-    const attached = store.state.projects.find((p) => p.name === name)?.mode === 'attached';
+    const p = store.state.projects.find((x) => x.name === name);
+    const attached = p?.mode === 'attached';
     const ok = await ui.confirm({
         title: `Stop ${name}?`,
         icon: 'square',
         message: attached
-            ? 'This stops the claude process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up.'
+            ? `This stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up.`
             : `This closes the tmux window <span class="font-mono text-text">claudex:${ui.esc(name)}</span> and ends its Remote Control session. The conversation stays on disk, so Continue picks it up.`,
         confirmLabel: 'Stop session',
         danger: true,
