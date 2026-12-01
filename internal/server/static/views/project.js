@@ -1415,7 +1415,7 @@
     ui.on('project-stop', async () => {
         const p = project();
         const message = isAttached(p)
-            ? 'Stops the claude process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up later.'
+            ? `Stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up later.`
             : `Closes the <span class="font-mono text-text">claudex:${ui.esc(p.name)}</span> tmux window. The conversation stays on disk, so Continue picks it up later.`;
         const yes = await ui.confirm({ title: `Stop ${p.name}?`, icon: 'square', danger: true, confirmLabel: 'Stop session', message });
         if (!yes) return;
