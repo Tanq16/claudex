@@ -1543,9 +1543,9 @@
                 refreshing: false,
                 refreshAgain: false,
                 poll: setInterval(() => {
-                    if (document.visibilityState !== 'visible' || S.centerMode === 'attached') return;
+                    if (document.visibilityState !== 'visible') return;
                     loadGit();
-                    loadTree();
+                    if (S.centerMode !== 'attached') loadTree();
                 }, 60000),
             };
             document.addEventListener('dragenter', onDragEnter);
