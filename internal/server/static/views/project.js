@@ -798,7 +798,7 @@
         const [icon, label, tone] = pr ? PR_STATES[pr.draft && pr.state === 'OPEN' ? 'DRAFT' : pr.state] || PR_STATES.OPEN : [];
         host.innerHTML = `
             <p data-tip="${g.detached ? 'Detached HEAD' : ui.esc(g.branch)}" ${g.detached ? '' : 'data-tip-overflow'} class="flex h-8 items-center gap-2 px-3"><i data-lucide="${g.detached ? 'git-commit-horizontal' : 'git-branch'}" class="size-4 shrink-0 text-overlay1"></i><span class="truncate font-mono text-xs text-subtext1">${ui.esc(g.branch)}</span></p>
-            ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" data-tip="${ui.esc(pr.title)}" class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
+            ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" data-tip="${ui.esc(pr.title)}" data-tip-overflow class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
                 <i data-lucide="${icon}" class="size-4 shrink-0 text-overlay1"></i>
                 <span class="shrink-0 font-mono text-xs text-text">#${pr.number}</span>
                 <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(pr.title)}</span>
