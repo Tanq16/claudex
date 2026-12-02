@@ -396,17 +396,28 @@ func (s *Server) handleUpload(r *http.Request) (any, error) {
 	if len(files) == 0 {
 		return nil, fail(http.StatusBadRequest, "the upload carries no files")
 	}
+	targets := make([]string, len(files))
+	var existing []string
+	for i, fh := range files {
+		base, err := uploadName(fh)
+		if err != nil {
+			return nil, err
+		}
+		targets[i] = filepath.Join(folder, base)
+		if _, err := root.Lstat(targets[i]); err == nil {
+			existing = append(existing, filepath.ToSlash(targets[i]))
+		}
+	}
+	if len(existing) > 0 && r.URL.Query().Get("overwrite") != "1" {
+		return nil, fail(http.StatusConflict, "uploading would overwrite %s", strings.Join(existing, ", "))
+	}
 	if folder != "." {
 		if err := root.MkdirAll(folder, 0o755); err != nil {
 			return nil, fail(http.StatusBadRequest, "%v", err)
 		}
 	}
-	for _, fh := range files {
-		base, err := uploadName(fh)
-		if err != nil {
-			return nil, err
-		}
-		if err := saveUpload(root, filepath.Join(folder, base), fh); err != nil {
+	for i, fh := range files {
+		if err := saveUpload(root, targets[i], fh); err != nil {
 			return nil, err
 		}
 	}
