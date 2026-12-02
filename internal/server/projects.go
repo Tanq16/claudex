@@ -291,13 +291,13 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		}
 	}
 
+	if err := s.selectLibraryMCP(dir, req.MCP); err != nil {
+		return nil, err
+	}
 	if len(req.Presets) > 0 || workspace.Applied(dir) {
 		if err := s.applyPresets(r.Context(), st, dir, req.Presets); err != nil {
 			return nil, err
 		}
-	}
-	if err := s.selectLibraryMCP(dir, req.MCP); err != nil {
-		return nil, err
 	}
 
 	p := state.Project{
