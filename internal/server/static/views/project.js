@@ -629,7 +629,7 @@
         nav.innerHTML = `
             <h3 class="${ui.cls.label} mb-2 flex shrink-0 items-center gap-2 px-3"><i data-lucide="list-tree" class="size-3.5"></i>On this page</h3>
             <ul data-scroll class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-3 pb-3">${S.headings.map((h, i) => `
-                <li><button type="button" data-action="project-outline" data-index="${i}" data-tip="${ui.esc(h.textContent)}" data-tip-overflow style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0 ${ui.cls.focus}"><span class="truncate">${ui.esc(h.textContent)}</span></button></li>`).join('')}
+                <li><button type="button" data-action="project-outline" data-index="${i}" data-tip="${ui.esc(h.textContent)}" data-tip-overflow style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0 ${ui.cls.focus}"><span class="${ui.cls.rowText}">${ui.esc(h.textContent)}</span></button></li>`).join('')}
             </ul>`;
         const ctx = document.createElement('canvas').getContext('2d');
         ctx.font = '14px Inter';
