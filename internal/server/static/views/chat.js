@@ -1992,7 +1992,7 @@ views.chat = (() => {
     });
 
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || !C || app.current !== 'project' || ui.modal.stack.length || ui.popover.current) return;
+        if (e.key !== 'Escape' || !C || app.current !== 'project' || ui.modal.stack.length || ui.popover.current || imageViewer) return;
         if (!BUSY.has(C.snap?.state)) return;
         e.preventDefault();
         interrupt();
