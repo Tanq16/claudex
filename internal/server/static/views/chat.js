@@ -2005,20 +2005,12 @@ views.chat = (() => {
         interrupt();
     }, true);
 
-    const modelLabel = (s) => {
-        const model = (s.model && C?.init?.models?.find((m) => m.value === s.model)) || null;
-        const effort = s.appliedEffort || s.effort;
-        return `<span class="block truncate">${ui.esc(model?.displayName || s.resolvedModel || s.model || 'Default')}${effort ? `<span class="text-xs text-overlay1"> · ${ui.esc(EFFORTS[effort] || effort)}</span>` : ''}</span>`;
-    };
-
     return {
         html,
         mount,
         unmount,
         paintLive,
         copySession,
-        modelLabel,
-        modeLabel,
         modes: MODES,
         efforts: EFFORTS,
         snapshot: (name) => (C?.name === name && C.loaded ? C.snap : null),
