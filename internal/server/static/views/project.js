@@ -1144,8 +1144,19 @@
 
     const upload = async (folder, files) => {
         const n = files.length;
-        const r = await app.act('Upload', () => api.upload(S.name, folder, files), { success: `Uploaded ${n} file${n === 1 ? '' : 's'} to ${folderLabel(folder)}` });
-        if (r.ok) openFile(folder ? `${folder}/${files[0].name}` : files[0].name);
+        const name = S.name;
+        const r = await app.act('Upload', async () => {
+            try {
+                return await api.upload(name, folder, files);
+            } catch (err) {
+                if (err.status !== 409) throw err;
+                const yes = await ui.confirm({ title: 'Overwrite files?', icon: 'file-warning', danger: true, confirmLabel: 'Overwrite', message: ui.esc(`${err.message.charAt(0).toUpperCase()}${err.message.slice(1)}.`) });
+                return yes ? api.upload(name, folder, files, true) : null;
+            }
+        });
+        if (!r.ok || !r.result) return;
+        ui.toast(`Uploaded ${n} file${n === 1 ? '' : 's'} to ${folderLabel(folder)}`, { tone: 'green', icon: 'circle-check' });
+        openFile(folder ? `${folder}/${files[0].name}` : files[0].name);
     };
 
     const runBusy = async (key, label, fn, opts) => {

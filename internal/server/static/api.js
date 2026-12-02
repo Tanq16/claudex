@@ -20,7 +20,7 @@ const api = (() => {
         try {
             data = text ? JSON.parse(text) : null;
         } catch {}
-        if (!res.ok) throw new Error(data?.error || text.trim() || `${res.status} ${res.statusText}`);
+        if (!res.ok) throw Object.assign(new Error(data?.error || text.trim() || `${res.status} ${res.statusText}`), { status: res.status });
         return data;
     };
 
@@ -69,11 +69,11 @@ const api = (() => {
         file: (name, path) => get(`${project(name)}/file?path=${enc(path)}`),
         rawUrl: (name, path) => `${project(name)}/raw?path=${enc(path)}`,
         createFile: (name, path, content) => post(`${project(name)}/files`, { path, content }),
-        upload: (name, folder, files) => {
+        upload: (name, folder, files, overwrite = false) => {
             const form = new FormData();
             form.append('folder', folder || '');
             for (const f of files) form.append('files', f);
-            return post(`${project(name)}/upload`, form);
+            return post(`${project(name)}/upload${overwrite ? '?overwrite=1' : ''}`, form);
         },
 
         agyModels: () => get('/api/agy/models'),
