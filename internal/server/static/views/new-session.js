@@ -92,11 +92,17 @@ views.newSession = (() => {
             if (agy() && !s.closed) paint('mode-fields', modeFieldsHtml());
         };
 
-        const nameCheck = (name, verb) => {
-            if (!name) return { ok: false, html: note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.') };
-            if (!slug.test(name)) return { ok: false, html: note('red', 'circle-alert', 'Use lowercase letters, digits, dots, dashes, and underscores, starting with a letter or digit.') };
-            if (taken(name)) return { ok: false, html: note('red', 'circle-alert', `<span class="font-mono">${ui.esc(`${root()}/${name}`)}</span> already exists. Pick it under Existing instead.`) };
-            return { ok: true, html: note('green', 'circle-check', `${verb} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`) };
+        const nameError = (name) => {
+            if (!name) return 'Enter a directory name';
+            if (!slug.test(name)) return 'Use lowercase letters, digits, dots, dashes, and underscores, starting with a letter or digit.';
+            if (taken(name)) return `${root()}/${name} already exists. Pick it under Existing instead.`;
+            return '';
+        };
+
+        const nameNote = (name) => {
+            if (!name) return note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.');
+            if (nameError(name)) return '';
+            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`);
         };
 
         const validity = () => {
@@ -105,11 +111,7 @@ views.newSession = (() => {
                 if (!project() && !untracked()) return 'Pick a directory';
                 if (project()?.active) return 'A session already runs in this directory';
             }
-            if (s.source === 'empty' && !nameCheck(target()).ok) return 'Enter a valid directory name';
-            if (s.source === 'clone') {
-                if (!s.repo) return 'Pick a repository';
-                if (!nameCheck(target()).ok) return 'Enter a valid directory name';
-            }
+            if (s.source === 'clone' && !s.repo) return 'Pick a repository';
             return '';
         };
 
@@ -229,9 +231,9 @@ views.newSession = (() => {
             }).join('');
         };
 
-        const nameField = (field, value, placeholder, verb) => `
+        const nameField = (field, value, placeholder) => `
             ${ui.field('Directory name', ui.input({ name: `ns-${field}`, value, placeholder, mono: true, attrs: 'autocapitalize="off"' }))}
-            <div data-region="${field}-check">${nameCheck(value.trim(), verb).html}</div>`;
+            <div data-region="name-check">${nameNote(value.trim())}</div>`;
 
         const sourceBodyHtml = () => {
             if (s.source === 'existing') {
@@ -239,7 +241,7 @@ views.newSession = (() => {
                     <div data-region="dir-info" class="flex flex-col gap-3">${dirInfoHtml()}</div>`;
             }
             if (s.source === 'empty') {
-                return `${nameField('empty-name', s.emptyName, 'my-new-project', 'Creates')}
+                return `${nameField('empty-name', s.emptyName, 'my-new-project')}
                     <span class="-mx-3 block">${ui.switch({ name: 'ns-init-git', label: 'Initialize git', hint: 'Runs git init -b main in the new directory', checked: s.initGit })}</span>`;
             }
             return `
@@ -250,7 +252,7 @@ views.newSession = (() => {
                 </p>
                 ${ui.search({ name: 'ns-repo-query', value: s.repoQuery, placeholder: 'Filter by owner or name', attrs: `aria-label="Filter repositories" ${s.repos ? '' : 'disabled'}` })}
                 <div data-scroll="lane" class="-mx-1 h-72 overflow-y-auto lg:h-80"><ul role="listbox" data-region="repos" class="flex flex-col gap-0.5 px-1">${reposHtml()}</ul></div>
-                ${s.repo ? nameField('clone-name', s.cloneName, 'directory-name', 'Clones into') : note('muted', 'info', 'Pick a repository. The directory name defaults to its name.')}`;
+                ${s.repo ? nameField('clone-name', s.cloneName, 'directory-name') : note('muted', 'info', 'Pick a repository. The directory name defaults to its name.')}`;
         };
 
         const sourceHtml = () => well({
@@ -448,6 +450,21 @@ views.newSession = (() => {
             ui.icons(r);
         };
 
+        const nameInput = () => (s.source === 'existing' ? null : el.querySelector(`[data-name="ns-${s.source}-name"]`));
+
+        const checkName = () => {
+            const input = nameInput();
+            if (!input) return;
+            const error = target() ? nameError(target()) : '';
+            if (error || input.getAttribute('aria-invalid') === 'true') ui.invalid(input, error);
+            paint('name-check', nameNote(target()));
+        };
+
+        const paintSourceBody = () => {
+            paint('source-body', sourceBodyHtml());
+            checkName();
+        };
+
         const paintFooter = () => {
             paint('command', commandHtml());
             paint('footer-actions', actionsHtml());
@@ -491,8 +508,7 @@ views.newSession = (() => {
                 paint('select', selectHtml());
                 paint('dir-info', dirInfoHtml());
             }
-            if (s.source === 'empty') paint('empty-name-check', nameCheck(target(), 'Creates').html);
-            if (s.source === 'clone' && s.repo) paint('clone-name-check', nameCheck(target(), 'Clones into').html);
+            checkName();
             paintTargetDependents();
             paintFooter();
         };
@@ -500,14 +516,14 @@ views.newSession = (() => {
         const loadRepos = async () => {
             s.reposError = '';
             s.repos = null;
-            if (s.source === 'clone') paint('source-body', sourceBodyHtml());
+            if (s.source === 'clone') paintSourceBody();
             try {
                 s.repos = await api.repos();
             } catch (err) {
                 s.reposError = err.message;
             }
             if (s.source === 'clone') {
-                paint('source-body', sourceBodyHtml());
+                paintSourceBody();
                 el.querySelector('[data-name="ns-repo-query"]')?.focus();
             }
         };
@@ -552,6 +568,12 @@ views.newSession = (() => {
 
         const launch = async () => {
             if (validity() || s.launching) return;
+            const error = s.source === 'existing' ? '' : nameError(target());
+            if (error) {
+                ui.invalid(nameInput(), error);
+                nameInput().focus();
+                return;
+            }
             const req = {
                 name: target(),
                 source: s.source,
@@ -597,7 +619,7 @@ views.newSession = (() => {
             const { name, value } = e.detail;
             if (name === 'ns-source') {
                 s.source = value;
-                paint('source-body', sourceBodyHtml());
+                paintSourceBody();
                 paintTargetDependents();
                 if (value === 'clone' && !s.repos && !s.reposError) loadRepos();
             } else if (name === 'ns-directory') {
@@ -658,12 +680,12 @@ views.newSession = (() => {
             if (name === 'ns-empty-name') {
                 s.emptyName = value;
                 syncRc();
-                paint('empty-name-check', nameCheck(target(), 'Creates').html);
+                checkName();
             } else if (name === 'ns-clone-name') {
                 s.cloneName = value;
                 s.cloneTouched = true;
                 syncRc();
-                paint('clone-name-check', nameCheck(target(), 'Clones into').html);
+                checkName();
             } else if (name === 'ns-repo-query') {
                 s.repoQuery = value;
                 paint('repos', reposHtml());
@@ -700,7 +722,7 @@ views.newSession = (() => {
                 if (!s.cloneTouched) s.cloneName = s.repo.split('/')[1].toLowerCase();
                 const list = el.querySelector('[data-region="repos"]');
                 const scroll = list.parentElement.scrollTop;
-                paint('source-body', sourceBodyHtml());
+                paintSourceBody();
                 el.querySelector('[data-region="repos"]').parentElement.scrollTop = scroll;
                 syncRc();
             } else if (action === 'retry-dirs') {
