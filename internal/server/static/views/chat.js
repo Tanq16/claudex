@@ -1790,7 +1790,7 @@ views.chat = (() => {
         draw() {
             const { items, active } = slash;
             const markup = items.length
-                ? items.map((c, i) => `<li role="option" data-cmd="${ui.esc(c.name)}" aria-selected="${i === active}" class="flex cursor-pointer items-baseline gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}"><span class="shrink-0 font-mono text-text">/${ui.esc(c.name)}</span>${c.argumentHint ? `<span class="shrink-0 font-mono text-xs text-overlay0 max-sm:hidden">${ui.esc(c.argumentHint)}</span>` : ''}<span class="min-w-0 flex-1 truncate text-xs text-overlay1">${ui.esc(c.description)}</span></li>`).join('')
+                ? items.map((c, i) => `<li role="option" data-cmd="${ui.esc(c.name)}" data-index="${i}" aria-selected="${i === active}" class="flex cursor-pointer items-baseline gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}"><span class="shrink-0 font-mono text-text">/${ui.esc(c.name)}</span>${c.argumentHint ? `<span class="shrink-0 font-mono text-xs text-overlay0 max-sm:hidden">${ui.esc(c.argumentHint)}</span>` : ''}<span class="min-w-0 flex-1 truncate text-xs text-overlay1">${ui.esc(c.description)}</span></li>`).join('')
                 : '<li class="px-3 py-6 text-center text-sm text-overlay1">No matches</li>';
             const anchor = $('[data-chat-composer]');
             if (!slash.open) {
@@ -1802,6 +1802,13 @@ views.chat = (() => {
                     if (!li) return;
                     e.preventDefault();
                     slash.choose(li.dataset.cmd);
+                });
+                pop.addEventListener('mousemove', (e) => {
+                    const li = e.target.closest('[data-index]');
+                    if (li && Number(li.dataset.index) !== slash.active) {
+                        slash.active = Number(li.dataset.index);
+                        slash.draw();
+                    }
                 });
             }
             slash.pop.querySelector('[data-slash]').innerHTML = markup;

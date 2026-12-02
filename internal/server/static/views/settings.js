@@ -793,6 +793,13 @@ views.settings = (() => {
                 choose(active);
             }
         });
+        list.addEventListener('mousemove', (e) => {
+            const li = e.target.closest('[data-index]');
+            if (li && Number(li.dataset.index) !== active) {
+                active = Number(li.dataset.index);
+                draw();
+            }
+        });
         list.addEventListener('click', (e) => {
             const li = e.target.closest('[data-index]');
             if (li) choose(Number(li.dataset.index));
