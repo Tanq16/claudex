@@ -301,7 +301,7 @@
             </div>`);
         paint($('[data-p-bar-actions]'), `${primary(p, 'md')}${ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' })}`);
         paint($('[data-p-details-body]'), detailsHtml(p));
-        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="flex flex-wrap justify-center gap-1.5">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
+        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
         if (isAttached(p)) views.chat.paintLive();
     };
 
@@ -925,7 +925,7 @@
                             <div data-p-pane-switch="side" class="min-w-0 flex-1"></div>
                             ${panelBtn('panel-right-close', 'Hide session details', 'project-toggle-details')}
                         </header>
-                        <div data-p-strip class="flex min-w-64 shrink-0 flex-wrap items-center justify-center gap-1.5 pr-11 pb-3 pl-3"></div>
+                        <div data-p-strip class="min-w-64 shrink-0 pr-11 pb-3 pl-3 text-center leading-none text-balance *:m-0.5 *:align-middle"></div>
                         <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>
                     </aside>
                     ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div>`)}`}
