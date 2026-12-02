@@ -18,6 +18,18 @@ func ClaudeJSON(dir, defaultDir string) string {
 	return filepath.Join(dir, ".claude.json")
 }
 
+func Email(dir, defaultDir string) string {
+	var doc struct {
+		OAuthAccount struct {
+			EmailAddress string `json:"emailAddress"`
+		} `json:"oauthAccount"`
+	}
+	if err := readJSON(ClaudeJSON(dir, defaultDir), &doc); err != nil {
+		return ""
+	}
+	return doc.OAuthAccount.EmailAddress
+}
+
 func Trust(dir, defaultDir, projectDir string) error {
 	path := ClaudeJSON(dir, defaultDir)
 	mode := os.FileMode(0o600)

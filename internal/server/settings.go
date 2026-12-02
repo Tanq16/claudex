@@ -17,7 +17,6 @@ import (
 
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/mcp"
-	"github.com/tanq16/claudex/internal/parser"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
@@ -59,10 +58,7 @@ func (s *Server) accounts() []accountView {
 	def := paths.DefaultAccount(s.home)
 	var views []accountView
 	for _, dir := range paths.DiscoverAccounts(s.home) {
-		label := s.abbrev(dir)
-		if info, err := parser.ParseAccount(dir); err == nil && info.Email != "" {
-			label = info.Email
-		}
+		label := cmp.Or(accounts.Email(dir, def), s.abbrev(dir))
 		views = append(views, accountView{Dir: s.abbrev(dir), Label: label, IsDefault: dir == def})
 	}
 	return views
