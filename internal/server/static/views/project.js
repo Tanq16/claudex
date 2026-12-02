@@ -22,11 +22,11 @@
         const ext = node.name.split('.').pop().toLowerCase();
         if (node.type === 'symlink') return ['link-2', 'text-teal'];
         if (node.kind === 'image' || ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico'].includes(ext)) return ['file-image', 'text-pink'];
-        if (node.kind === 'pdf') return ['file-text', 'text-red'];
+        if (node.kind === 'pdf') return ['file-text', 'text-maroon'];
         if (node.kind === 'binary') return ['file-box', 'text-overlay1'];
         if (node.kind === 'markdown') return ['file-text', 'text-sky'];
-        if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-yellow'];
-        if (node.kind === 'code') return ['file-code', 'text-peach'];
+        if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-rosewater'];
+        if (node.kind === 'code') return ['file-code', 'text-flamingo'];
         return ['file', 'text-overlay1'];
     };
 
@@ -155,6 +155,33 @@
         return map;
     };
 
+    const graft = (index, node, sub) => {
+        node.children = sub.children;
+        delete node.lazy;
+        node.children.forEach((c) => indexTree(c, index));
+    };
+
+    const fillLazy = async (cur, index) => {
+        const open = () => [...cur.expanded].filter((p) => index.get(p)?.lazy);
+        for (let paths = open(); paths.length; paths = open()) {
+            const subs = await Promise.all(paths.map((p) => api.tree(cur.name, p).catch(() => ({ children: [] }))));
+            paths.forEach((p, i) => graft(index, index.get(p), subs[i]));
+        }
+    };
+
+    const loadDir = async (path) => {
+        const cur = S;
+        try {
+            const sub = await api.tree(cur.name, path);
+            const node = cur.index.get(path);
+            if (S !== cur || !node?.lazy) return;
+            graft(cur.index, node, sub);
+            if (cur.expanded.has(path)) setExpanded(path, true);
+        } catch (err) {
+            ui.toast(`Loading ${path} failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+        }
+    };
+
     const defaultPath = () => {
         for (const p of ['README.md', 'AGENTS.md']) if (S.index.get(p)?.type === 'file') return p;
         const first = (n) => {
@@ -178,9 +205,9 @@
 
     const busyButton = (key, label, opts) => ui.button(label, {
         ...opts,
-        icon: S.busy === key ? 'loader-circle' : opts.icon,
-        spin: S.busy === key,
-        disabled: !!S.busy,
+        icon: key && S.busy === key ? 'loader-circle' : opts.icon,
+        spin: !!key && S.busy === key,
+        disabled: opts.disabled ?? !!S.busy,
         collapse: true,
     });
 
@@ -201,45 +228,47 @@
             : b('continue', 'play', 'Continue', 'project-continue') + b('new', 'plus', 'New session', 'project-new');
     };
 
+    const actionStrip = (p, kind) => {
+        const agy = p.agent === 'antigravity';
+        const act = (key, icon, label, action, { tip = label, toggle = false, tone, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
+            ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', tone, pressed, spin: !!key && S.busy === key, disabled })
+            : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', tone, pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
+        return [
+            kind === 'sheet' ? '' : kind === 'rail' ? railActions(p) : primary(p, 'sm'),
+            kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
+            agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, tone: 'green', pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
+            act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
+            act(null, 'square-terminal', 'Command', 'project-shell'),
+            !agy && store.state.accounts.length > 1 ? act('switch', 'arrow-left-right', 'Switch account', 'project-switch') : '',
+        ].join('');
+    };
+
     const detailsHtml = (p) => {
         const acc = accountOf(p.account);
         const agy = p.agent === 'antigravity';
-        const multi = !agy && store.state.accounts.length > 1;
         const busy = !!S.busy;
-        const row = (label, value) => `<dt class="text-overlay1">${label}</dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
+        const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-lucide="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
         const sectionHead = (label, action = '') => `<header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${label}</h3>${action}</header>`;
         const chips = (list, icon, none) => `<p class="flex flex-wrap gap-1.5 px-2">${list.length ? list.map((n) => ui.chip(n, { icon })).join('') : `<span class="text-sm text-overlay1">${none}</span>`}</p>`;
-        const actionRow = (icon, label, hint, action, { danger = false, disabled = false } = {}) => `
-            <li><button type="button" data-action="${action}" ${disabled || busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors disabled:opacity-40 ${danger ? 'text-red hover:bg-red/10' : 'text-subtext1 hover:bg-surface0'}">
+        const dangerRow = (icon, label, action, tip = '') => `
+            <li ${tip ? `data-tip="${tip}"` : ''}><button type="button" data-action="${action}" ${tip || busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-red transition-colors hover:bg-red/10 disabled:opacity-40">
                 <i data-lucide="${icon}" class="size-4 shrink-0"></i>
-                <span class="min-w-0 flex-1"><span class="block text-sm">${label}</span><span class="block truncate text-xs ${danger ? 'text-red/70' : 'text-overlay1'}">${hint}</span></span>
+                <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
-        const remote = p.rcName
-            ? `<span class="flex items-center gap-1.5"><i data-lucide="radio-tower" class="size-3.5 shrink-0 text-overlay1"></i><span class="min-w-0 wrap-anywhere">${ui.esc(p.rcName)}</span></span>`
-            : '<span class="text-overlay1">Off</span>';
         const state = isAttached(p) ? views.chat.state(p.name) : null;
-        const snap = isAttached(p) ? views.chat.snapshot(p.name) : null;
         return `
             <section>
-                <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-3 px-2 pt-1 text-sm">
-                    ${row('Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
-                    ${snap ? row('Model', views.chat.modelLabel(snap)) : ''}
-                    ${snap ? row('Permissions', ui.esc(views.chat.modeLabel(snap.permissionMode || 'default'))) : ''}
-                    ${row('Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
-                    ${row('Last active', ui.timeAgo(p.lastActive))}
-                    ${p.mode === 'attached' ? '' : row('Remote Control', remote)}
-                    ${agy ? row('Agent', 'Antigravity') : row('Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
-                    ${row('Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
-                    ${agy ? '' : row('Connectors', p.active ? ui.toggle({ name: 'project-connectors', checked: p.connectors, label: 'Connectors', disabled: busy }) : '<span class="text-overlay1">n/a</span>')}
+                <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 px-2 pt-1 text-sm">
+                    ${row('activity', 'Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
+                    ${row('clock', 'Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
+                    ${row('history', 'Last active', ui.timeAgo(p.lastActive))}
+                    ${p.mode === 'attached' ? '' : row('radio-tower', 'Remote Control', p.rcName ? `<span class="wrap-anywhere">${ui.esc(p.rcName)}</span>` : '<span class="text-overlay1">Off</span>')}
+                    ${agy ? row('bot', 'Agent', 'Antigravity') : row('user-round', 'Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
+                    ${row('folder', 'Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
                 </dl>
             </section>
             ${isAttached(p) ? '<div data-p-live class="flex flex-col gap-6 empty:hidden"></div>' : ''}
-            ${p.stash ? `
-            <section class="flex items-center gap-3 rounded-2xl bg-peach/10 p-3">
-                <i data-lucide="archive-restore" class="size-5 shrink-0 text-peach"></i>
-                <p class="min-w-0 flex-1 text-sm text-subtext1">A resume file is stashed from the last clean.</p>
-                ${ui.button('Restore', { size: 'sm', action: 'project-restore', disabled: busy })}
-            </section>` : ''}
+            ${p.stash ? ui.banner({ tone: 'peach', icon: 'archive-restore', body: 'A resume file is stashed from the last clean.', actions: ui.button('Restore', { size: 'sm', action: 'project-restore', disabled: busy }) }) : ''}
             <section>
                 ${sectionHead('MCP servers', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-mcp-edit', disabled: busy }))}
                 ${chips(p.mcp, 'plug', 'No project MCP servers.')}
@@ -248,16 +277,10 @@
                 ${sectionHead('Presets', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-presets', disabled: busy }))}
                 ${chips(p.presets, 'layers', 'None applied.')}
             </section>
-            <section>
-                ${sectionHead('Actions')}
-                <ul class="flex flex-col gap-0.5">
-                    ${actionRow('clipboard-copy', 'Copy session', 'The conversation as Markdown', 'project-copy-session')}
-                    ${actionRow('square-terminal', 'Run a command', 'A shell in the project directory', 'project-shell')}
-                    ${multi ? actionRow('arrow-left-right', 'Switch account', p.active ? 'Stop, move conversations, continue' : 'Move conversations to another account', 'project-switch') : ''}
-                    ${actionRow('brush-cleaning', 'Run clean-cwd', 'Remove claudex files, stash the resume file', 'project-clean', { danger: true })}
-                    ${actionRow('folder-x', 'Untrack', p.active ? 'Stop the session first' : 'Remove from the dashboard', 'project-untrack', { danger: true, disabled: p.active })}
-                </ul>
-            </section>`;
+            <ul class="flex flex-col gap-0.5">
+                ${dangerRow('brush-cleaning', 'Run clean-cwd', 'project-clean')}
+                ${dangerRow('folder-x', 'Untrack', 'project-untrack', p.active ? 'Stop the session first' : '')}
+            </ul>`;
     };
 
     const renderSession = () => {
@@ -268,28 +291,24 @@
             el.innerHTML = html;
             ui.icons(el);
         };
-        paint($('[data-p-session-head]'), `
-            <h2 class="min-w-0 flex-1 truncate font-display text-sm font-medium text-text">Session</h2>
-            ${primary(p, 'sm')}
-            ${narrowButton('sm')}
-            ${ui.iconButton('panel-right-close', { tip: 'Hide session details', action: 'project-toggle-details', size: 'sm' })}`);
-        paint($('[data-p-rail-actions]'), `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}${railActions(p)}`);
+        paint($('[data-p-strip]'), actionStrip(p, 'side'));
+        paint($('[data-p-rail-actions]'), actionStrip(p, 'rail'));
         paint($('[data-p-bar]'), `
             ${ui.iconButton('folder-tree', { tip: 'Files', action: 'project-toggle-tree' })}
             <div class="flex min-w-0 flex-1 items-center gap-2 px-1">
-                <h1 class="truncate font-display text-xl text-text">${ui.esc(p.name)}</h1>
+                <h1 class="truncate font-display text-2xl text-text">${ui.esc(p.name)}</h1>
                 <span data-tip="${p.active ? 'Active' : 'Inactive'}" class="size-2 shrink-0 rounded-full ${p.active ? 'bg-green' : 'bg-overlay0'}"></span>
             </div>`);
         paint($('[data-p-bar-actions]'), `${primary(p, 'md')}${ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' })}`);
         paint($('[data-p-details-body]'), detailsHtml(p));
-        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), detailsHtml(p));
+        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
         if (isAttached(p)) views.chat.paintLive();
     };
 
     const treeRow = (c) => {
         const pad = `style="padding-left:${(c.path.split('/').length - 1) * 14 + 8}px"`;
         const selected = c.path === S.selected ? 'data-selected' : '';
-        const base = `flex h-8 w-full items-center gap-2 rounded-xl pr-2 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 ${ui.cls.focus} data-selected:bg-surface0 data-selected:text-text data-drop:bg-mauve/15 data-drop:text-mauve ${c.ignored ? 'opacity-60' : ''}`;
+        const base = `group flex h-8 w-full items-center gap-2 rounded-xl pr-2 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 ${ui.cls.focus} data-selected:bg-surface0 data-selected:text-text data-drop:bg-mauve/15 data-drop:text-mauve ${c.ignored ? 'opacity-60' : ''}`;
         const [label, tone] = CHANGES[c.change] || [];
         const name = `<span class="${ui.cls.rowText} ${tone ? `text-${tone}` : ''}">${ui.esc(c.name)}</span>`;
         if (c.type === 'dir') {
@@ -305,7 +324,7 @@
         const [icon, iconTone] = fileIcon(c);
         return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} class="${base}" ${pad}>
                 <span class="size-3.5 shrink-0"></span>
-                <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone}"></i>
+                <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone} group-data-selected:text-mauve"></i>
                 ${name}
                 ${c.type === 'symlink' ? `<span class="flex min-w-0 shrink items-center gap-1 text-xs text-overlay0"><i data-lucide="arrow-right" class="size-3 shrink-0"></i><span class="truncate font-mono">${ui.esc(c.target)}</span></span>` : ''}
                 ${tone ? `<span data-tip="${label}" class="ml-auto w-3 shrink-0 text-center font-mono text-[11px] font-medium text-${tone}">${c.change}</span>` : ''}
@@ -407,6 +426,7 @@
         if (!open) return;
         row.insertAdjacentHTML('afterend', `<ul role="group">${treeRows(node)}</ul>`);
         ui.icons(row.nextElementSibling);
+        if (node.lazy) loadDir(path);
     };
 
     const markSelected = () => {
@@ -562,7 +582,7 @@
         <div class="flex flex-1 items-center justify-center p-6">
             <section class="flex w-full max-w-md flex-col items-center gap-3 rounded-3xl bg-base px-6 py-10 text-center">
                 <span class="flex size-14 items-center justify-center rounded-full bg-surface0 ${tone}"><i data-lucide="${icon}" class="size-6"></i></span>
-                <h2 class="font-display text-lg text-text">${title}</h2>
+                <h2 class="font-display text-[16px] font-medium text-text">${title}</h2>
                 ${detail}
                 ${action}
             </section>
@@ -574,7 +594,7 @@
         content.innerHTML = `
             <div class="flex min-h-0 flex-1">
                 <div data-p-scroller data-p-doc data-scroll class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto rounded-bl-3xl px-5 py-6 md:px-10 md:py-8 3xl:px-16 3xl:py-12">
-                    <article data-p-markdown class="markdown-body w-full 3xl:text-[17px]!"></article>
+                    <article data-p-markdown class="markdown-body w-full"></article>
                 </div>
                 <div data-p-outline-wrap class="flex min-h-0 max-w-0 shrink-0 overflow-hidden pl-3 opacity-0 transition-[max-width,opacity] duration-300 ease-out">
                     <nav data-p-outline aria-label="Outline" class="flex min-h-0 flex-col pt-6 md:pt-8 3xl:pt-12"></nav>
@@ -675,8 +695,8 @@
             }));
         } else if (f.kind === 'image') {
             content.innerHTML = scroller(`
-                <figure class="flex flex-1 flex-col items-center justify-center gap-3 p-4 md:p-8">
-                    <img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="max-h-[calc(100dvh-20rem)] max-w-full rounded-2xl bg-base object-contain p-4">
+                <figure class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4 md:p-8">
+                    <img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="min-h-0 max-w-full rounded-2xl bg-base object-contain p-4">
                     <figcaption data-p-img-meta class="text-xs text-overlay1">${fmtSize(f.size || 0)}</figcaption>
                 </figure>`);
             const img = content.querySelector('img');
@@ -732,11 +752,16 @@
                 const tree = await api.tree(cur.name);
                 if (S !== cur) return;
                 if (seq !== cur.treeSeq) return cur.treeLoad;
+                const index = indexTree(tree);
+                await fillLazy(cur, index);
+                if (S !== cur) return;
+                if (seq !== cur.treeSeq) return cur.treeLoad;
                 const prev = cur.tree;
                 cur.tree = tree;
-                cur.index = indexTree(tree);
+                cur.index = index;
                 if (prev) patchTree(prev);
                 else renderTree();
+                [...cur.expanded].filter((p) => index.get(p)?.lazy).forEach(loadDir);
             } catch (err) {
                 ui.toast(`Loading files failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
             }
@@ -827,8 +852,6 @@
             <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`
         : viewerHtml());
 
-    const narrowButton = (size) => ui.iconButton('fold-horizontal', { tip: 'Narrow column', size, pressed: column.confined, action: 'column-toggle' });
-
     const renderPaneSwitch = () => {
         const attached = S.centerMode === 'attached';
         const options = [
@@ -837,7 +860,7 @@
         ];
         S.el.querySelectorAll('[data-p-pane-switch]').forEach((host) => {
             const kind = host.dataset.pPaneSwitch;
-            host.innerHTML = attached ? ui.segmented({ name: 'project-pane', value: S.pane, full: kind === 'side', vertical: kind === 'rail', ground: kind === 'bar', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options }) : '';
+            host.innerHTML = attached ? ui.segmented({ name: 'project-pane', value: S.pane, full: kind === 'side', vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options }) : '';
             ui.icons(host);
         });
     };
@@ -868,8 +891,8 @@
         const p = project();
         const mobile = S.tier === 'mobile';
         const treeCls = mobile
-            ? 'fixed inset-y-3 left-3 z-40 flex w-[min(21rem,calc(100vw-3rem))] flex-col rounded-3xl bg-mantle shadow-2xl shadow-shade transition-transform duration-200'
-            : 'mr-3 flex flex-col rounded-3xl bg-mantle 3xl:mr-4';
+            ? 'fixed inset-y-3 left-3 z-40 flex w-[min(21rem,calc(100vw-3rem))] flex-col rounded-3xl bg-mantle transition-transform duration-200'
+            : 'mr-4 flex flex-col rounded-3xl bg-mantle';
         const rail = (side, cls, inner = '') => `<nav data-p-rail="${side}" aria-label="${side === 'left' ? 'Files' : 'Session'}" class="${cls} flex w-10 shrink-0 flex-col items-center gap-1 pt-2 md:pt-3">${inner}</nav>`;
         return `
             <section data-project class="relative flex h-full flex-col gap-3">
@@ -886,28 +909,30 @@
                     <aside data-p-tree aria-label="Files" class="${treeCls}" ${mobile ? 'style="transform:translateX(calc(-100% - 1.5rem))"' : ''}>
                         <header class="flex h-14 shrink-0 items-center gap-0.5 pr-2 md:h-16 ${mobile ? 'pl-5' : 'pl-2'}">
                             ${mobile ? '' : panelBtn('panel-left-close', 'Hide files', 'project-toggle-tree')}
-                            <h2 data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-sm font-medium text-text">${ui.esc(p.name)}</h2>
-                            ${panelBtn('search', 'Find a file or folder', 'project-find')}
-                            ${panelBtn('file-plus', 'New file', 'project-new-file')}
-                            ${panelBtn('upload', 'Upload files', 'project-upload')}
-                            ${panelBtn('chevrons-down-up', 'Collapse all', 'project-collapse')}
+                            <h2 data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-text">${ui.esc(p.name)}</h2>
                             ${mobile ? panelBtn('x', 'Close', 'project-drawer-close') : ''}
                         </header>
+                        <div class="flex shrink-0 flex-wrap items-center justify-center gap-1 pb-3 ${mobile ? 'px-5' : 'px-2'}">
+                            ${[['search', 'Find a file or folder', 'project-find'], ['file-plus', 'New file', 'project-new-file'], ['upload', 'Upload files', 'project-upload'], ['chevrons-down-up', 'Collapse all', 'project-collapse']].map(([icon, tip, action]) => ui.iconButton(icon, { tip, action, size: 'sm' })).join('')}
+                        </div>
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
-                        <ul role="tree" data-p-tree-list data-scroll class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
+                        <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
                     </aside>
-                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-13 data-rail-right:mr-13 3xl:data-rail-left:ml-14 3xl:data-rail-right:mr-14">${centerHtml()}</section>
+                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-14 data-rail-right:mr-14">${centerHtml()}</section>
                     ${mobile ? '' : `
-                    <aside data-p-details aria-label="Session details" class="ml-3 flex flex-col rounded-3xl bg-mantle 3xl:ml-4">
-                        <header data-p-session-head class="flex h-14 shrink-0 items-center gap-1.5 pr-2 pl-5 md:h-16"></header>
-                        <div data-p-pane-switch="side" class="min-w-64 shrink-0 px-3 pb-3 empty:hidden"></div>
+                    <aside data-p-details aria-label="Session details" class="ml-4 flex flex-col rounded-3xl bg-mantle">
+                        <header class="flex h-14 min-w-64 shrink-0 items-center gap-1 pr-2 pl-3 md:h-16">
+                            <div data-p-pane-switch="side" class="min-w-0 flex-1"></div>
+                            ${panelBtn('panel-right-close', 'Hide session details', 'project-toggle-details')}
+                        </header>
+                        <div data-p-strip class="min-w-64 shrink-0 pr-11 pb-3 pl-3 text-center leading-none text-balance *:m-0.5 *:align-middle"></div>
                         <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>
                     </aside>
-                    ${rail('right', '-ml-10', `<div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-pane-switch="rail" class="my-1 empty:hidden"></div>${narrowButton('md')}`)}`}
+                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
                 <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/15 pb-10 [animation:fade-in_.12s_ease-out]">
-                    <p class="flex items-center gap-3 rounded-full bg-mauve py-3 pl-5 pr-6 text-sm font-medium text-crust shadow-2xl shadow-shade"><i data-lucide="cloud-upload" class="size-5"></i><span>Drop to upload into <span data-p-drop-target class="font-mono"></span></span></p>
+                    <p class="flex items-center gap-3 rounded-full bg-mauve py-3 pl-5 pr-6 text-sm font-medium text-crust"><i data-lucide="cloud-upload" class="size-5"></i><span>Drop to upload into <span data-p-drop-target class="font-mono"></span></span></p>
                 </div>
             </section>`;
     };
@@ -1115,7 +1140,7 @@
     const setConnectors = async (on) => {
         const p = project();
         const yes = await ui.confirm({ title: `Turn Connectors ${on ? 'on' : 'off'}?`, icon: on ? 'cable' : 'unplug', message: 'The session restarts with --continue to pick up the change.', confirmLabel: 'Restart now' });
-        if (!yes) return renderSession();
+        if (!yes) return;
         runBusy('connectors', 'Connectors', () => api.setConnectors(p.name, on), { success: `Connectors ${on ? 'on' : 'off'}, restarted ${p.name} with --continue` });
     };
 
@@ -1411,6 +1436,7 @@
         { icon: 'clipboard-copy', label: 'Copy without tags', hint: 'Messages separated by blank lines', onSelect: () => views.chat.copySession(S.name, false) },
     ]));
     ui.on('project-shell', () => views.shell.open(S.name));
+    ui.on('project-connectors', () => setConnectors(!project().connectors));
     ui.on('project-restart', restart);
     ui.on('project-stop', async () => {
         const p = project();
@@ -1442,7 +1468,7 @@
             return;
         }
         S.panels.details.toggle();
-        $(S.panels.details.collapsed ? '[data-p-rail="right"] button' : '[data-p-session-head] [data-action="project-toggle-details"]')?.focus({ preventScroll: true });
+        $(S.panels.details.collapsed ? '[data-p-rail="right"] button' : '[data-p-details] [data-action="project-toggle-details"]')?.focus({ preventScroll: true });
     });
     ui.on('project-tree', (el) => {
         const path = el.dataset.path;
@@ -1487,9 +1513,6 @@
         if (reader.view) reader.view.currentScaleValue = reader.view.currentScaleValue === 'page-width' ? 'page-fit' : 'page-width';
     });
     ui.on('reader-open', () => S?.file?.url && window.open(S.file.url, '_blank', 'noopener'));
-    document.addEventListener('ui-change', (e) => {
-        if (S && e.detail.name === 'project-connectors') setConnectors(e.detail.value);
-    });
 
     const mqs = [matchMedia('(max-width: 767px)'), matchMedia('(min-width: 1920px)')];
 
@@ -1520,9 +1543,9 @@
                 refreshing: false,
                 refreshAgain: false,
                 poll: setInterval(() => {
-                    if (document.visibilityState !== 'visible' || S.centerMode === 'attached') return;
+                    if (document.visibilityState !== 'visible') return;
                     loadGit();
-                    loadTree();
+                    if (S.centerMode !== 'attached') loadTree();
                 }, 60000),
             };
             document.addEventListener('dragenter', onDragEnter);

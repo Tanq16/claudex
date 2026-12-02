@@ -66,6 +66,7 @@ type treeNode struct {
 	Target   string      `json:"target,omitzero"`
 	Size     *int64      `json:"size,omitzero"`
 	Ignored  bool        `json:"ignored,omitzero"`
+	Lazy     bool        `json:"lazy,omitzero"`
 	Change   string      `json:"change,omitzero"`
 	Children []*treeNode `json:"children,omitzero"`
 }
@@ -133,11 +134,33 @@ func (s *Server) handleTree(r *http.Request) (any, error) {
 		return nil, err
 	}
 	defer root.Close()
+	query := r.URL.Query().Get("path")
+	rel, err := localPath(query, true)
+	if err != nil {
+		return nil, err
+	}
+	dir := path.Clean(filepath.ToSlash(rel))
+	ignored := ignoredPaths(r.Context(), root.Name())
 	node := &treeNode{Name: name, Path: "", Type: "dir"}
-	if err := walkTree(root, ".", node, ignoredPaths(r.Context(), root.Name()), uncommittedChanges(r.Context(), root.Name())); err != nil {
+	if dir != "." {
+		node = &treeNode{Name: path.Base(dir), Path: dir, Type: "dir", Ignored: underIgnored(dir, ignored)}
+	}
+	if err := walkTree(root, dir, node, ignored, uncommittedChanges(r.Context(), root.Name())); err != nil {
+		if dir != "." {
+			return nil, fail(http.StatusBadRequest, "%s cannot be listed: %v", query, err)
+		}
 		return nil, err
 	}
 	return node, nil
+}
+
+func underIgnored(dir string, ignored map[string]bool) bool {
+	for p := dir; p != "."; p = path.Dir(p) {
+		if ignored[p] {
+			return true
+		}
+	}
+	return false
 }
 
 func ignoredPaths(ctx context.Context, dir string) map[string]bool {
@@ -173,8 +196,10 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 				continue
 			}
 			child.Type = "dir"
-			if err := walkTree(root, rel, child, ignored, changes); err != nil {
-				return err
+			if child.Ignored {
+				child.Lazy, child.Children = true, []*treeNode{}
+			} else if walkTree(root, rel, child, ignored, changes) != nil {
+				child.Children = []*treeNode{}
 			}
 		case e.Type().IsRegular():
 			info, err := e.Info()
@@ -182,7 +207,11 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 				continue
 			}
 			child.Type = "file"
-			child.Kind, _ = classify(e.Name(), sniff(root, rel))
+			if !node.Ignored {
+				child.Kind, _ = classify(e.Name(), sniff(root, rel))
+			} else if kind, _ := classify(e.Name(), nil); kind != "binary" {
+				child.Kind = kind
+			}
 			child.Size = new(info.Size())
 		default:
 			continue

@@ -6,7 +6,7 @@ views.newSession = (() => {
         <section class="flex flex-col gap-4 rounded-3xl bg-base p-4 md:p-5 ${cls}">
             <header class="flex items-center gap-2.5">
                 <i data-lucide="${icon}" class="size-4 text-overlay1"></i>
-                <h3 class="flex-1 font-display text-sm font-medium text-text">${title}</h3>
+                <h3 class="flex-1 font-display text-[16px] font-medium text-text">${title}</h3>
                 ${aside}
             </header>
             ${body}
@@ -188,16 +188,13 @@ views.newSession = (() => {
                     ui.chip(`Last active ${ui.timeAgo(p.lastActive)}`, { icon: 'clock' }),
                 ].join('');
                 const blocked = p.active
-                    ? `<p class="flex flex-wrap items-center gap-3 rounded-2xl bg-red/10 p-3 text-sm text-red"><i data-lucide="circle-alert" class="size-4 shrink-0"></i><span class="min-w-0 flex-1">A session already runs here. One directory runs one session at a time.</span>${ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' })}</p>`
+                    ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
                     : note('muted', 'info', 'Claudex manages this directory, so presets re-apply without asking.');
                 return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
             }
             if (!u.foreign.length) return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>${note('muted', 'info', 'Claudex bootstraps it, then applies the presets you pick.')}`;
             return `${path}
-                <p class="flex flex-col gap-3 rounded-2xl bg-peach/10 p-4">
-                    <span class="flex items-start gap-2.5 text-sm text-peach"><i data-lucide="file-warning" class="mt-0.5 size-4 shrink-0"></i><span>Found files claudex did not create. Both choices end in a fresh apply.</span></span>
-                    <span class="flex flex-wrap gap-1.5">${u.foreign.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</span>
-                </p>
+                ${ui.banner({ tone: 'peach', icon: 'file-warning', title: 'Found files claudex did not create', body: `Both choices end in a fresh apply.<span class="mt-3 flex flex-wrap gap-1.5">${u.foreign.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</span>` })}
                 ${ui.choices({
                     name: 'ns-foreign',
                     value: s.foreignChoice,
@@ -252,7 +249,7 @@ views.newSession = (() => {
                     ${s.repos ? ui.chip(`${s.repos.length} repos`) : ''}
                 </p>
                 ${ui.search({ name: 'ns-repo-query', value: s.repoQuery, placeholder: 'Filter by owner or name', attrs: `aria-label="Filter repositories" ${s.repos ? '' : 'disabled'}` })}
-                <div data-scroll="lane" class="-mx-1 h-72 overflow-y-auto lg:h-80 3xl:h-[26rem]"><ul role="listbox" data-region="repos" class="flex flex-col gap-0.5 px-1">${reposHtml()}</ul></div>
+                <div data-scroll="lane" class="-mx-1 h-72 overflow-y-auto lg:h-80"><ul role="listbox" data-region="repos" class="flex flex-col gap-0.5 px-1">${reposHtml()}</ul></div>
                 ${s.repo ? nameField('clone-name', s.cloneName, 'directory-name', 'Clones into') : note('muted', 'info', 'Pick a repository. The directory name defaults to its name.')}`;
         };
 
@@ -351,14 +348,14 @@ views.newSession = (() => {
             ? `<ul class="-mx-3 flex flex-col">${library().map((p) => `<li>${ui.checkbox({ name: `ns-preset:${p.name}`, label: p.name, hint: p.hint, checked: s.presets.has(p.name) })}</li>`).join('')}</ul>`
             : note('muted', 'info', 'No presets yet. Track one in Settings.'));
 
-        const presetButton = () => ui.button(s.presetPending ? 'Checking' : 'Add', { icon: s.presetPending ? 'loader-circle' : 'plus', spin: s.presetPending, type: 'submit', disabled: s.presetPending });
+        const presetButton = () => ui.button(s.presetPending ? 'Checking' : 'Add', { icon: s.presetPending ? 'loader-circle' : 'plus', spin: s.presetPending, disabled: s.presetPending, attrs: 'data-ns="preset-add"' });
 
         const presetsHtml = () => `
             <div data-region="preset-list">${presetListHtml()}</div>
-            <form data-ns="preset-form" class="flex gap-2">
+            <div class="flex gap-2">
                 ${ui.input({ name: 'ns-preset-draft', value: s.presetDraft, placeholder: 'owner-repo/preset', mono: true, attrs: 'autocapitalize="off" aria-label="Add a preset by name"' })}
                 <span data-region="preset-button" class="contents">${presetButton()}</span>
-            </form>
+            </div>
             <div data-region="preset-error">${s.presetError ? note('red', 'circle-alert', ui.esc(s.presetError)) : ''}</div>`;
 
         const mcpHtml = () => {
@@ -413,7 +410,8 @@ views.newSession = (() => {
                     variant: 'primary',
                     disabled: Boolean(reason) || s.launching,
                     tip: reason,
-                    attrs: 'data-ns="launch"',
+                    type: 'submit',
+                    attrs: 'form="new-session-form"',
                 })}`;
         };
 
@@ -424,7 +422,7 @@ views.newSession = (() => {
             title: 'New session',
             icon: 'square-terminal',
             size: 'xl',
-            body: `
+            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start 3xl:grid-cols-3">
                 <div class="flex flex-col gap-3 3xl:contents">
                     <div data-region="source" class="contents">${sourceHtml()}</div>
                     <div data-region="session" class="contents">${well({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
@@ -432,7 +430,8 @@ views.newSession = (() => {
                 <div class="flex flex-col gap-3">
                     ${well({ icon: 'layers', title: 'Presets', aside: `<span data-region="preset-count">${countChip(s.presets.size)}</span>`, body: `<div data-region="presets" class="flex flex-col gap-3">${presetsHtml()}</div>` })}
                     ${well({ icon: 'plug', title: 'MCP servers', aside: `<span data-region="mcp-count">${countChip(s.mcp.size)}</span>`, body: `<div data-region="mcp">${mcpHtml()}</div>` })}
-                </div>`,
+                </div>
+            </form>`,
             footer: footerHtml(),
             onClose: () => {
                 s.closed = true;
@@ -441,7 +440,6 @@ views.newSession = (() => {
         });
         const el = m.el;
         const body = el.querySelector('[data-modal-body]');
-        body.classList.add('grid', 'grid-cols-1', 'content-start', 'gap-3', 'lg:grid-cols-2', 'lg:items-start', '3xl:grid-cols-3');
 
         const paint = (region, html) => {
             const r = el.querySelector(`[data-region="${region}"]`);
@@ -682,10 +680,15 @@ views.newSession = (() => {
             paintFooter();
         });
 
-        el.addEventListener('submit', (e) => {
-            if (!e.target.matches('[data-ns="preset-form"]')) return;
+        el.querySelector('form').addEventListener('submit', (e) => {
             e.preventDefault();
-            addPreset();
+            launch();
+        });
+
+        el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' || !e.target.matches('[data-name="ns-preset-draft"], [data-name="ns-repo-query"]')) return;
+            e.preventDefault();
+            if (e.target.dataset.name === 'ns-preset-draft') addPreset();
         });
 
         el.addEventListener('click', (e) => {
@@ -712,8 +715,8 @@ views.newSession = (() => {
                 const name = s.dir;
                 m.close();
                 app.go(`#/project/${encodeURIComponent(name)}`);
-            } else if (action === 'launch') {
-                launch();
+            } else if (action === 'preset-add') {
+                addPreset();
             } else {
                 return;
             }

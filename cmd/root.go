@@ -30,9 +30,9 @@ func Execute() {
 
 func setupLogs() {
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
-	var out io.Writer = os.Stdout
-	if term.IsTerminal(os.Stdout.Fd()) {
-		out = zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.DateTime}
+	var out io.Writer = os.Stderr
+	if term.IsTerminal(os.Stderr.Fd()) {
+		out = zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.DateTime}
 	}
 	log.Logger = zerolog.New(out).With().Timestamp().Logger()
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)

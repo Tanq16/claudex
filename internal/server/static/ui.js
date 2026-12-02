@@ -138,10 +138,11 @@ const ui = {
         return undefined;
     },
 
-    button(label, { icon, iconRight, variant = 'secondary', size = 'md', action, attrs = '', disabled = false, collapse = false, spin = false, type = 'button', tip = '' } = {}) {
+    button(label, { icon, iconRight, variant = 'secondary', tone = 'mauve', size = 'md', action, attrs = '', disabled = false, collapse = false, spin = false, type = 'button', tip = '', pressed } = {}) {
         const variants = {
             primary: 'bg-mauve text-crust hover:bg-mauve/85',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
+            toggle: `bg-surface0 text-text hover:bg-surface1 aria-pressed:bg-${tone}/15 aria-pressed:text-${tone} aria-pressed:hover:bg-${tone}/25`,
             ghost: 'text-subtext0 hover:bg-surface0 hover:text-text',
             danger: 'bg-red/15 text-red hover:bg-red/25',
             success: 'bg-green/15 text-green hover:bg-green/25',
@@ -153,15 +154,16 @@ const ui = {
         const labelHtml = collapse ? `<span data-label class="max-sm:hidden">${ui.esc(label)}</span>` : `<span>${ui.esc(label)}</span>`;
         const tipText = tip || (collapse ? label : '');
         const tipAttrs = `data-tip="${ui.esc(tipText)}" ${tip ? '' : 'data-tip-collapse'}`;
-        const btn = `<button type="${type}" ${tipText && !disabled ? tipAttrs : ''} class="inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${collapse ? 'max-sm:w-10 max-sm:px-0' : ''} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}>${icon ? i(icon, spin ? 'animate-spin' : '') : ''}${labelHtml}${iconRight ? i(iconRight, '-mr-1 opacity-70') : ''}</button>`;
+        const btn = `<button type="${type}" ${tipText && !disabled ? tipAttrs : ''} ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} class="inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${collapse ? `${{ sm: 'max-sm:w-8', md: 'max-sm:w-10', lg: 'max-sm:w-12' }[size]} max-sm:px-0` : ''} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}>${icon ? i(icon, spin ? 'animate-spin' : '') : ''}${labelHtml}${iconRight ? i(iconRight, '-mr-1 opacity-70') : ''}</button>`;
         return disabled && tipText ? `<span ${tipAttrs} class="inline-flex">${btn}</span>` : btn;
     },
 
-    iconButton(icon, { tip = '', action, variant = 'ghost', size = 'md', attrs = '', spin = false, disabled = false, pressed } = {}) {
+    iconButton(icon, { tip = '', action, variant = 'ghost', tone = 'mauve', size = 'md', attrs = '', spin = false, disabled = false, pressed } = {}) {
         const variants = {
             ghost: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-surface0 aria-pressed:text-text',
             inset: 'text-overlay1 hover:bg-surface1 hover:text-text aria-pressed:bg-surface1 aria-pressed:text-text',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
+            toggle: `text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-${tone}/15 aria-pressed:text-${tone} aria-pressed:hover:bg-${tone}/25`,
             primary: 'bg-mauve text-crust hover:bg-mauve/85',
             danger: 'text-red hover:bg-red/15',
         };
@@ -396,7 +398,7 @@ const ui = {
             ui.popover.close();
             ui.tooltip.hide();
             const el = document.createElement('div');
-            el.className = `fixed z-[70] rounded-2xl bg-mantle p-1.5 shadow-2xl shadow-shade/80 ring-1 ring-surface0 [animation:pop-in_.12s_ease-out] ${ui.scheme(anchor)}`;
+            el.className = `fixed z-[70] rounded-2xl bg-mantle p-1.5 ring-1 ring-surface0 [animation:pop-in_.12s_ease-out] ${ui.scheme(anchor)}`;
             el.innerHTML = html;
             ui.layer().appendChild(el);
             const r = anchor.getBoundingClientRect();
@@ -476,7 +478,7 @@ const ui = {
             ui.tooltip.target = t;
             const el = document.createElement('div');
             el.setAttribute('role', 'tooltip');
-            el.className = `pointer-events-none fixed z-[90] max-w-64 rounded-xl bg-surface0 px-2.5 py-1.5 text-xs text-text shadow-lg shadow-shade/60 [animation:fade-in_.1s_ease-out] ${ui.scheme(t)}`;
+            el.className = `pointer-events-none fixed z-[90] max-w-64 rounded-xl bg-surface0 px-2.5 py-1.5 text-xs text-text [animation:fade-in_.1s_ease-out] ${ui.scheme(t)}`;
             el.textContent = t.dataset.tip;
             ui.layer().appendChild(el);
             ui.tooltip.el = el;
@@ -512,7 +514,7 @@ const ui = {
 
     menu(anchor, items, { align = 'end' } = {}) {
         anchor.setAttribute('aria-expanded', 'true');
-        const el = ui.popover.open(anchor, `<div data-scroll class="max-h-[min(28rem,70dvh)] overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
+        const el = ui.popover.open(anchor, `<div data-scroll class="max-h-72 overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
             <button type="button" data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${item.danger ? 'text-red hover:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text'}">
                 <i data-lucide="${item.icon}" class="size-4 shrink-0"></i><span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}
             </button>`)).join('')}</div>`, { align, width: 260, onClose: () => anchor.setAttribute('aria-expanded', 'false') });
@@ -533,7 +535,7 @@ const ui = {
             const root = document.createElement('div');
             root.className = 'fixed inset-0 z-50 flex items-end justify-center bg-crust/70 backdrop-blur-sm md:items-center md:p-6 [animation:fade-in_.15s_ease-out]';
             root.innerHTML = `
-                <section role="dialog" aria-modal="true" class="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-mantle shadow-2xl shadow-shade md:max-h-[86dvh] md:rounded-3xl ${sizes[size]} max-md:[animation:sheet-in_.2s_ease-out] md:[animation:pop-in_.15s_ease-out]">
+                <section role="dialog" aria-modal="true" class="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-mantle md:max-h-[86dvh] md:rounded-3xl ${sizes[size]} max-md:[animation:sheet-in_.2s_ease-out] md:[animation:pop-in_.15s_ease-out]">
                     <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-3 md:px-6 md:pt-6">
                         ${icon ? `<span class="flex size-10 shrink-0 items-center justify-center rounded-full ${ui.tone.chip(tone)}"><i data-lucide="${icon}" class="size-5"></i></span>` : ''}
                         <div class="min-w-0 flex-1"><h2 class="truncate font-display text-lg font-medium text-text">${ui.esc(title)}</h2>${subtitle ? `<p class="truncate text-sm text-overlay1">${subtitle}</p>` : ''}</div>
@@ -597,7 +599,7 @@ const ui = {
         }
         if (host.parentElement !== ui.layer()) ui.layer().appendChild(host);
         const el = document.createElement('div');
-        el.className = `pointer-events-auto flex min-h-11 max-w-md items-center gap-3 rounded-full bg-surface0 py-2 pl-4 ${action ? 'pr-2' : 'pr-5'} text-sm text-text shadow-xl shadow-shade/70 [animation:toast-in_.18s_ease-out]`;
+        el.className = `pointer-events-auto flex min-h-11 max-w-md items-center gap-3 rounded-full bg-surface0 py-2 pl-4 ${action ? 'pr-2' : 'pr-5'} text-sm text-text [animation:toast-in_.18s_ease-out]`;
         el.innerHTML = `<i data-lucide="${icon}" class="size-4 shrink-0 ${ui.tone.text(tone)}"></i><span class="min-w-0">${ui.esc(message)}</span>${action ? `<button type="button" class="ml-1 h-7 shrink-0 rounded-full px-3 text-xs font-medium text-mauve transition-colors hover:bg-surface1">${ui.esc(action.label)}</button>` : ''}`;
         host.appendChild(el);
         ui.icons(el);
@@ -718,6 +720,7 @@ const ui = {
         };
         const ty = thumb('top-0 w-1.5 hover:w-2');
         const tx = thumb('left-0 h-1.5 hover:h-2');
+        const grip = el.tagName === 'TEXTAREA' ? host.querySelector('[data-ui="grip"]') : null;
         const cue = el.hasAttribute('data-scroll-cue');
         let hideTimer;
         let dragging = null;
@@ -741,7 +744,7 @@ const ui = {
             const corner = Math.max(px(el, 'borderBottomRightRadius') / 2, px(host, 'borderBottomRightRadius') / 2 - below);
             track = [
                 Math.max(6, px(el, 'borderTopRightRadius') / 2, px(host, 'borderTopRightRadius') / 2 - above),
-                Math.max(6, corner, wide ? ui.scrollLane : 0),
+                Math.max(6, corner, wide ? ui.scrollLane : 0, grip ? el.offsetTop + el.offsetHeight - grip.offsetTop + 4 : 0),
             ];
             trackX = [
                 Math.max(6, px(el, 'borderBottomLeftRadius') / 2, px(host, 'borderBottomLeftRadius') / 2 - below),

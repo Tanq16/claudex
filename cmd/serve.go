@@ -10,13 +10,15 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/server"
 )
 
 var serveFlags struct {
-	host string
-	port int
-	root string
+	host   string
+	port   int
+	config string
+	root   string
 }
 
 var serveCmd = &cobra.Command{
@@ -24,7 +26,7 @@ var serveCmd = &cobra.Command{
 	Short: "Serve the web UI that manages the projects under a root directory and their Claude sessions",
 	Args:  cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
-		srv := server.New(server.Config{Host: serveFlags.host, Port: serveFlags.port, Root: serveFlags.root, Version: AppVersion})
+		srv := server.New(server.Config{Host: serveFlags.host, Port: serveFlags.port, ConfigDir: serveFlags.config, Root: serveFlags.root, Version: AppVersion})
 		if err := srv.Setup(); err != nil {
 			log.Fatal().Err(err).Msg("failed to set up server")
 		}
@@ -58,7 +60,12 @@ var serveCmd = &cobra.Command{
 }
 
 func init() {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = "."
+	}
 	serveCmd.Flags().StringVarP(&serveFlags.host, "host", "H", "127.0.0.1", "Host to bind to")
 	serveCmd.Flags().IntVarP(&serveFlags.port, "port", "p", 8080, "Port to listen on")
-	serveCmd.Flags().StringVarP(&serveFlags.root, "root", "r", "", "Directory whose subdirectories are the projects (default ~/.config/claudex/projects)")
+	serveCmd.Flags().StringVarP(&serveFlags.config, "config", "c", paths.ConfigDir(home), "Directory holding the state, settings, presets, and images")
+	serveCmd.Flags().StringVarP(&serveFlags.root, "root", "r", "", "Directory whose subdirectories are the projects (default <config>/projects)")
 }

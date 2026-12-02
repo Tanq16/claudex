@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -88,7 +87,7 @@ func (s *Server) storeConnectors(name string, on bool) error {
 	if p.Antigravity() {
 		return fail(http.StatusBadRequest, "%s runs Antigravity, which has no claude.ai connectors", name)
 	}
-	if !slices.ContainsFunc(s.projects(st), func(v projectView) bool { return v.Name == name && v.Active }) {
+	if !s.active(s.windows(), name) {
 		return fail(http.StatusConflict, "%s is not running", name)
 	}
 	p.Connectors = on

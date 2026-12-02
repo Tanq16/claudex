@@ -64,8 +64,8 @@ views.settings = (() => {
             <nav aria-label="Settings sections" class="inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-mantle p-1 max-md:w-full 3xl:hidden">
                 ${sections.map((x) => {
                     const on = x.id === s.section;
-                    return `<a href="#/settings/${x.id}" data-action="settings-section" data-section="${x.id}" ${on ? 'aria-current="page"' : ''} class="flex h-8 items-center justify-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-md:flex-1 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}">
-                        ${icon(x.icon, `size-4 ${on ? 'text-mauve' : ''}`)}<span class="${on ? '' : 'max-sm:hidden'}">${x.label}</span>
+                    return `<a href="#/settings/${x.id}" data-action="settings-section" data-section="${x.id}" ${on ? 'aria-current="page"' : `data-tip="${x.label}" data-tip-collapse data-tip-side="bottom"`} class="flex h-8 items-center justify-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-md:flex-1 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}">
+                        ${icon(x.icon, `size-4 ${on ? 'text-mauve' : ''}`)}<span data-label class="${on ? '' : 'max-sm:hidden'}">${x.label}</span>
                         ${x.id === 'accounts' && attention ? '<span data-tip="An account needs attention" class="size-1.5 rounded-full bg-peach"></span>' : ''}
                         ${c[x.id] === undefined ? '' : `<span class="text-xs tabular-nums text-overlay1 max-sm:hidden">${c[x.id]}</span>`}
                     </a>`;
@@ -181,7 +181,7 @@ views.settings = (() => {
     const summary = (v) => (Array.isArray(v) ? plural(v.length, 'item') : v && typeof v === 'object' ? plural(Object.keys(v).length, 'key') : valueText(v));
 
     const schemaLine = (sc) => (sc.error
-        ? `<p class="flex items-center gap-2 rounded-2xl bg-red/10 px-4 py-3 text-sm text-red">${icon('cloud-off', 'size-4')}<span class="min-w-0 flex-1">${esc(sc.error)}</span></p>`
+        ? ui.banner({ tone: 'red', icon: 'cloud-off', title: 'Could not fetch the upstream schema', body: esc(sc.error) })
         : `<p class="flex items-center gap-2 px-1 text-xs text-overlay1">${icon('file-json', 'size-3.5')}<span class="min-w-0 flex-1 truncate">${plural(sc.keys, 'key')} in the schema, fetched ${ui.timeAgo(sc.fetchedAt)}</span></p>`);
 
     const valueControl = (r) => {
@@ -240,7 +240,7 @@ views.settings = (() => {
     const documentText = () => (s.json.dirty ? s.json.text : JSON.stringify(sorted(s.defaults.document), null, 2));
 
     const jsonView = () => `<section class="flex min-h-0 flex-1 flex-col gap-2">
-        <textarea name="defaults-json" data-field="defaults.json" aria-label="Defaults as settings.json" spellcheck="false" class="${ui.cls.input} min-h-64 flex-1 resize-none font-mono text-xs leading-relaxed">${esc(documentText())}</textarea>
+        <textarea name="defaults-json" data-field="defaults.json" data-scroll aria-label="Defaults as settings.json" spellcheck="false" class="${ui.cls.input} min-h-64 flex-1 resize-none font-mono text-xs leading-relaxed">${esc(documentText())}</textarea>
         <p data-json-error role="alert" class="${s.json.error ? '' : 'hidden'} px-1 text-sm whitespace-pre-line text-red">${esc(s.json.error)}</p>
         <footer class="flex flex-wrap items-center justify-end gap-2">
             ${ui.button('Revert', { icon: 'undo-2', size: 'sm', variant: 'ghost', action: 'settings-json-revert', disabled: !s.json.dirty || s.json.saving, attrs: 'data-json-btn' })}
@@ -283,7 +283,7 @@ views.settings = (() => {
         const removing = busy(`remove:${p.name}`);
         return `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
             <header class="flex items-start gap-3">
-                ${circle('<i class="fab fa-github text-[1.125rem]"></i>')}
+                ${circle('<i class="fab fa-github text-lg"></i>')}
                 <hgroup class="min-w-0 flex-1">
                     <h4 class="truncate font-mono text-sm font-medium text-text">${esc(p.name)}</h4>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(p.repo)}</p>
@@ -380,7 +380,7 @@ views.settings = (() => {
     const panel = (x) => `<section aria-labelledby="settings-${x.id}" class="${x.id === s.section ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col rounded-3xl bg-mantle 3xl:flex">
         <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-4 md:px-6 md:pt-6">
             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-text">${icon(x.icon)}</span>
-            <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-lg font-medium text-text">${x.label}</h2>
+            <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
             ${x.id === 'mcp' && s.data?.mcpLibrary.length ? ui.button('Add server', { icon: 'plus', size: 'sm', action: 'settings-mcp-add', collapse: true }) : ''}
             ${x.id === 'defaults' ? `${ui.iconButton(busy('schema') ? 'loader-circle' : 'cloud-download', { tip: 'Refresh upstream schema', size: 'sm', variant: 'secondary', action: 'settings-schema-refresh', spin: busy('schema'), disabled: busy('schema') })}
                 ${ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true })}` : ''}
@@ -388,9 +388,9 @@ views.settings = (() => {
         <div data-scroll data-scroll-key="${x.id}" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-5 md:px-6 md:pb-6">${body(x.id)}</div>
     </section>`;
 
-    const view = () => `<section aria-label="Settings" class="flex h-full flex-col gap-4 3xl:gap-6">
+    const view = () => `<section aria-label="Settings" class="flex h-full flex-col gap-4">
         ${pageHead()}
-        <div class="flex min-h-0 flex-1 flex-col 3xl:grid 3xl:grid-cols-4 3xl:grid-rows-1 3xl:gap-6">${sections.map(panel).join('')}</div>
+        <div class="flex min-h-0 flex-1 flex-col gap-4 3xl:grid 3xl:grid-cols-4 3xl:grid-rows-1">${sections.map(panel).join('')}</div>
     </section>`;
 
     const render = () => {

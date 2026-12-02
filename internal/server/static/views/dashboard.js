@@ -5,7 +5,7 @@ views.dashboard = {
     dirSeq: 0,
 
     mount(el) {
-        el.innerHTML = `<section class="flex h-full flex-col gap-3 md:gap-4 3xl:gap-6">
+        el.innerHTML = `<section class="flex h-full flex-col gap-3 md:gap-4">
             <header data-dash-header class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-3"></header>
             <div data-dash-body class="min-h-0 flex-1"></div>
         </section>`;
@@ -106,20 +106,20 @@ views.dashboard = {
             });
             return;
         }
-        body.className = 'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_20rem] lg:grid-cols-[minmax(0,1fr)_24rem] 3xl:grid-cols-[minmax(0,1fr)_40rem] 3xl:gap-6';
+        body.className = 'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_20rem] lg:grid-cols-[minmax(0,1fr)_24rem] 3xl:grid-cols-[minmax(0,1fr)_40rem]';
         body.innerHTML = `
             <section data-region="active" class="flex min-h-0 flex-col">
                 <header class="flex items-center gap-3 pb-3 pl-1">
-                    <h2 class="flex-1 font-display text-lg font-medium text-text">Active sessions</h2>
+                    <h2 class="flex-1 font-display text-[16px] font-medium text-text">Active sessions</h2>
                     ${ui.button('New session', { icon: 'plus', variant: 'primary', size: 'sm', action: 'new-session' })}
                 </header>
                 <div data-scroll="lane" class="-mr-3.5 min-h-0 flex-1 overflow-y-auto rounded-3xl">
-                    <ul data-list="active" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))] 3xl:gap-4"></ul>
+                    <ul data-list="active" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))]"></ul>
                 </div>
             </section>
             <section data-region="tracked" class="flex min-h-0 flex-col rounded-3xl bg-mantle">
                 <header class="flex shrink-0 flex-col gap-3 p-3 md:p-4 md:pb-3">
-                    <h2 class="px-1 font-display text-lg font-medium text-text max-md:hidden">Inactive</h2>
+                    <h2 class="px-1 font-display text-[16px] font-medium text-text max-md:hidden">Inactive</h2>
                     <div class="relative">
                         ${ui.search({ name: 'dash-filter', placeholder: 'Filter', value: this.local.filter, attrs: 'data-dash-filter' })}
                         <span data-dash-clear class="absolute top-1/2 right-1 -translate-y-1/2 ${this.local.filter ? '' : 'hidden'}">${ui.iconButton('x', { tip: 'Clear filter', action: 'dash-clear-filter', size: 'sm', variant: 'inset' })}</span>
@@ -184,7 +184,7 @@ views.dashboard = {
         return `<li>
             <article data-action="dash-open" data-name="${name}" class="flex h-full cursor-pointer flex-col gap-3 rounded-3xl bg-mantle p-4 transition-colors hover:bg-base ${busy ? 'opacity-70' : ''}">
                 <header class="flex items-center gap-3">
-                    <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-mauve/15 text-mauve"><i data-lucide="${agy ? 'orbit' : attached ? 'messages-square' : 'folder-git-2'}" class="size-5"></i></span>
+                    ${ui.tile(agy ? 'orbit' : attached ? 'messages-square' : 'folder-git-2')}
                     <div class="min-w-0 flex-1">
                         <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="outline-none focus-visible:underline">${name}</a></h3>
                         <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</p>
@@ -257,7 +257,7 @@ views.dashboard = {
                     ? '<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="orbit" class="size-3 shrink-0"></i><span class="truncate">Antigravity</span></span>'
                     : this.multiAccount() ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="user-round" class="size-3 shrink-0"></i><span class="truncate">${ui.esc(this.accountLabel(p.account))}</span></span>` : ''}
             </span>
-            <span class="hidden max-w-[45%] flex-wrap justify-end gap-1.5 3xl:flex">${p.presets.map((x) => ui.chip(x)).join('')}</span>
+            <span class="hidden max-w-1/2 flex-wrap justify-end gap-1.5 3xl:flex">${p.presets.map((x) => ui.chip(x)).join('')}</span>
             ${ui.iconButton('plus', { tip: 'New session', size: 'sm', variant: 'secondary', action: 'dash-new', attrs: `data-name="${name}"` })}
             ${ui.iconButton('ellipsis-vertical', { tip: 'More', size: 'sm', action: 'dash-tracked-menu', attrs: `data-name="${name}"` })}
         </li>`;

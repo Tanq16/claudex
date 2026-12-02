@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json/v2"
@@ -38,17 +39,20 @@ const (
 )
 
 type Config struct {
-	Host    string
-	Port    int
-	Root    string
-	Version string
+	Host      string
+	Port      int
+	ConfigDir string
+	Root      string
+	Version   string
 }
 
 type Server struct {
 	cfg         Config
 	ctx         context.Context
 	cancel      context.CancelFunc
+	ln          net.Listener
 	home        string
+	config      string
 	root        string
 	launcher    session.Launcher
 	host        *attached.Host
@@ -67,15 +71,27 @@ func New(cfg Config) *Server {
 	return &Server{cfg: cfg, ctx: ctx, cancel: cancel, mux: http.NewServeMux()}
 }
 
-func (s *Server) Setup() error {
+func (s *Server) Setup() (err error) {
+	if s.ln, err = net.Listen("tcp", net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			s.ln.Close()
+		}
+	}()
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("resolving the home directory: %w", err)
 	}
 	s.home = home
+	if s.config, err = filepath.Abs(cmp.Or(s.cfg.ConfigDir, paths.ConfigDir(home))); err != nil {
+		return fmt.Errorf("resolving the config directory %s: %w", s.cfg.ConfigDir, err)
+	}
 
 	if s.cfg.Root == "" {
-		s.cfg.Root = paths.ProjectsDir(home)
+		s.cfg.Root = paths.ProjectsDir(s.config)
 		if err := os.MkdirAll(s.cfg.Root, 0o700); err != nil {
 			return fmt.Errorf("creating the projects directory: %w", err)
 		}
@@ -92,22 +108,22 @@ func (s *Server) Setup() error {
 	}
 	s.root = root
 
-	if err := workspace.EnsureRemotePresets(paths.RemotePresetsDir(home)); err != nil {
+	if err := workspace.EnsureRemotePresets(paths.RemotePresetsDir(s.config)); err != nil {
 		return fmt.Errorf("creating the remote presets directory: %w", err)
 	}
-	if _, err := state.Load(paths.StateFile(home)); err != nil {
+	if _, err := state.Load(paths.StateFile(s.config)); err != nil {
 		return err
 	}
 
 	s.launcher = session.Launcher{DefaultAccount: paths.DefaultAccount(home)}
-	pluginDir := paths.GlobalPluginDir(home)
+	pluginDir := paths.GlobalPluginDir(s.config)
 	if err := plugins.BuildGlobalPlugin(pluginDir); err != nil {
 		log.Warn().Err(err).Msg("could not prepare the global plugin; sessions start without it")
 	} else {
 		s.launcher.PluginDir = pluginDir
 	}
 
-	if s.images, err = images.New(paths.ImagesDir(home), "/api/images/"); err != nil {
+	if s.images, err = images.New(paths.ImagesDir(s.config), "/api/images/"); err != nil {
 		return fmt.Errorf("creating the image store: %w", err)
 	}
 	s.host = attached.NewHost(s.images, logAttached)
@@ -115,10 +131,15 @@ func (s *Server) Setup() error {
 		return err
 	}
 	go func() {
+		prune := time.Tick(24 * time.Hour)
 		for {
 			select {
 			case <-s.ctx.Done():
 				return
+			case <-prune:
+				if err := s.images.Prune(); err != nil {
+					log.Warn().Err(err).Msg("could not prune the image store")
+				}
 			case <-s.host.Changed():
 				s.syncAttached()
 			}
@@ -200,14 +221,12 @@ func (s *Server) Setup() error {
 }
 
 func (s *Server) Run() error {
-	addr := net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))
-	log.Info().Str("addr", addr).Str("root", s.root).Msg("starting")
+	log.Info().Str("addr", s.ln.Addr().String()).Str("root", s.root).Msg("starting")
 	srv := &http.Server{
-		Addr:        addr,
 		Handler:     http.NewCrossOriginProtection().Handler(s.mux),
 		BaseContext: func(net.Listener) context.Context { return s.ctx },
 	}
-	return srv.ListenAndServe()
+	return srv.Serve(s.ln)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -314,11 +333,11 @@ func (s *Server) abbrev(path string) string {
 }
 
 func (s *Server) loadState() (*state.State, error) {
-	return state.Load(paths.StateFile(s.home))
+	return state.Load(paths.StateFile(s.config))
 }
 
 func (s *Server) saveState(st *state.State) error {
-	return st.Save(paths.StateFile(s.home))
+	return st.Save(paths.StateFile(s.config))
 }
 
 func (s *Server) dirOf(name string) (string, error) {

@@ -17,7 +17,6 @@ import (
 
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/mcp"
-	"github.com/tanq16/claudex/internal/parser"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
@@ -59,10 +58,7 @@ func (s *Server) accounts() []accountView {
 	def := paths.DefaultAccount(s.home)
 	var views []accountView
 	for _, dir := range paths.DiscoverAccounts(s.home) {
-		label := s.abbrev(dir)
-		if info, err := parser.ParseAccount(dir); err == nil && info.Email != "" {
-			label = info.Email
-		}
+		label := cmp.Or(accounts.Email(dir, def), s.abbrev(dir))
 		views = append(views, accountView{Dir: s.abbrev(dir), Label: label, IsDefault: dir == def})
 	}
 	return views
@@ -70,7 +66,7 @@ func (s *Server) accounts() []accountView {
 
 func (s *Server) presets(st *state.State) presetsView {
 	var view presetsView
-	for _, p := range workspace.ListPresets(paths.PresetsDir(s.home), paths.RemotePresetsDir(s.home)) {
+	for _, p := range workspace.ListPresets(paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config)) {
 		if !strings.Contains(p.Ref, "/") {
 			view.Local = append(view.Local, localPreset{Name: p.Ref, Description: p.Description})
 			continue
@@ -93,7 +89,7 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.home))
+	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +152,7 @@ func (s *Server) handleApplyDefaults(r *http.Request) (any, error) {
 	if err := accounts.Configure(dir, defaults); err != nil {
 		return nil, fail(http.StatusConflict, "%v", err)
 	}
-	if err := defaults.Save(paths.DefaultsFile(s.home)); err != nil {
+	if err := defaults.Save(paths.DefaultsFile(s.config)); err != nil {
 		return nil, err
 	}
 	return map[string]string{"dir": s.abbrev(dir)}, nil
@@ -189,7 +185,7 @@ func (s *Server) handleValidatePreset(r *http.Request) (any, error) {
 	if name == "" {
 		return map[string]any{"ok": false, "name": name, "error": "Enter a preset name"}, nil
 	}
-	p, err := workspace.FindPreset(paths.PresetsDir(s.home), paths.RemotePresetsDir(s.home), name)
+	p, err := workspace.FindPreset(paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config), name)
 	if err == nil {
 		_, err = p.MCPServers()
 	}
@@ -237,7 +233,7 @@ func (s *Server) handleRepos(r *http.Request) (any, error) {
 }
 
 func (s *Server) pullRemote(ctx context.Context, st *state.State, repo, path string) ([]string, error) {
-	res, err := workspace.PullPresets(ctx, workspace.PullConfig{Repo: repo, Path: path, Dir: paths.RemotePresetsDir(s.home)})
+	res, err := workspace.PullPresets(ctx, workspace.PullConfig{Repo: repo, Path: path, Dir: paths.RemotePresetsDir(s.config)})
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +310,7 @@ func (s *Server) handleRemoveRemotePreset(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	remoteDir := paths.RemotePresetsDir(s.home)
+	remoteDir := paths.RemotePresetsDir(s.config)
 	_, tracked := st.RemotePresets[req.Name]
 	if !tracked && !fileExists(filepath.Join(remoteDir, filepath.FromSlash(req.Name))) {
 		return nil, fail(http.StatusNotFound, "%s is not a tracked remote preset", req.Name)
@@ -342,7 +338,7 @@ func (s *Server) handleSaveMCP(r *http.Request) (any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	path := paths.MCPLibraryFile(s.home)
+	path := paths.MCPLibraryFile(s.config)
 	lib, err := mcp.LoadLibrary(path)
 	if err != nil {
 		return nil, err
@@ -367,7 +363,7 @@ func (s *Server) handleDeleteMCP(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	path := paths.MCPLibraryFile(s.home)
+	path := paths.MCPLibraryFile(s.config)
 	lib, err := mcp.LoadLibrary(path)
 	if err != nil {
 		return nil, err

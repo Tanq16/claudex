@@ -64,7 +64,7 @@ const api = (() => {
         setEffort: (name, effort) => put(`${project(name)}/effort`, { effort }),
         setPermissionMode: (name, mode) => put(`${project(name)}/permission-mode`, { mode }),
 
-        tree: (name) => get(`${project(name)}/tree`),
+        tree: (name, path = '') => get(`${project(name)}/tree${path ? `?path=${enc(path)}` : ''}`),
         git: (name) => get(`${project(name)}/git`),
         file: (name, path) => get(`${project(name)}/file?path=${enc(path)}`),
         rawUrl: (name, path) => `${project(name)}/raw?path=${enc(path)}`,
