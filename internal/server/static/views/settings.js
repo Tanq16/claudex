@@ -28,8 +28,6 @@ views.settings = (() => {
 
     const esc = ui.esc;
     const busy = (key) => s.pending.has(key);
-    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-    const fmt = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
     const circle = (inner) => `<span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-subtext0">${inner}</span>`;
     const icon = (name, size = 'size-5') => `<i data-lucide="${name}" class="${size} shrink-0"></i>`;
     const groupHeader = (title, count, extra = '') => `<header class="flex items-center gap-2 px-1">
@@ -39,13 +37,13 @@ views.settings = (() => {
 
     const compliance = (a) => {
         if (!a.settingsFound) return { tone: 'red', icon: 'file-x-corner', text: 'settings.json missing' };
-        if (a.drift.length) return { tone: 'peach', icon: 'shield-alert', text: `${plural(a.drift.length, 'key')} drift` };
+        if (a.drift.length) return { tone: 'peach', icon: 'shield-alert', text: `${fmt.plural(a.drift.length, 'key')} drift` };
         return { tone: 'green', icon: 'shield-check', text: 'Matches defaults' };
     };
 
     const agyCompliance = (g) => {
         if (!g.settingsFound) return { tone: 'red', icon: 'file-x-corner', text: 'settings.json missing' };
-        if (g.drift.length) return { tone: 'peach', icon: 'shield-alert', text: `${plural(g.drift.length, 'key')} drift` };
+        if (g.drift.length) return { tone: 'peach', icon: 'shield-alert', text: `${fmt.plural(g.drift.length, 'key')} drift` };
         return { tone: 'green', icon: 'shield-check', text: 'Matches defaults' };
     };
 
@@ -128,7 +126,7 @@ views.settings = (() => {
                 </hgroup>
                 ${a.isDefault ? ui.chip('Default', { icon: 'star' }) : ''}
             </header>
-            <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${unmanaged.length ? ui.chip(`${plural(unmanaged.length, 'key')} unmanaged`, { tone: 'blue', icon: 'shield-question' }) : ''}${ui.chip(plural(a.projects, 'project'), { icon: 'folder' })}</p>
+            <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${unmanaged.length ? ui.chip(`${fmt.plural(unmanaged.length, 'key')} unmanaged`, { tone: 'blue', icon: 'shield-question' }) : ''}${ui.chip(fmt.plural(a.projects, 'project'), { icon: 'folder' })}</p>
             ${a.drift.length ? `<ul class="flex flex-col gap-1.5">${a.drift.map(driftRow).join('')}</ul>` : ''}
             ${unmanaged.length ? `<section class="flex flex-col gap-1.5">
                 ${groupHeader('Not in the defaults', unmanaged.length)}
@@ -154,7 +152,7 @@ views.settings = (() => {
                     <p class="truncate font-mono text-xs text-overlay1">${esc(g.dir)}</p>
                 </hgroup>
             </header>
-            <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${ui.chip(plural(g.projects, 'project'), { icon: 'folder' })}</p>
+            <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${ui.chip(fmt.plural(g.projects, 'project'), { icon: 'folder' })}</p>
             ${g.drift.length ? `<ul class="flex flex-col gap-1.5">${g.drift.map(driftRow).join('')}</ul>` : ''}
             ${g.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(g.dir)}/settings.json</span>.</p>`}
             ${c.tone === 'green' ? '' : `<footer class="flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-agy-apply' })}</footer>`}
@@ -171,18 +169,18 @@ views.settings = (() => {
         <a href="#/settings/defaults" data-action="settings-section" data-section="defaults" class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3 transition-colors hover:bg-surface0 3xl:hidden ${ui.cls.focus}">
             <i data-lucide="sliders-horizontal" class="size-4 shrink-0 text-overlay1"></i>
             <span class="${ui.cls.label}">Defaults</span>
-            <span class="min-w-0 flex-1 text-right text-sm text-text">${plural(s.data.defaultsCount, 'active key')}</span>
+            <span class="min-w-0 flex-1 text-right text-sm text-text">${fmt.plural(s.data.defaultsCount, 'active key')}</span>
             <i data-lucide="chevron-right" class="size-4 shrink-0 text-overlay0"></i>
         </a>
         <ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${s.data.accounts.map(accountCard).join('')}${s.data.antigravity?.installed ? agyCard(s.data.antigravity) : ''}</ul>`;
 
-    const valueText = (v) => (v === '' ? '""' : fmt(v));
+    const valueText = (v) => (v === '' ? '""' : typeof v === 'string' ? v : JSON.stringify(v));
     const groupOf = (key) => (key.includes('.') ? key.split('.')[0] : '');
-    const summary = (v) => (Array.isArray(v) ? plural(v.length, 'item') : v && typeof v === 'object' ? plural(Object.keys(v).length, 'key') : valueText(v));
+    const summary = (v) => (Array.isArray(v) ? fmt.plural(v.length, 'item') : v && typeof v === 'object' ? fmt.plural(Object.keys(v).length, 'key') : valueText(v));
 
     const schemaLine = (sc) => (sc.error
         ? ui.banner({ tone: 'red', icon: 'cloud-off', title: 'Could not fetch the upstream schema', body: esc(sc.error) })
-        : `<p class="flex items-center gap-2 px-1 text-xs text-overlay1">${icon('file-json', 'size-3.5')}<span class="min-w-0 flex-1 truncate">${plural(sc.keys, 'key')} in the schema, fetched ${ui.timeAgo(sc.fetchedAt)}</span></p>`);
+        : `<p class="flex items-center gap-2 px-1 text-xs text-overlay1">${icon('file-json', 'size-3.5')}<span class="min-w-0 flex-1 truncate">${fmt.plural(sc.keys, 'key')} in the schema, fetched ${ui.timeAgo(sc.fetchedAt)}</span></p>`);
 
     const valueControl = (r) => {
         const attrs = `data-key="${esc(r.key)}"`;
@@ -738,7 +736,7 @@ views.settings = (() => {
             title: 'Add a key',
             icon: 'plus',
             body: `<div class="flex flex-col gap-3 pt-1">
-                ${ui.search({ name: 'picker-q', value: initial, placeholder: `Search ${plural(inactive.length, 'key')}, or type a new one`, attrs: 'data-picker-q aria-label="Search keys" autofocus' })}
+                ${ui.search({ name: 'picker-q', value: initial, placeholder: `Search ${fmt.plural(inactive.length, 'key')}, or type a new one`, attrs: 'data-picker-q aria-label="Search keys" autofocus' })}
                 <ul data-picker-list role="listbox" class="flex flex-col gap-0.5"></ul>
             </div>`,
         });
@@ -852,7 +850,7 @@ views.settings = (() => {
         }
         s.json.saving = true;
         render();
-        const out = await app.act('Save defaults', () => api.replaceDefaults(doc), { success: (r) => `Saved ${plural(r.keys, 'default key')}` });
+        const out = await app.act('Save defaults', () => api.replaceDefaults(doc), { success: (r) => `Saved ${fmt.plural(r.keys, 'default key')}` });
         await s.loading;
         s.json.saving = false;
         if (out.ok) s.json = { text: '', dirty: false, error: '', saving: false };
@@ -907,7 +905,7 @@ views.settings = (() => {
     });
 
     ui.on('settings-schema-refresh', () => {
-        run('schema', 'Refresh schema', () => api.refreshSchema(), (r) => `Schema refreshed: ${plural(r.keys, 'key')}`);
+        run('schema', 'Refresh schema', () => api.refreshSchema(), (r) => `Schema refreshed: ${fmt.plural(r.keys, 'key')}`);
     });
 
     ui.on('settings-section', (el) => show(el.dataset.section));
@@ -925,7 +923,7 @@ views.settings = (() => {
             title: 'Apply defaults to Antigravity',
             icon: 'wand-sparkles',
             confirmLabel: 'Apply defaults',
-            message: g.settingsFound ? `Sets ${plural(g.drift.length, 'drifted key')} in ${target} to the claudex defaults.` : `Creates ${target} with the claudex defaults.`,
+            message: g.settingsFound ? `Sets ${fmt.plural(g.drift.length, 'drifted key')} in ${target} to the claudex defaults.` : `Creates ${target} with the claudex defaults.`,
         });
         if (ok) await run('agy-apply', 'Apply defaults', () => api.agyApplyDefaults(), 'Antigravity matches the defaults');
     });
@@ -939,8 +937,8 @@ views.settings = (() => {
             icon: 'wand-sparkles',
             confirmLabel: 'Apply defaults',
             message: account.settingsFound
-                ? `Sets ${plural(account.drift.length, 'drifted key')} in ${target} to the defaults.`
-                : `Creates ${target} with the ${plural(s.data.defaultsCount, 'active default')}.`,
+                ? `Sets ${fmt.plural(account.drift.length, 'drifted key')} in ${target} to the defaults.`
+                : `Creates ${target} with the ${fmt.plural(s.data.defaultsCount, 'active default')}.`,
         });
         if (ok) await run(`apply:${dir}`, 'Apply defaults', () => api.applyDefaults(dir), `${dir} matches the defaults`);
     });
@@ -992,7 +990,7 @@ views.settings = (() => {
         if (!globals.length) return;
         const items = await confirmClear(dir, globals);
         if (!items) return;
-        await run(`globals:${dir}`, 'Clear globals', () => api.clearGlobals(dir, items), (r) => `Cleared ${plural(r.removed, 'global item')} from ${r.dir}`);
+        await run(`globals:${dir}`, 'Clear globals', () => api.clearGlobals(dir, items), (r) => `Cleared ${fmt.plural(r.removed, 'global item')} from ${r.dir}`);
     });
 
     ui.on('settings-preset-update', (el) => {
