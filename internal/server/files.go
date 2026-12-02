@@ -444,7 +444,7 @@ func (s *Server) attachments(r *http.Request, files []*multipart.FileHeader, ima
 		}
 		rel := filepath.Join(folder, base)
 		for i := 2; ; i++ {
-			if _, err := root.Lstat(rel); errors.Is(err, fs.ErrNotExist) {
+			if _, err := root.Lstat(rel); err != nil {
 				break
 			}
 			rel = filepath.Join(folder, fmt.Sprintf("%d-%s", i, base))
