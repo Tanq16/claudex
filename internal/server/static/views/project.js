@@ -161,8 +161,13 @@
         node.children.forEach((c) => indexTree(c, index));
     };
 
+    const ancestors = (path) => {
+        const parts = path ? path.split('/') : [];
+        return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
+    };
+
     const fillLazy = async (cur, index) => {
-        const open = () => [...cur.expanded].filter((p) => index.get(p)?.lazy);
+        const open = () => [...new Set([...cur.expanded, ...ancestors(cur.selected)])].filter((p) => index.get(p)?.lazy);
         for (let paths = open(); paths.length; paths = open()) {
             const subs = await Promise.all(paths.map((p) => api.tree(cur.name, p).catch(() => ({ children: [] }))));
             paths.forEach((p, i) => graft(index, index.get(p), subs[i]));
@@ -177,9 +182,19 @@
             if (S !== cur || !node?.lazy) return;
             graft(cur.index, node, sub);
             if (cur.expanded.has(path)) setExpanded(path, true);
+            [...cur.expanded].filter((p) => p.startsWith(`${path}/`) && cur.index.get(p)?.lazy).forEach(loadDir);
         } catch (err) {
             ui.toast(`Loading ${path} failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
         }
+    };
+
+    const findNode = async (path) => {
+        const cur = S;
+        for (const dir of ancestors(path)) {
+            if (cur.index.get(dir)?.lazy) await loadDir(dir);
+            if (S !== cur || cur.index.get(dir)?.type !== 'dir') return null;
+        }
+        return cur.index.get(path) ?? null;
     };
 
     const defaultPath = () => {
@@ -588,6 +603,16 @@
             </section>
         </div>`;
 
+    const symlinkNotice = (f, resolved, node, pending) => notice({
+        icon: 'link-2',
+        tone: 'text-teal',
+        title: `${ui.esc(f.path.split('/').pop())} is a symlink`,
+        detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-surface0 px-4 py-1.5 font-mono text-sm text-subtext1"><i data-lucide="arrow-right" class="size-4 shrink-0 text-overlay1"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
+        action: node
+            ? ui.button(node.type === 'dir' ? `Reveal ${resolved}/` : `Open ${resolved}`, { icon: node.type === 'dir' ? 'folder-open' : 'file-text', variant: 'primary', action: 'project-open-target', attrs: `data-path="${ui.esc(resolved)}"` })
+            : pending ? ui.spinner('size-5 text-overlay1') : '<p class="text-sm text-overlay1">The target is outside the project or missing.</p>',
+    });
+
     const scroller = (inner) => `<div data-p-scroller data-scroll class="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-b-3xl">${inner}</div>`;
 
     const renderMarkdown = (content, f) => {
@@ -685,14 +710,14 @@
         } else if (f.kind === 'symlink') {
             const resolved = resolvePath(dirname(f.path), f.target);
             const node = S.index.get(resolved);
-            const label = node?.type === 'dir' ? `Reveal ${resolved}/` : `Open ${resolved}`;
-            content.innerHTML = scroller(notice({
-                icon: 'link-2',
-                tone: 'text-teal',
-                title: `${ui.esc(f.path.split('/').pop())} is a symlink`,
-                detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-surface0 px-4 py-1.5 font-mono text-sm text-subtext1"><i data-lucide="arrow-right" class="size-4 shrink-0 text-overlay1"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
-                action: node ? ui.button(label, { icon: node.type === 'dir' ? 'folder-open' : 'file-text', variant: 'primary', action: 'project-open-target', attrs: `data-path="${ui.esc(resolved)}"` }) : '<p class="text-sm text-overlay1">The target is outside the project or missing.</p>',
-            }));
+            content.innerHTML = scroller(symlinkNotice(f, resolved, node, !node));
+            if (!node) {
+                findNode(resolved).then((found) => {
+                    if (S?.file !== f || !content.isConnected) return;
+                    content.innerHTML = scroller(symlinkNotice(f, resolved, found, false));
+                    ui.icons(content);
+                });
+            }
         } else if (f.kind === 'image') {
             content.innerHTML = scroller(`
                 <figure class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4 md:p-8">
@@ -1043,7 +1068,7 @@
         e.preventDefault();
     };
 
-    const markdownLinks = (e) => {
+    const markdownLinks = async (e) => {
         const a = e.target.closest('.markdown-body a[href]');
         if (!a) return;
         const href = a.getAttribute('href');
@@ -1054,7 +1079,9 @@
             return;
         }
         const target = resolvePath(dirname(S.selected), href.split('#')[0]);
-        const node = S.index.get(target);
+        const cur = S;
+        const node = await findNode(target);
+        if (S !== cur) return;
         if (!node) return ui.toast(`${target} is not in this project`, { icon: 'file-x-2' });
         if (node.type === 'dir') revealDir(target);
         else openFile(target);
@@ -1578,7 +1605,8 @@
             await loadTree();
             if (S !== cur || !$('[data-project]')) return;
             if (S.centerMode === 'attached' && !S.selected) return;
-            const node = S.index.get(S.selected);
+            const node = await findNode(S.selected);
+            if (S !== cur) return;
             if (!node || node.type === 'dir') return openFile(defaultPath());
             if (!shown || S.selected !== selected) markSelected();
             try {
