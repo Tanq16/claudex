@@ -36,7 +36,7 @@ func main() {
 	setupLogs(*debug)
 	slog.Info("starting", "version", Version, "config", *configDir)
 
-	srv := server.New(server.Config{Listen: *listen, ConfigDir: *configDir, Root: *root, Version: Version})
+	srv := server.New(server.Config{Listen: *listen, ConfigDir: *configDir, Root: *root, Version: Version, Shell: os.Getenv("SHELL")})
 	if err := srv.Setup(); err != nil {
 		slog.Error("failed to set up server", "err", err)
 		os.Exit(1)

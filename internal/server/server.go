@@ -42,6 +42,7 @@ type Config struct {
 	ConfigDir string
 	Root      string
 	Version   string
+	Shell     string
 }
 
 type Server struct {

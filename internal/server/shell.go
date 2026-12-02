@@ -31,7 +31,7 @@ func (s *Server) handleShell(r *http.Request) (any, error) {
 		return nil, fail(http.StatusNotFound, "the project directory %s is missing", s.abbrev(dir))
 	}
 	return shell.Run(r.Context(), shell.Config{
-		Shell:   os.Getenv("SHELL"),
+		Shell:   s.cfg.Shell,
 		Dir:     dir,
 		Env:     accounts.Env(p.Account, s.launcher.DefaultAccount),
 		Command: req.Command,
