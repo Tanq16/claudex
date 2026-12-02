@@ -1250,9 +1250,10 @@ views.chat = (() => {
     const questionCard = (m) => {
         const qs = m.request.input?.questions || [];
         const li = append(cardFrame(m.request_id, 'message-circle-question', ui.esc(qs[0]?.question || 'Question'), '', '<div data-q></div>', ''));
-        li._q = { step: 0, focus: null, answers: qs.map(() => ({ picked: [], other: '', otherOn: false })) };
+        li._q = { step: 0, focus: null, clicked: false, answers: qs.map(() => ({ picked: [], other: '', otherOn: false })) };
         drawQuestion(li, m);
         li.addEventListener('click', (e) => onQuestion(li, m, e));
+        li.addEventListener('ui-change', (e) => onPick(li, m, e.detail));
         li.addEventListener('input', (e) => {
             if (!e.target.matches('[data-q-other-text]')) return;
             li._q.answers[li._q.step].other = e.target.value;
@@ -1265,9 +1266,9 @@ views.chat = (() => {
             }
         });
         const preview = (e) => {
-            const opt = e.target.closest?.('[data-q-opt]');
-            if (!opt || li._q.focus === opt.dataset.qOpt) return;
-            li._q.focus = opt.dataset.qOpt;
+            const opt = e.target.closest?.('[data-q] [role="radio"], [data-q] [role="checkbox"]');
+            if (!opt || opt.dataset.value === 'other' || li._q.focus === opt.dataset.value) return;
+            li._q.focus = opt.dataset.value;
             drawPreview(li, m);
         };
         li.addEventListener('mouseover', preview);
@@ -1278,35 +1279,50 @@ views.chat = (() => {
     const answered = (a) => a.picked.length > 0 || (a.otherOn && a.other.trim() !== '');
     const answerText = (a) => [...a.picked, ...(a.otherOn && a.other.trim() ? [a.other.trim()] : [])].join(', ');
 
+    const checkTile = (o) => `<button type="button" role="checkbox" data-ui="checkbox" data-name="q-pick:${o.value}" data-value="${o.value}" aria-checked="${o.on}" class="group flex items-start gap-3 ${ui.cls.tile} p-3 text-left transition-colors hover:bg-surface0 aria-checked:bg-mauve/10 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
+        <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 text-crust transition-colors group-aria-checked:bg-mauve"><i data-lucide="check" class="size-3.5 scale-50 opacity-0 transition-all group-aria-checked:scale-100 group-aria-checked:opacity-100" stroke-width="3"></i></span>
+        <span class="min-w-0"><span class="block text-sm font-medium text-text">${ui.esc(o.label)}</span>${o.hint ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
+    </button>`;
+
     const drawQuestion = (li, m) => {
         const qs = m.request.input.questions;
         const st = li._q;
         const q = qs[st.step];
         const a = st.answers[st.step];
-        const multi = !!q.multiSelect;
+        const options = (q.options || []).map((o, i) => ({ value: String(i), label: o.label, hint: o.description, on: a.picked.includes(o.label) }));
+        const other = { value: 'other', label: 'Other', hint: 'Type your own answer', on: a.otherOn };
         li.querySelector('[data-card-title]').textContent = q.question;
-        const mark = (on) => (multi
-            ? `<span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg text-crust transition-colors ${on ? 'bg-mauve' : 'bg-surface1'}"><i data-lucide="check" class="size-3.5 ${on ? '' : 'opacity-0'}" stroke-width="3"></i></span>`
-            : `<span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full transition-colors ${on ? 'bg-mauve' : 'bg-surface1'}"><span class="size-2 rounded-full bg-crust ${on ? '' : 'scale-0'}"></span></span>`);
-        const tile = (attrs, on, label, desc) => `<button type="button" ${attrs} aria-pressed="${on}" class="flex items-start gap-3 rounded-2xl p-3 text-left transition-colors ${on ? 'bg-mauve/10' : 'bg-surface0/50 hover:bg-surface0'} ${ui.cls.focus}">${mark(on)}<span class="min-w-0"><span class="block text-sm font-medium text-text">${ui.esc(label)}</span>${desc ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(desc)}</span>` : ''}</span></button>`;
-        const chips = qs.length > 1 ? `<div class="mb-3 flex flex-wrap gap-1.5">${qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('')}</div>` : '';
-        const opts = (q.options || []).map((o, i) => tile(`data-q-opt="${ui.esc(o.label)}" ${i === 0 ? 'data-focus' : ''}`, a.picked.includes(o.label), o.label, o.description)).join('');
-        li.querySelector('[data-q]').innerHTML = `${chips}${multi ? '<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p>' : ''}
-            <div class="grid gap-2 sm:grid-cols-2">${opts}${tile('data-q-other', a.otherOn, 'Other', 'Type your own answer')}</div>
-            ${a.otherOn ? `<input name="question-other" data-q-other-text class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off" spellcheck="false">` : ''}
-            <div data-q-preview></div>`;
+        const choices = q.multiSelect
+            ? `<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p><div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${[...options, other].map(checkTile).join('')}</div>`
+            : ui.choices({ name: 'q-answer', value: [...options, other].find((o) => o.on)?.value, columns: 2, options: [...options, other] });
+        li.querySelector('[data-q]').innerHTML = `<div data-q-steps></div>${choices}<div data-q-other></div><div data-q-preview></div>`;
+        const radios = [...li.querySelectorAll('[data-q] [role="radio"]')];
+        if (radios.length && !radios.some((r) => r.tabIndex === 0)) radios[0].tabIndex = 0;
+        li.querySelector('[data-q] [role="radio"][tabindex="0"], [data-q] [role="checkbox"]')?.setAttribute('data-focus', '');
+        drawAnswer(li, m);
+        ui.icons(li);
+    };
+
+    const drawAnswer = (li, m) => {
+        const qs = m.request.input.questions;
+        const st = li._q;
+        const a = st.answers[st.step];
+        const steps = li.querySelector('[data-q-steps]');
+        steps.innerHTML = qs.length > 1 ? `<div class="mb-3 flex flex-wrap gap-1.5">${qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('')}</div>` : '';
+        ui.icons(steps);
+        const other = li.querySelector('[data-q-other]');
+        if (a.otherOn !== Boolean(other.firstElementChild)) other.innerHTML = a.otherOn ? `<input name="question-other" data-q-other-text class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off" spellcheck="false">` : '';
         drawPreview(li, m);
         drawQuestionFooter(li, m);
-        ui.icons(li);
     };
 
     const drawPreview = (li, m) => {
         const q = m.request.input.questions[li._q.step];
         const a = li._q.answers[li._q.step];
-        const label = li._q.focus || a.picked[0];
-        const p = (q.options || []).find((o) => o.label === label)?.preview;
+        const options = q.options || [];
+        const o = li._q.focus === null ? options.find((x) => x.label === a.picked[0]) : options[Number(li._q.focus)];
         const host = li.querySelector('[data-q-preview]');
-        if (host) host.innerHTML = p ? `<div class="mt-3">${well(ui.esc(p), 'max-h-64')}</div>` : '';
+        if (host) host.innerHTML = o?.preview ? `<div class="mt-3">${well(ui.esc(o.preview), 'max-h-64')}</div>` : '';
     };
 
     const drawQuestionFooter = (li, m) => {
@@ -1322,30 +1338,43 @@ views.chat = (() => {
         ui.icons(footer);
     };
 
+    const onPick = (li, m, { name, value }) => {
+        const a = C.approvals.get(m.request_id);
+        if (!a || a.resolved || a.busy) return;
+        const qs = m.request.input.questions;
+        const st = li._q;
+        const options = qs[st.step].options || [];
+        const ans = st.answers[st.step];
+        const clicked = st.clicked;
+        st.clicked = false;
+        st.focus = null;
+        if (name === 'q-answer') {
+            ans.otherOn = value === 'other';
+            ans.picked = ans.otherOn ? [] : [options[Number(value)].label];
+            if (clicked && !ans.otherOn && st.step < qs.length - 1) {
+                st.step += 1;
+                return drawQuestion(li, m);
+            }
+        } else if (name?.startsWith('q-pick:')) {
+            const key = name.slice('q-pick:'.length);
+            const label = options[Number(key)]?.label;
+            if (key === 'other') ans.otherOn = value;
+            else ans.picked = value ? [...ans.picked, label] : ans.picked.filter((x) => x !== label);
+        } else return;
+        drawAnswer(li, m);
+        if (clicked && ans.otherOn) li.querySelector('[data-q-other-text]')?.focus();
+    };
+
     const onQuestion = (li, m, e) => {
         const a = C.approvals.get(m.request_id);
         if (!a || a.resolved || a.busy) return;
         const qs = m.request.input.questions;
         const st = li._q;
-        const q = qs[st.step];
-        const ans = st.answers[st.step];
+        st.clicked = Boolean(e.target.closest('[data-q] [role="radio"], [data-q] [role="checkbox"]'));
         const step = e.target.closest('[data-q-step]');
-        const opt = e.target.closest('[data-q-opt]');
-        const other = e.target.closest('[data-q-other]');
         const act = e.target.closest('[data-q-act]');
         if (step) st.step = Number(step.dataset.qStep);
-        else if (opt) {
-            const label = opt.dataset.qOpt;
-            if (q.multiSelect) ans.picked = ans.picked.includes(label) ? ans.picked.filter((x) => x !== label) : [...ans.picked, label];
-            else {
-                ans.picked = [label];
-                ans.otherOn = false;
-                if (st.step < qs.length - 1) st.step += 1;
-            }
-        } else if (other) {
-            ans.otherOn = q.multiSelect ? !ans.otherOn : true;
-            if (!q.multiSelect) ans.picked = [];
-        } else if (act?.dataset.qAct === 'back') st.step -= 1;
+        else if (act?.dataset.qAct === 'back') st.step -= 1;
         else if (act?.dataset.qAct === 'next') st.step += 1;
         else if (act?.dataset.qAct === 'dismiss') return decide(m.request_id, { behavior: 'deny', message: 'The user dismissed the question.' });
         else if (act?.dataset.qAct === 'submit') {
