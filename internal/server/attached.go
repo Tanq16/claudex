@@ -373,6 +373,7 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
+	sandbox(w.Header())
 	http.ServeFile(w, r, path)
 }
 

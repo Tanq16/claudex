@@ -329,9 +329,13 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, query+" is not a file")
 		return
 	}
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	sandbox(w.Header())
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
+func sandbox(h http.Header) {
+	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
+	h.Set("X-Content-Type-Options", "nosniff")
 }
 
 func (s *Server) handleCreateFile(r *http.Request) (any, error) {
