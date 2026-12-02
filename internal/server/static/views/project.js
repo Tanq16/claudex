@@ -484,11 +484,11 @@
         if (!path) return '';
         const parts = path.split('/');
         const name = parts.pop();
-        const pill = 'flex h-6 shrink-0 items-center rounded-full bg-surface0/40 px-3 text-xs font-medium text-overlay1 transition-colors hover:bg-surface0 hover:text-text';
+        const pill = 'flex h-6 shrink-0 items-center rounded-full px-3 text-xs font-medium text-overlay1 transition-colors hover:bg-surface0 hover:text-text';
         const sep = '<i data-lucide="chevron-right" class="size-3 shrink-0 text-overlay0"></i>';
         return `<span data-crumbs-more hidden class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumbs-more" aria-label="Show folders" aria-haspopup="menu" aria-expanded="false" class="${pill} ${ui.cls.focus}"><i data-lucide="ellipsis" class="size-3.5"></i></button>${sep}</span>
             ${parts.map((part, i) => `<span data-crumb class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumb" data-path="${ui.esc(parts.slice(0, i + 1).join('/'))}" class="${pill} ${ui.cls.focus}">${ui.esc(part)}</button>${sep}</span>`).join('')}
-            <span aria-current="page" class="flex h-6 min-w-0 items-center rounded-full bg-surface0 px-3 text-xs font-medium text-text"><span class="truncate">${ui.esc(name)}</span></span>`;
+            <span aria-current="page" class="min-w-0 truncate px-1 text-sm text-text">${ui.esc(name)}</span>`;
     };
 
     const fitCrumbs = () => {
