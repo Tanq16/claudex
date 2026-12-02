@@ -33,7 +33,10 @@ views.newSession = (() => {
             dirsError: '',
             repos: null,
             reposError: '',
-            foreignChoice: 'preserve',
+            check: null,
+            checking: false,
+            checkSeq: 0,
+            keepResume: true,
             rcName: '',
             rcTouched: false,
             rc: true,
@@ -71,8 +74,10 @@ views.newSession = (() => {
         const continuing = () => canContinue() && s.continue;
         const agy = () => s.agent === 'antigravity';
         const attached = () => agy() || s.sessionMode === 'attached';
+        const replacing = () => s.source === 'existing' && s.check?.dir === s.dir && s.check.old.length > 0;
         const multiAccount = () => state().accounts.length > 1;
         const defaultAccount = () => (state().accounts.find((a) => a.isDefault) || state().accounts[0])?.dir || '';
+        const selectedPresets = () => library().map((p) => p.name).filter((n) => s.presets.has(n));
         const library = () => [
             ...state().presets.local.map((p) => ({ name: p.name, hint: p.description })),
             ...state().presets.remote.map((p) => ({ name: p.name, hint: p.description })),
@@ -110,6 +115,7 @@ views.newSession = (() => {
                 if (!s.dir) return 'Pick a directory';
                 if (!project() && !untracked()) return 'Pick a directory';
                 if (project()?.active) return 'A session already runs in this directory';
+                if (s.checking) return 'Checking the directory';
             }
             if (s.source === 'clone' && !s.repo) return 'Pick a repository';
             return '';
@@ -130,15 +136,18 @@ views.newSession = (() => {
 
         const applyDefaults = () => {
             const p = project();
-            const key = p?.name ?? null;
+            const u = untracked();
+            const key = p || u ? s.dir : null;
             if (s.prefilledFor === key) return;
             s.prefilledFor = key;
             const known = new Set(library().map((x) => x.name));
-            for (const name of p?.presets || []) {
+            const presets = (p || u)?.presets || [];
+            for (const name of presets) {
                 if (!known.has(name)) s.extraPresets.push({ name, hint: 'Applied to this project' });
             }
-            s.presets = new Set(p ? p.presets : []);
-            s.mcp = new Set(p ? p.mcp : []);
+            s.presets = new Set(presets);
+            const lib = new Set(state().mcpLibrary.map((x) => x.name));
+            s.mcp = new Set(p ? p.mcp : (u?.mcp || []).filter((n) => lib.has(n)));
             s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
             if (!s.modeTouched) s.sessionMode = p?.mode === 'detached' ? 'detached' : 'attached';
@@ -180,6 +189,8 @@ views.newSession = (() => {
             const u = untracked();
             if (!s.dir || (!p && !u)) return note('muted', 'info', 'Tracked projects and untracked directories under the root are listed. Type to filter.');
             const path = `<p class="truncate px-1 font-mono text-xs text-overlay1">${ui.esc(`${root()}/${s.dir}`)}</p>`;
+            const old = replacing() ? oldFiles.notice(s.check, 'Launching deletes these before the presets apply.', s.keepResume) : '';
+            const failed = s.check?.dir === s.dir && s.check.error ? note('red', 'circle-alert', `Checking for older AI files failed: ${ui.esc(s.check.error)}`) : '';
             if (p) {
                 const account = state().accounts.find((a) => a.dir === p.account);
                 const chips = [
@@ -191,21 +202,10 @@ views.newSession = (() => {
                 ].join('');
                 const blocked = p.active
                     ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
-                    : note('muted', 'info', 'Claudex manages this directory, so presets re-apply without asking.');
-                return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
+                    : old || note('muted', 'info', 'Claudex manages this directory, so presets re-apply without asking.');
+                return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}${failed}`;
             }
-            if (!u.foreign.length) return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>${note('muted', 'info', 'Claudex bootstraps it, then applies the presets you pick.')}`;
-            return `${path}
-                ${ui.banner({ tone: 'peach', icon: 'file-warning', title: 'Found files claudex did not create', body: `Both choices end in a fresh apply.<span class="mt-3 flex flex-wrap gap-1.5">${u.foreign.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</span>` })}
-                ${ui.choices({
-                    name: 'ns-foreign',
-                    value: s.foreignChoice,
-                    columns: 2,
-                    options: [
-                        { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files.zip' },
-                        { value: 'clean', label: 'Clean', icon: 'eraser', hint: 'Delete them without a backup' },
-                    ],
-                })}`;
+            return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>${old || note('muted', 'info', 'Claudex bootstraps it, then applies the presets you pick.')}${failed}`;
         };
 
         const reposHtml = () => {
@@ -475,6 +475,28 @@ views.newSession = (() => {
             paint('mcp-count', countChip(s.mcp.size));
         };
 
+        const preflight = async () => {
+            const seq = ++s.checkSeq;
+            const dir = s.source === 'existing' && (project() || untracked()) && !project()?.active ? s.dir : '';
+            if (s.check?.dir !== dir) {
+                s.check = null;
+                s.keepResume = true;
+            }
+            s.checking = Boolean(dir);
+            if (!dir) return;
+            try {
+                const r = await api.preflight(dir, selectedPresets());
+                if (seq !== s.checkSeq || s.closed) return;
+                s.check = { dir, ...r };
+            } catch (err) {
+                if (seq !== s.checkSeq || s.closed) return;
+                s.check = { dir, old: [], resume: false, error: err.message };
+            }
+            s.checking = false;
+            paint('dir-info', dirInfoHtml());
+            paintFooter();
+        };
+
         const paintTargetDependents = () => {
             applyDefaults();
             syncRc();
@@ -482,6 +504,7 @@ views.newSession = (() => {
             paint('presets', presetsHtml());
             paint('mcp', mcpHtml());
             paintCounts();
+            preflight();
         };
 
         const paintAll = () => {
@@ -538,6 +561,8 @@ views.newSession = (() => {
                 input.value = '';
                 paint('preset-list', presetListHtml());
                 paintCounts();
+                preflight();
+                paintFooter();
                 return;
             }
             s.presetPending = true;
@@ -564,6 +589,8 @@ views.newSession = (() => {
             paint('preset-button', presetButton());
             paint('preset-error', s.presetError ? note('red', 'circle-alert', ui.esc(s.presetError)) : '');
             paintCounts();
+            preflight();
+            paintFooter();
         };
 
         const launch = async () => {
@@ -581,10 +608,12 @@ views.newSession = (() => {
                 account: s.account || defaultAccount(),
                 mode: agy() ? 'attached' : s.sessionMode,
                 continue: continuing(),
-                presets: library().map((p) => p.name).filter((n) => s.presets.has(n)),
+                presets: selectedPresets(),
                 mcp: [...s.mcp],
                 connectors: s.connectors,
                 initGit: s.initGit,
+                replaceOld: replacing(),
+                keepResume: s.keepResume,
             };
             if (agy()) req.connectors = false;
             if (attached()) {
@@ -596,7 +625,6 @@ views.newSession = (() => {
                 if (s.rc) req.rcName = s.rcName.trim();
             }
             if (s.source === 'clone') req.repo = s.repo;
-            if (untracked()?.foreign.length) req.foreignChoice = s.foreignChoice;
             s.launching = true;
             body.inert = true;
             body.classList.add('opacity-60');
@@ -626,8 +654,8 @@ views.newSession = (() => {
                 s.dir = value;
                 paint('dir-info', dirInfoHtml());
                 paintTargetDependents();
-            } else if (name === 'ns-foreign') {
-                s.foreignChoice = value;
+            } else if (name === 'keep-resume') {
+                s.keepResume = value;
             } else if (name === 'ns-init-git') {
                 s.initGit = value;
             } else if (name === 'ns-account') {
@@ -665,6 +693,7 @@ views.newSession = (() => {
                 if (value) s.presets.add(key);
                 else s.presets.delete(key);
                 paintCounts();
+                preflight();
             } else if (name.startsWith('ns-mcp:')) {
                 const key = name.slice('ns-mcp:'.length);
                 if (value) s.mcp.add(key);
@@ -745,6 +774,7 @@ views.newSession = (() => {
             paintFooter();
         });
 
+        preflight();
         loadDirs();
         return m;
     }

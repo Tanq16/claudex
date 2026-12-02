@@ -1414,7 +1414,15 @@
         m.el.querySelector('[data-submit]').addEventListener('click', async () => {
             const list = [...local, ...remote].map((x) => x.name).filter((n) => ui.value(m.el, `preset:${n}`));
             m.close();
-            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
+            const cur = S;
+            const check = await app.act('Apply presets', () => api.preflight(cur.name, list), { refresh: false });
+            if (!check.ok || S !== cur) return;
+            let choice = {};
+            if (check.result.old.length) {
+                choice = await oldFiles.ask({ title: `Apply presets to ${cur.name}?`, text: 'Applying deletes these before the presets apply.', confirmLabel: 'Apply presets', confirmIcon: 'check', check: check.result });
+                if (!choice || S !== cur) return;
+            }
+            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list, choice), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
             if (r.ok) offerRestart('The instruction files and skills changed.');
         });
     };

@@ -40,12 +40,13 @@ const api = (() => {
         restart: (name) => post(`${project(name)}/restart`),
         switchAccount: (name, account) => post(`${project(name)}/switch`, { account }),
         untrack: (name) => del(project(name)),
-        track: (name, foreignChoice) => post(`${project(name)}/track`, { foreignChoice }),
+        track: (name, choice) => post(`${project(name)}/track`, choice),
+        preflight: (name, presets) => post(`${project(name)}/preflight`, { presets }),
         setConnectors: (name, connectors) => put(`${project(name)}/connectors`, { connectors }),
 
         cleanCwd: (name) => post(`${project(name)}/clean`),
         restoreResume: (name) => post(`${project(name)}/restore-resume`),
-        applyPresets: (name, presets) => put(`${project(name)}/presets`, { presets }),
+        applyPresets: (name, presets, choice) => put(`${project(name)}/presets`, { presets, ...choice }),
         setMcp: (name, servers) => put(`${project(name)}/mcp`, { servers }),
 
         history: (name) => get(`${project(name)}/history`),
