@@ -71,6 +71,13 @@ func New(cfg Config) *Server {
 }
 
 func (s *Server) Setup() (err error) {
+	staticFS, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		return err
+	}
+	if s.assets, err = loadAssets(staticFS); err != nil {
+		return fmt.Errorf("indexing the static assets: %w", err)
+	}
 	if s.ln, err = net.Listen("tcp", s.cfg.Listen); err != nil {
 		return err
 	}
@@ -145,13 +152,6 @@ func (s *Server) Setup() (err error) {
 		}
 	}()
 
-	staticFS, err := fs.Sub(staticFiles, "static")
-	if err != nil {
-		return err
-	}
-	if s.assets, err = loadAssets(staticFS); err != nil {
-		return fmt.Errorf("indexing the static assets: %w", err)
-	}
 	s.mux.HandleFunc("GET /static/", s.handleStatic)
 	s.mux.HandleFunc("GET /sw.js", s.handleServiceWorker)
 
