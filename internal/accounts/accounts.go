@@ -36,7 +36,7 @@ func Configure(dir string, d *Defaults) error {
 		setPath(settings, key, value)
 	}
 
-	out, err := json.Marshal(settings, jsontext.WithIndent("  "))
+	out, err := json.Marshal(settings, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}
