@@ -138,10 +138,11 @@ const ui = {
         return undefined;
     },
 
-    button(label, { icon, iconRight, variant = 'secondary', size = 'md', action, attrs = '', disabled = false, collapse = false, spin = false, type = 'button', tip = '' } = {}) {
+    button(label, { icon, iconRight, variant = 'secondary', tone = 'mauve', size = 'md', action, attrs = '', disabled = false, collapse = false, spin = false, type = 'button', tip = '', pressed } = {}) {
         const variants = {
             primary: 'bg-mauve text-crust hover:bg-mauve/85',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
+            toggle: `bg-surface0 text-text hover:bg-surface1 aria-pressed:bg-${tone}/15 aria-pressed:text-${tone} aria-pressed:hover:bg-${tone}/25`,
             ghost: 'text-subtext0 hover:bg-surface0 hover:text-text',
             danger: 'bg-red/15 text-red hover:bg-red/25',
             success: 'bg-green/15 text-green hover:bg-green/25',
@@ -153,7 +154,7 @@ const ui = {
         const labelHtml = collapse ? `<span data-label class="max-sm:hidden">${ui.esc(label)}</span>` : `<span>${ui.esc(label)}</span>`;
         const tipText = tip || (collapse ? label : '');
         const tipAttrs = `data-tip="${ui.esc(tipText)}" ${tip ? '' : 'data-tip-collapse'}`;
-        const btn = `<button type="${type}" ${tipText && !disabled ? tipAttrs : ''} class="inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${collapse ? `${{ sm: 'max-sm:w-8', md: 'max-sm:w-10', lg: 'max-sm:w-12' }[size]} max-sm:px-0` : ''} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}>${icon ? i(icon, spin ? 'animate-spin' : '') : ''}${labelHtml}${iconRight ? i(iconRight, '-mr-1 opacity-70') : ''}</button>`;
+        const btn = `<button type="${type}" ${tipText && !disabled ? tipAttrs : ''} ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} class="inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${collapse ? `${{ sm: 'max-sm:w-8', md: 'max-sm:w-10', lg: 'max-sm:w-12' }[size]} max-sm:px-0` : ''} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}>${icon ? i(icon, spin ? 'animate-spin' : '') : ''}${labelHtml}${iconRight ? i(iconRight, '-mr-1 opacity-70') : ''}</button>`;
         return disabled && tipText ? `<span ${tipAttrs} class="inline-flex">${btn}</span>` : btn;
     },
 
@@ -162,8 +163,7 @@ const ui = {
             ghost: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-surface0 aria-pressed:text-text',
             inset: 'text-overlay1 hover:bg-surface1 hover:text-text aria-pressed:bg-surface1 aria-pressed:text-text',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
-            toggle: `bg-surface0 text-text hover:bg-surface1 aria-pressed:bg-${tone}/15 aria-pressed:text-${tone} aria-pressed:hover:bg-${tone}/25`,
-            tint: `bg-${tone}/15 text-${tone} hover:bg-${tone}/25`,
+            toggle: `text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-${tone}/15 aria-pressed:text-${tone} aria-pressed:hover:bg-${tone}/25`,
             primary: 'bg-mauve text-crust hover:bg-mauve/85',
             danger: 'text-red hover:bg-red/15',
         };

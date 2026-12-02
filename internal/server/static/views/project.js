@@ -205,9 +205,9 @@
 
     const busyButton = (key, label, opts) => ui.button(label, {
         ...opts,
-        icon: S.busy === key ? 'loader-circle' : opts.icon,
-        spin: S.busy === key,
-        disabled: !!S.busy,
+        icon: key && S.busy === key ? 'loader-circle' : opts.icon,
+        spin: !!key && S.busy === key,
+        disabled: opts.disabled ?? !!S.busy,
         collapse: true,
     });
 
@@ -222,24 +222,24 @@
         ]).join('');
 
     const railActions = (p) => {
-        const b = (key, icon, tip, action, variant = 'secondary', tone) => ui.iconButton(S.busy === key ? 'loader-circle' : icon, { tip, action, variant, tone, spin: S.busy === key, disabled: !!S.busy });
+        const b = (key, icon, tip, action, variant = 'ghost') => ui.iconButton(S.busy === key ? 'loader-circle' : icon, { tip, action, variant, spin: S.busy === key, disabled: !!S.busy });
         return running(p)
-            ? b('restart', 'rotate-cw', 'Restart', 'project-restart') + b('stop', 'square', 'Stop', 'project-stop', 'tint', 'red')
-            : b('continue', 'play', 'Continue', 'project-continue', 'primary') + b('new', 'plus', 'New session', 'project-new');
+            ? b('restart', 'rotate-cw', 'Restart', 'project-restart') + b('stop', 'square', 'Stop', 'project-stop', 'danger')
+            : b('continue', 'play', 'Continue', 'project-continue') + b('new', 'plus', 'New session', 'project-new');
     };
 
-    const actionStrip = (p, size) => {
+    const actionStrip = (p, kind) => {
         const agy = p.agent === 'antigravity';
-        const busy = !!S.busy;
-        const desktop = S.tier !== 'mobile';
-        const b = (key, icon, tip, action, opts = {}) => ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, size, variant: 'secondary', spin: !!key && S.busy === key, disabled: busy, ...opts });
+        const act = (key, icon, label, action, { tip = label, toggle = false, tone, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
+            ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', tone, pressed, spin: !!key && S.busy === key, disabled })
+            : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', tone, pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
         return [
-            desktop ? (size === 'md' ? railActions(p) : primary(p, size)) : '',
-            desktop ? narrowButton(size) : '',
-            agy ? '' : b('connectors', 'cable', p.active ? 'Connectors' : 'Connectors need a running session', 'project-connectors', { variant: 'toggle', tone: 'green', pressed: !!p.connectors, disabled: busy || !p.active }),
-            b(null, 'clipboard-copy', 'Copy session', 'project-copy-session'),
-            b(null, 'square-terminal', 'Command', 'project-shell'),
-            !agy && store.state.accounts.length > 1 ? b('switch', 'arrow-left-right', 'Switch account', 'project-switch') : '',
+            kind === 'sheet' ? '' : kind === 'rail' ? railActions(p) : primary(p, 'sm'),
+            kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
+            agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, tone: 'green', pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
+            act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
+            act(null, 'square-terminal', 'Command', 'project-shell'),
+            !agy && store.state.accounts.length > 1 ? act('switch', 'arrow-left-right', 'Switch account', 'project-switch') : '',
         ].join('');
     };
 
@@ -291,8 +291,8 @@
             el.innerHTML = html;
             ui.icons(el);
         };
-        paint($('[data-p-strip]'), actionStrip(p, 'sm'));
-        paint($('[data-p-rail-actions]'), actionStrip(p, 'md'));
+        paint($('[data-p-strip]'), actionStrip(p, 'side'));
+        paint($('[data-p-rail-actions]'), actionStrip(p, 'rail'));
         paint($('[data-p-bar]'), `
             ${ui.iconButton('folder-tree', { tip: 'Files', action: 'project-toggle-tree' })}
             <div class="flex min-w-0 flex-1 items-center gap-2 px-1">
@@ -301,7 +301,7 @@
             </div>`);
         paint($('[data-p-bar-actions]'), `${primary(p, 'md')}${ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' })}`);
         paint($('[data-p-details-body]'), detailsHtml(p));
-        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="flex flex-wrap gap-1">${actionStrip(p, 'md')}</div>${detailsHtml(p)}`);
+        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="flex flex-wrap justify-center gap-1.5">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
         if (isAttached(p)) views.chat.paintLive();
     };
 
@@ -852,8 +852,6 @@
             <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`
         : viewerHtml());
 
-    const narrowButton = (size) => ui.iconButton('fold-horizontal', { tip: 'Narrow column', size, variant: 'toggle', pressed: column.confined, action: 'column-toggle' });
-
     const renderPaneSwitch = () => {
         const attached = S.centerMode === 'attached';
         const options = [
@@ -914,8 +912,8 @@
                             <h2 data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-text">${ui.esc(p.name)}</h2>
                             ${mobile ? panelBtn('x', 'Close', 'project-drawer-close') : ''}
                         </header>
-                        <div class="flex shrink-0 flex-wrap items-center gap-1 pb-3 ${mobile ? 'px-5' : 'px-2'}">
-                            ${[['search', 'Find a file or folder', 'project-find'], ['file-plus', 'New file', 'project-new-file'], ['upload', 'Upload files', 'project-upload'], ['chevrons-down-up', 'Collapse all', 'project-collapse']].map(([icon, tip, action]) => ui.iconButton(icon, { tip, action, size: 'sm', variant: 'secondary' })).join('')}
+                        <div class="flex shrink-0 flex-wrap items-center justify-center gap-1 pb-3 ${mobile ? 'px-5' : 'px-2'}">
+                            ${[['search', 'Find a file or folder', 'project-find'], ['file-plus', 'New file', 'project-new-file'], ['upload', 'Upload files', 'project-upload'], ['chevrons-down-up', 'Collapse all', 'project-collapse']].map(([icon, tip, action]) => ui.iconButton(icon, { tip, action, size: 'sm' })).join('')}
                         </div>
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
                         <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
@@ -927,7 +925,7 @@
                             <div data-p-pane-switch="side" class="min-w-0 flex-1"></div>
                             ${panelBtn('panel-right-close', 'Hide session details', 'project-toggle-details')}
                         </header>
-                        <div data-p-strip class="flex min-w-64 shrink-0 flex-wrap items-center gap-1 px-3 pb-3"></div>
+                        <div data-p-strip class="flex min-w-64 shrink-0 flex-wrap items-center justify-center gap-1.5 pr-11 pb-3 pl-3"></div>
                         <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>
                     </aside>
                     ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div>`)}`}
