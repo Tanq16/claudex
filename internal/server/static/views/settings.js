@@ -168,7 +168,7 @@ views.settings = (() => {
             <span class="min-w-0 flex-1 truncate text-right font-mono text-sm text-text">${esc(s.data.root)}</span>
             <span data-tip="Read-only" class="text-overlay0">${icon('lock', 'size-3.5')}</span>
         </p>
-        <a href="#/settings/defaults" data-action="settings-section" data-section="defaults" class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3 transition-colors hover:bg-surface0 3xl:hidden">
+        <a href="#/settings/defaults" data-action="settings-section" data-section="defaults" class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3 transition-colors hover:bg-surface0 3xl:hidden ${ui.cls.focus}">
             <i data-lucide="sliders-horizontal" class="size-4 shrink-0 text-overlay1"></i>
             <span class="${ui.cls.label}">Defaults</span>
             <span class="min-w-0 flex-1 text-right text-sm text-text">${plural(s.data.defaultsCount, 'active key')}</span>

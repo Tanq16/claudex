@@ -609,7 +609,7 @@ views.chat = (() => {
         const has = block.thinking?.trim();
         const label = m.thinking_duration_ms ? `Thought for ${secs}s` : 'Thought';
         append(`<li class="${rise()}">
-            <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors enabled:hover:text-text">
+            <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors enabled:hover:text-text ${ui.cls.focus}">
                 <i data-lucide="brain" class="size-3.5"></i>${label}${has ? '<i data-lucide="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i>' : ''}
             </button>
             ${has ? `<p data-detail class="mt-1 hidden border-l-2 border-surface0 pl-4 text-sm leading-relaxed whitespace-pre-wrap text-overlay1 italic">${ui.esc(block.thinking)}</p>` : ''}
@@ -646,7 +646,7 @@ views.chat = (() => {
         if (HIDDEN.has(block.name)) return;
         if (!C.group) {
             C.group = append(`<li class="${rise()}">
-                <button type="button" data-group-head data-action="chat-group" class="group mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text"><i data-lucide="wrench" class="size-3.5"></i><span data-group-count></span><i data-lucide="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
+                <button type="button" data-group-head data-action="chat-group" class="group mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-lucide="wrench" class="size-3.5"></i><span data-group-count></span><i data-lucide="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
                 <ul data-group-body class="flex flex-col"></ul>
             </li>`);
         }
@@ -1289,7 +1289,7 @@ views.chat = (() => {
             ? `<span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg text-crust transition-colors ${on ? 'bg-mauve' : 'bg-surface1'}"><i data-lucide="check" class="size-3.5 ${on ? '' : 'opacity-0'}" stroke-width="3"></i></span>`
             : `<span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full transition-colors ${on ? 'bg-mauve' : 'bg-surface1'}"><span class="size-2 rounded-full bg-crust ${on ? '' : 'scale-0'}"></span></span>`);
         const tile = (attrs, on, label, desc) => `<button type="button" ${attrs} aria-pressed="${on}" class="flex items-start gap-3 rounded-2xl p-3 text-left transition-colors ${on ? 'bg-mauve/10' : 'bg-surface0/50 hover:bg-surface0'} ${ui.cls.focus}">${mark(on)}<span class="min-w-0"><span class="block text-sm font-medium text-text">${ui.esc(label)}</span>${desc ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(desc)}</span>` : ''}</span></button>`;
-        const chips = qs.length > 1 ? `<div class="mb-3 flex flex-wrap gap-1.5">${qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('')}</div>` : '';
+        const chips = qs.length > 1 ? `<div class="mb-3 flex flex-wrap gap-1.5">${qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('')}</div>` : '';
         const opts = (q.options || []).map((o, i) => tile(`data-q-opt="${ui.esc(o.label)}" ${i === 0 ? 'data-focus' : ''}`, a.picked.includes(o.label), o.label, o.description)).join('');
         li.querySelector('[data-q]').innerHTML = `${chips}${multi ? '<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p>' : ''}
             <div class="grid gap-2 sm:grid-cols-2">${opts}${tile('data-q-other', a.otherOn, 'Other', 'Type your own answer')}</div>
@@ -1366,7 +1366,7 @@ views.chat = (() => {
         let body = message;
         let footer;
         if (r.mode === 'url') {
-            body += r.url ? `<a href="${ui.esc(r.url)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline">${ui.esc(r.url)}</a>` : '';
+            body += r.url ? `<a href="${ui.esc(r.url)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline ${ui.cls.focus}">${ui.esc(r.url)}</a>` : '';
             footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${r.url ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
         } else {
             const schema = r.requested_schema || {};
@@ -1502,7 +1502,7 @@ views.chat = (() => {
 
     const renderFiles = () => {
         const files = draftOf(C.name).files;
-        const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${cls}"><i data-lucide="x" class="size-3"></i></button>`;
+        const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${ui.cls.focus} ${cls}"><i data-lucide="x" class="size-3"></i></button>`;
         const el = paint('[data-chat-files]', files.map((f, i) => (f.url
             ? `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-surface1 object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-surface1')}</span>`
             : `<span class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full bg-surface1 pr-1 pl-3 text-xs text-text"><i data-lucide="${f.file.type === 'application/pdf' ? 'file-text' : 'file'}" class="size-3.5 shrink-0 text-overlay1"></i><span data-tip="${ui.esc(f.file.name)}" data-tip-overflow class="truncate">${ui.esc(f.file.name)}</span>${remove(f, i, 'size-6')}</span>`)).join(''));
@@ -1686,7 +1686,7 @@ views.chat = (() => {
         const tasks = (snap?.tasks || []).filter((t) => !t.ambient);
         const pills = Object.entries(TASK_KINDS).map(([kind, [icon]]) => {
             const n = tasks.filter((t) => t.task_type === kind).length;
-            return n ? `<button type="button" data-action="chat-tasks" aria-expanded="false" data-tip="${fmt.plural(n, TASK_KINDS[kind][1].toLowerCase())}" class="flex h-7 items-center gap-1.5 rounded-full bg-surface0 px-2.5 text-text transition-colors hover:bg-surface1">${kind === 'local_bash' ? ui.dot('green', { pulse: true }) : ''}<i data-lucide="${icon}" class="size-3.5 text-overlay1"></i>${n}</button>` : '';
+            return n ? `<button type="button" data-action="chat-tasks" aria-expanded="false" data-tip="${fmt.plural(n, TASK_KINDS[kind][1].toLowerCase())}" class="flex h-7 items-center gap-1.5 rounded-full bg-surface0 px-2.5 text-text transition-colors hover:bg-surface1 ${ui.cls.focus}">${kind === 'local_bash' ? ui.dot('green', { pulse: true }) : ''}<i data-lucide="${icon}" class="size-3.5 text-overlay1"></i>${n}</button>` : '';
         }).join('');
         const status = left ? `<span class="flex h-7 min-w-0 items-center gap-2 rounded-full bg-surface0 px-3">${left}</span>` : '';
         const html = status + (pills ? `<span class="ml-auto flex shrink-0 items-center gap-1.5">${pills}</span>` : '');

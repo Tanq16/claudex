@@ -186,7 +186,7 @@ views.dashboard = {
                 <header class="flex items-center gap-3">
                     ${ui.tile(agy ? 'orbit' : attached ? 'messages-square' : 'folder-git-2')}
                     <div class="min-w-0 flex-1">
-                        <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="outline-none focus-visible:underline">${name}</a></h3>
+                        <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="${ui.cls.focus}">${name}</a></h3>
                         <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</p>
                     </div>
                     ${attached && run ? `<span class="flex shrink-0 flex-col items-end gap-1">${live.stateChip(run.state)}${run.pending ? ui.chip(`${run.pending} pending`, { tone: 'yellow', icon: 'shield-question' }) : ''}</span>` : ''}
