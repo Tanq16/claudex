@@ -602,11 +602,16 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	old, err := workspace.FindOldFiles(cfg, false, true)
+	old, err := launchOldFiles(cfg, true)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.replaceOld(dir, old, req.oldChoice, func() error { return workspace.Apply(cfg) }); err != nil {
+	if err := s.replaceOld(dir, old, req.oldChoice, func() error {
+		if !applies(cfg) {
+			return nil
+		}
+		return workspace.Apply(cfg)
+	}); err != nil {
 		return nil, err
 	}
 	if err := s.saveState(st); err != nil {
