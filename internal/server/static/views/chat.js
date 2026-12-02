@@ -1153,12 +1153,13 @@ views.chat = (() => {
     };
 
     const requestWell = (tool, input) => {
-        if (tool === 'Bash') return well(`<span class="text-mauve">$</span> <span class="text-text">${ui.esc(input.command)}</span>`, 'max-h-56');
+        const wrapped = (content) => well(content, 'max-h-56 whitespace-pre-wrap wrap-anywhere');
+        if (tool === 'Bash') return wrapped(`<span class="text-mauve">$</span> <span class="text-text">${ui.esc(input.command)}</span>`);
         if (tool === 'Write') return `<p class="mb-2 truncate px-1 font-mono text-xs text-subtext1">${ui.esc(shortPath(input.file_path))}</p>${diff([{ newStart: 1, lines: String(input.content || '').replace(/\n$/, '').split('\n').map((l) => `+${l}`) }])}`;
         if (tool === 'Edit') return `<p class="mb-2 truncate px-1 font-mono text-xs text-subtext1">${ui.esc(shortPath(input.file_path))}</p>${diff([{ newStart: 1, lines: [...String(input.old_string || '').split('\n').map((l) => `-${l}`), ...String(input.new_string || '').split('\n').map((l) => `+${l}`)] }])}`;
-        if (tool === 'WebFetch') return well(`<span class="text-blue">${ui.esc(input.url)}</span>${input.prompt ? `\n${ui.esc(input.prompt)}` : ''}`, 'max-h-56');
-        if (tool === 'Read') return well(ui.esc(shortPath(input.file_path)), 'max-h-56');
-        return well(ui.esc(JSON.stringify(input, null, 2)), 'max-h-56');
+        if (tool === 'WebFetch') return wrapped(`<span class="text-blue">${ui.esc(input.url)}</span>${input.prompt ? `\n${ui.esc(input.prompt)}` : ''}`);
+        if (tool === 'Read') return wrapped(ui.esc(shortPath(input.file_path)));
+        return wrapped(ui.esc(JSON.stringify(input, null, 2)));
     };
 
     const suggestion = (r) => {
