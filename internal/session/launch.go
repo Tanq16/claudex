@@ -46,7 +46,7 @@ func (l Launcher) Start(x Launch) error {
 		if !w.Dead {
 			return ErrRunning
 		}
-		if err := kill(x.Name); err != nil {
+		if err := kill(w); err != nil {
 			return err
 		}
 	}
@@ -62,10 +62,11 @@ func (l Launcher) Restart(x Launch) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := windows[x.Name]; !ok {
+	w, ok := windows[x.Name]
+	if !ok {
 		return newWindow(x.Name, x.Dir, argv)
 	}
-	return respawn(x.Name, x.Dir, argv)
+	return respawn(w, x.Dir, argv)
 }
 
 func (l Launcher) prepare(x Launch) ([]string, error) {
