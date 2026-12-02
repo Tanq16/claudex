@@ -48,11 +48,7 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 		Args:     session.SharedArgs(p.Connectors, s.launcher.PluginDir),
 		Continue: continueLast,
 	}
-	if a := p.Attached; a != nil {
-		cfg.Model, cfg.Effort, cfg.PermissionMode = a.Model, a.Effort, a.PermissionMode
-	}
-	cfg.PermissionMode = cmp.Or(cfg.PermissionMode, "bypassPermissions")
-	return s.host.Start(cfg)
+	return s.startHosted(cfg, p.Attached)
 }
 
 func (s *Server) startAgy(name, dir string, p state.Project, continueLast bool) error {
@@ -77,8 +73,12 @@ func (s *Server) startAgy(name, dir string, p state.Project, continueLast bool) 
 		LogFile:       logFile,
 		ClientVersion: s.cfg.Version,
 	}
-	if a := p.Attached; a != nil {
-		cfg.Model, cfg.Effort, cfg.PermissionMode = a.Model, a.Effort, a.PermissionMode
+	return s.startHosted(cfg, p.Attached)
+}
+
+func (s *Server) startHosted(cfg attached.Config, saved *state.Attached) error {
+	if saved != nil {
+		cfg.Model, cfg.Effort, cfg.PermissionMode = saved.Model, saved.Effort, saved.PermissionMode
 	}
 	cfg.PermissionMode = cmp.Or(cfg.PermissionMode, "bypassPermissions")
 	return s.host.Start(cfg)
