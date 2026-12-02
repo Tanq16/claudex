@@ -28,7 +28,6 @@ views.settings = (() => {
 
     const esc = ui.esc;
     const busy = (key) => s.pending.has(key);
-    const circle = (inner) => `<span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-subtext0">${inner}</span>`;
     const icon = (name, size = 'size-5') => `<i data-lucide="${name}" class="${size} shrink-0"></i>`;
     const groupHeader = (title, count, extra = '') => `<header class="flex items-center gap-2 px-1">
         <h3 class="flex-1 ${ui.cls.label}">${title}${count === undefined ? '' : ` <span class="tabular-nums text-overlay0">${count}</span>`}</h3>${extra}
@@ -117,11 +116,11 @@ views.settings = (() => {
         const clearing = busy(`globals:${a.dir}`);
         const unmanaged = a.unmanaged || [];
         const globals = a.globals || [];
-        return `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
-            <header class="flex items-start gap-3">
-                ${circle(icon('user-round'))}
+        return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
+            <header class="flex items-center gap-3">
+                ${ui.tile('user-round', 'neutral')}
                 <hgroup class="min-w-0 flex-1">
-                    <h3 class="truncate text-sm font-medium text-text">${esc(a.label)}</h3>
+                    <h3 class="truncate font-display font-medium text-text">${esc(a.label)}</h3>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(a.dir)}</p>
                 </hgroup>
                 ${a.isDefault ? ui.chip('Default', { icon: 'star' }) : ''}
@@ -137,25 +136,25 @@ views.settings = (() => {
                 <ul class="flex flex-col gap-1.5">${globals.map(globalRow).join('')}</ul>
             </section>` : ''}
             ${a.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(a.dir)}/settings.json</span>.</p>`}
-            ${c.tone === 'green' ? '' : `<footer class="flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-apply', attrs: `data-dir="${esc(a.dir)}"` })}</footer>`}
+            ${c.tone === 'green' ? '' : `<footer class="mt-auto flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-apply', attrs: `data-dir="${esc(a.dir)}"` })}</footer>`}
         </li>`;
     };
 
     const agyCard = (g) => {
         const c = agyCompliance(g);
         const pending = busy('agy-apply');
-        return `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
-            <header class="flex items-start gap-3">
-                ${circle(icon('orbit'))}
+        return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
+            <header class="flex items-center gap-3">
+                ${ui.tile('orbit', 'neutral')}
                 <hgroup class="min-w-0 flex-1">
-                    <h3 class="truncate text-sm font-medium text-text">Antigravity</h3>
+                    <h3 class="truncate font-display font-medium text-text">Antigravity</h3>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(g.dir)}</p>
                 </hgroup>
             </header>
             <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${ui.chip(fmt.plural(g.projects, 'project'), { icon: 'folder' })}</p>
             ${g.drift.length ? `<ul class="flex flex-col gap-1.5">${g.drift.map(driftRow).join('')}</ul>` : ''}
             ${g.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(g.dir)}/settings.json</span>.</p>`}
-            ${c.tone === 'green' ? '' : `<footer class="flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-agy-apply' })}</footer>`}
+            ${c.tone === 'green' ? '' : `<footer class="mt-auto flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-agy-apply' })}</footer>`}
         </li>`;
     };
 
@@ -172,7 +171,7 @@ views.settings = (() => {
             <span class="min-w-0 flex-1 text-right text-sm text-text">${fmt.plural(s.data.defaultsCount, 'active key')}</span>
             <i data-lucide="chevron-right" class="size-4 shrink-0 text-overlay0"></i>
         </a>
-        <ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${s.data.accounts.map(accountCard).join('')}${s.data.antigravity?.installed ? agyCard(s.data.antigravity) : ''}</ul>`;
+        <ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${s.data.accounts.map(accountCard).join('')}${s.data.antigravity?.installed ? agyCard(s.data.antigravity) : ''}</ul>`;
 
     const valueText = (v) => (v === '' ? '""' : typeof v === 'string' ? v : JSON.stringify(v));
     const groupOf = (key) => (key.includes('.') ? key.split('.')[0] : '');
@@ -267,10 +266,10 @@ views.settings = (() => {
         ui.icons(host);
     };
 
-    const localCard = (p) => `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+    const localCard = (p) => `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
         <header class="flex items-center gap-3">
-            ${circle(icon('folder'))}
-            <h4 class="min-w-0 flex-1 truncate font-mono text-sm font-medium text-text">${esc(p.name)}</h4>
+            ${ui.tile('folder', 'neutral')}
+            <h4 class="min-w-0 flex-1 truncate font-display font-medium text-text">${esc(p.name)}</h4>
         </header>
         <p class="text-sm text-subtext0">${esc(p.description)}</p>
     </li>`;
@@ -279,17 +278,17 @@ views.settings = (() => {
         const attrs = `data-name="${esc(p.name)}"`;
         const updating = busy(`update:${p.name}`);
         const removing = busy(`remove:${p.name}`);
-        return `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
-            <header class="flex items-start gap-3">
-                ${circle('<i class="fab fa-github text-lg"></i>')}
+        return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
+            <header class="flex items-center gap-3">
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl ${ui.tone.chip('neutral')}"><i class="fab fa-github text-lg"></i></span>
                 <hgroup class="min-w-0 flex-1">
-                    <h4 class="truncate font-mono text-sm font-medium text-text">${esc(p.name)}</h4>
+                    <h4 class="truncate font-display font-medium text-text">${esc(p.name)}</h4>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(p.repo)}</p>
                 </hgroup>
                 ${ui.iconButton(removing ? 'loader-circle' : 'trash-2', { tip: 'Remove', variant: 'danger', size: 'sm', action: 'settings-preset-remove', spin: removing, disabled: removing || updating, attrs })}
             </header>
             <p class="text-sm text-subtext0">${esc(p.description)}</p>
-            <footer class="flex flex-wrap items-center gap-2">
+            <footer class="mt-auto flex flex-wrap items-center gap-2">
                 <span class="mr-auto inline-flex items-center gap-1.5 text-xs text-overlay1">${icon('clock', 'size-3.5')}Updated ${ui.timeAgo(p.updatedAt)}</span>
                 ${ui.button(updating ? 'Updating' : 'Update now', { icon: updating ? 'loader-circle' : 'refresh-cw', spin: updating, disabled: updating || removing, size: 'sm', action: 'settings-preset-update', attrs })}
             </footer>
@@ -318,13 +317,13 @@ views.settings = (() => {
         const { local, remote } = s.data.presets;
         return `${local.length ? `<section class="flex flex-col gap-2">
             ${groupHeader('Local', local.length)}
-            <ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${local.map(localCard).join('')}</ul>
+            <ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${local.map(localCard).join('')}</ul>
         </section>` : ''}
         <section class="flex flex-col gap-2">
             ${groupHeader('Tracked from GitHub', remote.length)}
             ${trackForm()}
             ${remote.length
-                ? `<ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${remote.map(remoteCard).join('')}</ul>`
+                ? `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${remote.map(remoteCard).join('')}</ul>`
                 : ui.empty({ icon: 'package-open', title: 'No tracked presets', hint: 'Presets tracked from a GitHub repository show up here and in the new-session modal.', fill: false })}
         </section>`;
     };
@@ -335,10 +334,10 @@ views.settings = (() => {
         const shown = s.revealed.has(m.name);
         const deleting = busy(`mcp:${m.name}`);
         const attrs = `data-name="${esc(m.name)}"`;
-        return `<li class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+        return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
             <header class="flex items-center gap-3">
-                ${circle(icon('plug'))}
-                <h4 class="min-w-0 flex-1 truncate font-mono text-sm font-medium text-text">${esc(m.name)}</h4>
+                ${ui.tile('plug', 'neutral')}
+                <h4 class="min-w-0 flex-1 truncate font-display font-medium text-text">${esc(m.name)}</h4>
                 ${ui.chip(m.transport, { icon: http ? 'globe' : 'square-terminal', mono: true })}
             </header>
             <p class="rounded-xl bg-surface0/50 px-3 py-2 font-mono text-xs leading-relaxed break-all text-subtext1">${esc(http ? m.url : commandLine(m))}</p>
@@ -363,7 +362,7 @@ views.settings = (() => {
         if (!list.length) {
             return ui.empty({ icon: 'server-off', title: 'No MCP servers', hint: 'Servers added here can be picked when starting a session or added to a running project.', action: ui.button('Add server', { icon: 'plus', action: 'settings-mcp-add' }) });
         }
-        return `<ul class="grid items-start gap-3 xl:grid-cols-2 3xl:grid-cols-1">${list.map(mcpCard).join('')}</ul>`;
+        return `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${list.map(mcpCard).join('')}</ul>`;
     };
 
     const body = (id) => {
