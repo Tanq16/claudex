@@ -297,19 +297,22 @@ func (s *Server) api(fn func(r *http.Request) (any, error)) http.HandlerFunc {
 			writeError(w, http.StatusInternalServerError, "the response could not be encoded")
 			return
 		}
-		h := w.Header()
-		h.Set("Content-Type", "application/json")
-		h.Add("Vary", "Accept-Encoding")
+		jsonHeaders(w.Header())
 		if len(data) >= gzipMin && acceptsGzip(r) {
-			h.Set("Content-Encoding", "gzip")
+			w.Header().Set("Content-Encoding", "gzip")
 			data = gzipped(data)
 		}
 		w.Write(data)
 	}
 }
 
+func jsonHeaders(h http.Header) {
+	h.Set("Content-Type", "application/json")
+	h.Add("Vary", "Accept-Encoding")
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
+	jsonHeaders(w.Header())
 	w.WriteHeader(status)
 	if err := json.MarshalWrite(w, v, json.Deterministic(true)); err != nil {
 		slog.Error("failed to encode a response", "err", err)
