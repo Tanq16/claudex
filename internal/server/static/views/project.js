@@ -912,12 +912,11 @@
                         <header class="flex h-14 shrink-0 items-center gap-0.5 pr-2 md:h-16 ${mobile ? 'pl-5' : 'pl-2'}">
                             ${mobile ? '' : panelBtn('panel-left-close', 'Hide files', 'project-toggle-tree')}
                             <h2 data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-text">${ui.esc(p.name)}</h2>
-                            ${panelBtn('search', 'Find a file or folder', 'project-find')}
-                            ${panelBtn('file-plus', 'New file', 'project-new-file')}
-                            ${panelBtn('upload', 'Upload files', 'project-upload')}
-                            ${panelBtn('chevrons-down-up', 'Collapse all', 'project-collapse')}
                             ${mobile ? panelBtn('x', 'Close', 'project-drawer-close') : ''}
                         </header>
+                        <div class="flex shrink-0 flex-wrap items-center gap-1 pb-3 ${mobile ? 'px-5' : 'px-2'}">
+                            ${[['search', 'Find a file or folder', 'project-find'], ['file-plus', 'New file', 'project-new-file'], ['upload', 'Upload files', 'project-upload'], ['chevrons-down-up', 'Collapse all', 'project-collapse']].map(([icon, tip, action]) => ui.iconButton(icon, { tip, action, size: 'sm', variant: 'secondary' })).join('')}
+                        </div>
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
                         <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
                     </aside>
