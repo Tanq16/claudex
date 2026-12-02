@@ -14,7 +14,7 @@ ClaudeX is an opinionated companion for Claude Code. It runs sessions across you
 
 ## Security
 
-`serve` has no authentication. Anyone who reaches its port can run shell commands in your project directories and drive every session. It binds to `127.0.0.1` by default, so put an authenticating reverse proxy in front before exposing it.
+claudex has no authentication. Anyone who reaches its port can run shell commands in your project directories and drive every session. It binds to `127.0.0.1` by default, so put an authenticating reverse proxy in front before exposing it.
 
 ## Features
 
@@ -79,7 +79,7 @@ Prerequisites:
 
 - `claude`, signed in, on your `PATH`.
 - `agy` 1.5.19 or newer, signed in, for Antigravity sessions.
-- `tmux` for detached sessions.
+- `tmux`.
 - `gh`, signed in, to list and clone repositories from the web UI.
 - `git` for pulling and tracking presets.
 - Optional language servers, listed in [docs/language-servers.md](docs/language-servers.md).
@@ -110,7 +110,7 @@ make build
 ## Usage
 
 ```bash
-claudex serve --root ~/code  # http://127.0.0.1:8080
+claudex -root ~/code  # http://127.0.0.1:8080
 ```
 
 - **Detached sessions** run the `claude` terminal in tmux. `tmux attach -t claudex` reaches them.
@@ -119,7 +119,7 @@ claudex serve --root ~/code  # http://127.0.0.1:8080
 - **New session** picks a directory, a mode, presets, MCP servers, and an account.
 - **Settings** manages the account defaults, presets, and the MCP library.
 
-The rest of `serve` is in [docs/serve.md](docs/serve.md).
+Flags, session modes, and the rest of the web UI are in [docs/serve.md](docs/serve.md).
 
 ### Presets
 

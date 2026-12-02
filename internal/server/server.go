@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,8 +38,7 @@ const (
 )
 
 type Config struct {
-	Host      string
-	Port      int
+	Listen    string
 	ConfigDir string
 	Root      string
 	Version   string
@@ -72,7 +70,7 @@ func New(cfg Config) *Server {
 }
 
 func (s *Server) Setup() (err error) {
-	if s.ln, err = net.Listen("tcp", net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))); err != nil {
+	if s.ln, err = net.Listen("tcp", s.cfg.Listen); err != nil {
 		return err
 	}
 	defer func() {
@@ -221,7 +219,7 @@ func (s *Server) Setup() (err error) {
 }
 
 func (s *Server) Run() error {
-	slog.Info("starting", "addr", s.ln.Addr().String(), "root", s.root)
+	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
 		Handler:     http.NewCrossOriginProtection().Handler(s.mux),
 		BaseContext: func(net.Listener) context.Context { return s.ctx },

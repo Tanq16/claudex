@@ -1,7 +1,6 @@
 .PHONY: help assets verify-assets font fontawesome pdfjs clean build build-for build-all version
 
 APP_NAME := claudex
-MODULE := github.com/tanq16/claudex
 
 VERSION ?= dev-build
 GOOS ?= $(shell go env GOOS)
@@ -105,11 +104,11 @@ verify-assets: ## Fail early if the embedded tree is missing an asset
 	@test -s $(CSS_DIR)/jetbrains-mono.css || (echo "jetbrains-mono.css missing, run 'make assets'" && exit 1)
 
 build: assets verify-assets ## Build binary for current platform
-	@go build -ldflags="-s -w -X '$(MODULE)/cmd.AppVersion=$(VERSION)'" -o $(APP_NAME) .
+	@go build -ldflags="-s -w -X 'main.Version=$(VERSION)'" -o $(APP_NAME) .
 	@echo "$(GREEN)Built: ./$(APP_NAME)$(NC)"
 
 build-for: verify-assets ## Build binary for specified GOOS/GOARCH
-	@CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) go build -ldflags="-s -w -X '$(MODULE)/cmd.AppVersion=$(VERSION)'" -o $(APP_NAME)-$(GOOS)-$(GOARCH) .
+	@CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) go build -ldflags="-s -w -X 'main.Version=$(VERSION)'" -o $(APP_NAME)-$(GOOS)-$(GOARCH) .
 	@echo "$(GREEN)Built: ./$(APP_NAME)-$(GOOS)-$(GOARCH)$(NC)"
 
 build-all: assets verify-assets ## Build all platform binaries

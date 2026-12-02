@@ -1,20 +1,22 @@
-# serve
+# Web UI
 
 A local web UI that manages the projects under one root directory and the Claude sessions running in them.
 
 ```bash
-claudex serve                                   # http://127.0.0.1:8080, projects under ~/.config/claudex/projects
-claudex serve --root ~/code -p 9000
-claudex serve --config ~/claudex-work           # state, settings, presets, and projects under ~/claudex-work
+claudex                                  # http://127.0.0.1:8080, projects under ~/.config/claudex/projects
+claudex -root ~/code -listen 127.0.0.1:9000
+claudex -config ~/claudex-work           # state, settings, presets, and projects under ~/claudex-work
 ```
 
-`--config` names the directory holding claudex's state, settings, presets, MCP library, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it. `serve` also builds the global plugin there at every start.
+`-config` names the directory holding claudex's state, settings, presets, MCP library, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it. claudex also builds the global plugin there at every start.
+
+`-debug` logs at debug level. Logs go to stderr, as text on a terminal and as JSON otherwise.
 
 ## Session modes
 
-A session runs detached or attached, chosen when it starts. A detached session is a window in a tmux session named `claudex`, running `claude` with no shell in between, so `tmux attach -t claudex` reaches the terminal at any time. Detached sessions outlive `serve`, since tmux is its own process. Remote Control is an optional launch toggle for them, and its name defaults to the project name.
+A session runs detached or attached, chosen when it starts. A detached session is a window in a tmux session named `claudex`, running `claude` with no shell in between, so `tmux attach -t claudex` reaches the terminal at any time. Detached sessions outlive claudex, since tmux is its own process. Remote Control is an optional launch toggle for them, and its name defaults to the project name.
 
-An attached session is a `claude -p` stream-json process that `serve` hosts itself and shows as a chat on the project page. It starts in Bypass permissions unless the project has a saved permission mode. Attached sessions stop with `serve` and come back with `claude --continue` at its next start. Ctrl+C on `serve` exits at once when every attached session is idle. Otherwise it lists what is still running, and a second Ctrl+C stops those sessions and exits. `SIGTERM`, or a `serve` without a terminal, stops them without asking.
+An attached session is a `claude -p` stream-json process that claudex hosts itself and shows as a chat on the project page. It starts in Bypass permissions unless the project has a saved permission mode. Attached sessions stop with claudex and come back with `claude --continue` at its next start. Ctrl+C on claudex exits at once when every attached session is idle. Otherwise it lists what is still running, and a second Ctrl+C stops those sessions and exits. `SIGTERM`, or claudex running without a terminal, stops them without asking.
 
 A project shows as active while its session runs, and a restart continues the conversation with `claude --continue`.
 
@@ -24,7 +26,7 @@ The new-session dialog starts from an existing directory under the root, a new e
 
 ## Chat
 
-An attached session's page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless `serve` runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, tracked remote presets, and the MCP library, whose entries carry their credentials inline in `~/.config/claudex/mcp-library.json`.
+An attached session's page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, tracked remote presets, and the MCP library, whose entries carry their credentials inline in `~/.config/claudex/mcp-library.json`.
 
 ## Antigravity
 
