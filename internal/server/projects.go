@@ -499,7 +499,7 @@ func (s *Server) handleSwitch(r *http.Request) (any, error) {
 	if err := s.stopSession(name); err != nil && !errors.Is(err, session.ErrNotRunning) {
 		return nil, err
 	}
-	if _, err := convo.MoveProject(dir, p.Account, target); err != nil {
+	if err := convo.MoveProject(dir, p.Account, target); err != nil {
 		return nil, err
 	}
 	p.Account = target

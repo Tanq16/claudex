@@ -19,7 +19,6 @@ type PullConfig struct {
 
 type PullResult struct {
 	Slug    string
-	Dir     string
 	Presets []string
 }
 
@@ -66,7 +65,7 @@ func PullPresets(ctx context.Context, cfg PullConfig) (PullResult, error) {
 	if err != nil {
 		return PullResult{}, err
 	}
-	return PullResult{Slug: slug, Dir: slugDir, Presets: names}, nil
+	return PullResult{Slug: slug, Presets: names}, nil
 }
 
 func pullAll(clone, slugDir string) ([]string, error) {

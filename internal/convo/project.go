@@ -43,22 +43,22 @@ func LastActivity(configDir, projectPath string) time.Time {
 	return latest
 }
 
-func MoveProject(projectPath, srcConfigDir, dstConfigDir string) (int, error) {
+func MoveProject(projectPath, srcConfigDir, dstConfigDir string) error {
 	ids, err := SessionIDs(srcConfigDir, projectPath)
 	if err != nil || len(ids) == 0 {
-		return 0, err
+		return err
 	}
 	srcDir := ProjectDir(srcConfigDir, projectPath)
 	dstDir := ProjectDir(dstConfigDir, projectPath)
 	for _, id := range ids {
 		if err := MoveSession(id, srcDir, dstDir); err != nil {
-			return 0, err
+			return err
 		}
 	}
 
 	entries, err := ReadRawHistory(srcConfigDir)
 	if err != nil {
-		return len(ids), fmt.Errorf("reading source history: %w", err)
+		return fmt.Errorf("reading source history: %w", err)
 	}
 	var moving, rest []RawHistoryEntry
 	for _, e := range entries {
@@ -69,13 +69,10 @@ func MoveProject(projectPath, srcConfigDir, dstConfigDir string) (int, error) {
 		}
 	}
 	if len(moving) == 0 {
-		return len(ids), nil
+		return nil
 	}
 	if err := AppendRawHistory(dstConfigDir, moving); err != nil {
-		return len(ids), err
+		return err
 	}
-	if err := WriteRawHistory(srcConfigDir, rest); err != nil {
-		return len(ids), err
-	}
-	return len(ids), nil
+	return WriteRawHistory(srcConfigDir, rest)
 }
