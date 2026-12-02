@@ -222,42 +222,49 @@
         ]).join('');
 
     const railActions = (p) => {
-        const b = (key, icon, tip, action, variant = 'ghost') => ui.iconButton(S.busy === key ? 'loader-circle' : icon, { tip, action, variant, spin: S.busy === key, disabled: !!S.busy });
+        const b = (key, icon, tip, action, variant = 'secondary', tone) => ui.iconButton(S.busy === key ? 'loader-circle' : icon, { tip, action, variant, tone, spin: S.busy === key, disabled: !!S.busy });
         return running(p)
-            ? b('restart', 'rotate-cw', 'Restart', 'project-restart') + b('stop', 'square', 'Stop', 'project-stop', 'danger')
-            : b('continue', 'play', 'Continue', 'project-continue') + b('new', 'plus', 'New session', 'project-new');
+            ? b('restart', 'rotate-cw', 'Restart', 'project-restart') + b('stop', 'square', 'Stop', 'project-stop', 'tint', 'red')
+            : b('continue', 'play', 'Continue', 'project-continue', 'primary') + b('new', 'plus', 'New session', 'project-new');
+    };
+
+    const actionStrip = (p, size) => {
+        const agy = p.agent === 'antigravity';
+        const busy = !!S.busy;
+        const desktop = S.tier !== 'mobile';
+        const b = (key, icon, tip, action, opts = {}) => ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, size, variant: 'secondary', spin: !!key && S.busy === key, disabled: busy, ...opts });
+        return [
+            desktop ? (size === 'md' ? railActions(p) : primary(p, size)) : '',
+            desktop ? narrowButton(size) : '',
+            agy ? '' : b('connectors', 'cable', p.active ? 'Connectors' : 'Connectors need a running session', 'project-connectors', { variant: 'toggle', tone: 'green', pressed: !!p.connectors, disabled: busy || !p.active }),
+            b(null, 'clipboard-copy', 'Copy session', 'project-copy-session'),
+            b(null, 'square-terminal', 'Command', 'project-shell'),
+            !agy && store.state.accounts.length > 1 ? b('switch', 'arrow-left-right', 'Switch account', 'project-switch') : '',
+        ].join('');
     };
 
     const detailsHtml = (p) => {
         const acc = accountOf(p.account);
         const agy = p.agent === 'antigravity';
-        const multi = !agy && store.state.accounts.length > 1;
         const busy = !!S.busy;
-        const row = (label, value) => `<dt class="text-overlay1">${label}</dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
+        const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-lucide="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
         const sectionHead = (label, action = '') => `<header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${label}</h3>${action}</header>`;
         const chips = (list, icon, none) => `<p class="flex flex-wrap gap-1.5 px-2">${list.length ? list.map((n) => ui.chip(n, { icon })).join('') : `<span class="text-sm text-overlay1">${none}</span>`}</p>`;
-        const actionRow = (icon, label, hint, action, { danger = false, disabled = false } = {}) => `
-            <li><button type="button" data-action="${action}" ${disabled || busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors disabled:opacity-40 ${danger ? 'text-red hover:bg-red/10' : 'text-subtext1 hover:bg-surface0'}">
+        const dangerRow = (icon, label, action, tip = '') => `
+            <li ${tip ? `data-tip="${tip}"` : ''}><button type="button" data-action="${action}" ${tip || busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-red transition-colors hover:bg-red/10 disabled:opacity-40">
                 <i data-lucide="${icon}" class="size-4 shrink-0"></i>
-                <span class="min-w-0 flex-1"><span class="block text-sm">${label}</span><span class="block truncate text-xs ${danger ? 'text-red/70' : 'text-overlay1'}">${hint}</span></span>
+                <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
-        const remote = p.rcName
-            ? `<span class="flex items-center gap-1.5"><i data-lucide="radio-tower" class="size-3.5 shrink-0 text-overlay1"></i><span class="min-w-0 wrap-anywhere">${ui.esc(p.rcName)}</span></span>`
-            : '<span class="text-overlay1">Off</span>';
         const state = isAttached(p) ? views.chat.state(p.name) : null;
-        const snap = isAttached(p) ? views.chat.snapshot(p.name) : null;
         return `
             <section>
-                <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-3 px-2 pt-1 text-sm">
-                    ${row('Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
-                    ${snap ? row('Model', views.chat.modelLabel(snap)) : ''}
-                    ${snap ? row('Permissions', ui.esc(views.chat.modeLabel(snap.permissionMode || 'default'))) : ''}
-                    ${row('Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
-                    ${row('Last active', ui.timeAgo(p.lastActive))}
-                    ${p.mode === 'attached' ? '' : row('Remote Control', remote)}
-                    ${agy ? row('Agent', 'Antigravity') : row('Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
-                    ${row('Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
-                    ${agy ? '' : row('Connectors', p.active ? ui.toggle({ name: 'project-connectors', checked: p.connectors, label: 'Connectors', disabled: busy }) : '<span class="text-overlay1">n/a</span>')}
+                <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 px-2 pt-1 text-sm">
+                    ${row('activity', 'Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
+                    ${row('clock', 'Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
+                    ${row('history', 'Last active', ui.timeAgo(p.lastActive))}
+                    ${p.mode === 'attached' ? '' : row('radio-tower', 'Remote Control', p.rcName ? `<span class="wrap-anywhere">${ui.esc(p.rcName)}</span>` : '<span class="text-overlay1">Off</span>')}
+                    ${agy ? row('bot', 'Agent', 'Antigravity') : row('user-round', 'Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
+                    ${row('folder', 'Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
                 </dl>
             </section>
             ${isAttached(p) ? '<div data-p-live class="flex flex-col gap-6 empty:hidden"></div>' : ''}
@@ -270,16 +277,10 @@
                 ${sectionHead('Presets', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-presets', disabled: busy }))}
                 ${chips(p.presets, 'layers', 'None applied.')}
             </section>
-            <section>
-                ${sectionHead('Actions')}
-                <ul class="flex flex-col gap-0.5">
-                    ${actionRow('clipboard-copy', 'Copy session', 'The conversation as Markdown', 'project-copy-session')}
-                    ${actionRow('square-terminal', 'Run a command', 'A shell in the project directory', 'project-shell')}
-                    ${multi ? actionRow('arrow-left-right', 'Switch account', p.active ? 'Stop, move conversations, continue' : 'Move conversations to another account', 'project-switch') : ''}
-                    ${actionRow('brush-cleaning', 'Run clean-cwd', 'Remove claudex files, stash the resume file', 'project-clean', { danger: true })}
-                    ${actionRow('folder-x', 'Untrack', p.active ? 'Stop the session first' : 'Remove from the dashboard', 'project-untrack', { danger: true, disabled: p.active })}
-                </ul>
-            </section>`;
+            <ul class="flex flex-col gap-0.5">
+                ${dangerRow('brush-cleaning', 'Run clean-cwd', 'project-clean')}
+                ${dangerRow('folder-x', 'Untrack', 'project-untrack', p.active ? 'Stop the session first' : '')}
+            </ul>`;
     };
 
     const renderSession = () => {
@@ -290,12 +291,8 @@
             el.innerHTML = html;
             ui.icons(el);
         };
-        paint($('[data-p-session-head]'), `
-            <h2 class="min-w-0 flex-1 truncate font-display text-[16px] font-medium text-text">Session</h2>
-            ${primary(p, 'sm')}
-            ${narrowButton('sm')}
-            ${ui.iconButton('panel-right-close', { tip: 'Hide session details', action: 'project-toggle-details', size: 'sm' })}`);
-        paint($('[data-p-rail-actions]'), `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}${railActions(p)}`);
+        paint($('[data-p-strip]'), actionStrip(p, 'sm'));
+        paint($('[data-p-rail-actions]'), actionStrip(p, 'md'));
         paint($('[data-p-bar]'), `
             ${ui.iconButton('folder-tree', { tip: 'Files', action: 'project-toggle-tree' })}
             <div class="flex min-w-0 flex-1 items-center gap-2 px-1">
@@ -304,7 +301,7 @@
             </div>`);
         paint($('[data-p-bar-actions]'), `${primary(p, 'md')}${ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' })}`);
         paint($('[data-p-details-body]'), detailsHtml(p));
-        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), detailsHtml(p));
+        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="flex flex-wrap gap-1">${actionStrip(p, 'md')}</div>${detailsHtml(p)}`);
         if (isAttached(p)) views.chat.paintLive();
     };
 
@@ -855,7 +852,7 @@
             <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`
         : viewerHtml());
 
-    const narrowButton = (size) => ui.iconButton('fold-horizontal', { tip: 'Narrow column', size, pressed: column.confined, action: 'column-toggle' });
+    const narrowButton = (size) => ui.iconButton('fold-horizontal', { tip: 'Narrow column', size, variant: 'toggle', pressed: column.confined, action: 'column-toggle' });
 
     const renderPaneSwitch = () => {
         const attached = S.centerMode === 'attached';
@@ -927,11 +924,14 @@
                     <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-14 data-rail-right:mr-14">${centerHtml()}</section>
                     ${mobile ? '' : `
                     <aside data-p-details aria-label="Session details" class="ml-4 flex flex-col rounded-3xl bg-mantle">
-                        <header data-p-session-head class="flex h-14 shrink-0 items-center gap-1.5 pr-2 pl-5 md:h-16"></header>
-                        <div data-p-pane-switch="side" class="min-w-64 shrink-0 px-3 pb-3 empty:hidden"></div>
+                        <header class="flex h-14 min-w-64 shrink-0 items-center gap-1 pr-2 pl-3 md:h-16">
+                            <div data-p-pane-switch="side" class="min-w-0 flex-1"></div>
+                            ${panelBtn('panel-right-close', 'Hide session details', 'project-toggle-details')}
+                        </header>
+                        <div data-p-strip class="flex min-w-64 shrink-0 flex-wrap items-center gap-1 px-3 pb-3"></div>
                         <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>
                     </aside>
-                    ${rail('right', '-ml-10', `<div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-pane-switch="rail" class="my-1 empty:hidden"></div>${narrowButton('md')}`)}`}
+                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
                 <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/15 pb-10 [animation:fade-in_.12s_ease-out]">
@@ -1143,7 +1143,7 @@
     const setConnectors = async (on) => {
         const p = project();
         const yes = await ui.confirm({ title: `Turn Connectors ${on ? 'on' : 'off'}?`, icon: on ? 'cable' : 'unplug', message: 'The session restarts with --continue to pick up the change.', confirmLabel: 'Restart now' });
-        if (!yes) return renderSession();
+        if (!yes) return;
         runBusy('connectors', 'Connectors', () => api.setConnectors(p.name, on), { success: `Connectors ${on ? 'on' : 'off'}, restarted ${p.name} with --continue` });
     };
 
@@ -1439,6 +1439,7 @@
         { icon: 'clipboard-copy', label: 'Copy without tags', hint: 'Messages separated by blank lines', onSelect: () => views.chat.copySession(S.name, false) },
     ]));
     ui.on('project-shell', () => views.shell.open(S.name));
+    ui.on('project-connectors', () => setConnectors(!project().connectors));
     ui.on('project-restart', restart);
     ui.on('project-stop', async () => {
         const p = project();
@@ -1470,7 +1471,7 @@
             return;
         }
         S.panels.details.toggle();
-        $(S.panels.details.collapsed ? '[data-p-rail="right"] button' : '[data-p-session-head] [data-action="project-toggle-details"]')?.focus({ preventScroll: true });
+        $(S.panels.details.collapsed ? '[data-p-rail="right"] button' : '[data-p-details] [data-action="project-toggle-details"]')?.focus({ preventScroll: true });
     });
     ui.on('project-tree', (el) => {
         const path = el.dataset.path;
@@ -1515,9 +1516,6 @@
         if (reader.view) reader.view.currentScaleValue = reader.view.currentScaleValue === 'page-width' ? 'page-fit' : 'page-width';
     });
     ui.on('reader-open', () => S?.file?.url && window.open(S.file.url, '_blank', 'noopener'));
-    document.addEventListener('ui-change', (e) => {
-        if (S && e.detail.name === 'project-connectors') setConnectors(e.detail.value);
-    });
 
     const mqs = [matchMedia('(max-width: 767px)'), matchMedia('(min-width: 1920px)')];
 

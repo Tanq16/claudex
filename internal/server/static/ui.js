@@ -157,11 +157,13 @@ const ui = {
         return disabled && tipText ? `<span ${tipAttrs} class="inline-flex">${btn}</span>` : btn;
     },
 
-    iconButton(icon, { tip = '', action, variant = 'ghost', size = 'md', attrs = '', spin = false, disabled = false, pressed } = {}) {
+    iconButton(icon, { tip = '', action, variant = 'ghost', tone = 'mauve', size = 'md', attrs = '', spin = false, disabled = false, pressed } = {}) {
         const variants = {
             ghost: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-surface0 aria-pressed:text-text',
             inset: 'text-overlay1 hover:bg-surface1 hover:text-text aria-pressed:bg-surface1 aria-pressed:text-text',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
+            toggle: `bg-surface0 text-text hover:bg-surface1 aria-pressed:bg-${tone}/15 aria-pressed:text-${tone} aria-pressed:hover:bg-${tone}/25`,
+            tint: `bg-${tone}/15 text-${tone} hover:bg-${tone}/25`,
             primary: 'bg-mauve text-crust hover:bg-mauve/85',
             danger: 'text-red hover:bg-red/15',
         };
