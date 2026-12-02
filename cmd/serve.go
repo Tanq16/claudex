@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"log/slog"
 	"maps"
 	"os"
 	"os/signal"
@@ -8,7 +9,6 @@ import (
 	"syscall"
 
 	"github.com/charmbracelet/x/term"
-	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/server"
@@ -28,7 +28,8 @@ var serveCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, args []string) {
 		srv := server.New(server.Config{Host: serveFlags.host, Port: serveFlags.port, ConfigDir: serveFlags.config, Root: serveFlags.root, Version: AppVersion})
 		if err := srv.Setup(); err != nil {
-			log.Fatal().Err(err).Msg("failed to set up server")
+			slog.Error("failed to set up server", "err", err)
+			os.Exit(1)
 		}
 		errc := make(chan error, 1)
 		go func() { errc <- srv.Run() }()
@@ -41,18 +42,19 @@ var serveCmd = &cobra.Command{
 			select {
 			case err := <-errc:
 				srv.Shutdown()
-				log.Fatal().Err(err).Msg("server error")
+				slog.Error("server error", "err", err)
+				os.Exit(1)
 			case sig := <-signals:
 				busy := srv.Busy()
 				if sig == syscall.SIGTERM || !interactive || len(busy) == 0 || warned {
 					srv.Shutdown()
-					log.Info().Msg("stopped")
+					slog.Info("stopped")
 					return
 				}
 				for _, name := range slices.Sorted(maps.Keys(busy)) {
-					log.Warn().Str("session", name).Strs("busy", busy[name]).Msg("attached session is busy")
+					slog.Warn("attached session is busy", "session", name, "busy", busy[name])
 				}
-				log.Warn().Msg("press Ctrl+C again to stop these sessions and exit")
+				slog.Warn("press Ctrl+C again to stop these sessions and exit")
 				warned = true
 			}
 		}

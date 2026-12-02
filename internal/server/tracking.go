@@ -2,11 +2,11 @@ package server
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
 
-	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
 )
@@ -56,7 +56,7 @@ func (s *Server) handleTrack(r *http.Request) (any, error) {
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	log.Info().Str("project", name).Msg("tracking started")
+	slog.Info("tracking started", "project", name)
 	return map[string]string{"name": name}, nil
 }
 

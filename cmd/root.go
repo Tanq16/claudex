@@ -1,13 +1,10 @@
 package cmd
 
 import (
-	"io"
+	"log/slog"
 	"os"
-	"time"
 
 	"github.com/charmbracelet/x/term"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 )
 
@@ -29,16 +26,15 @@ func Execute() {
 }
 
 func setupLogs() {
-	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
-	var out io.Writer = os.Stderr
-	if term.IsTerminal(os.Stderr.Fd()) {
-		out = zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.DateTime}
-	}
-	log.Logger = zerolog.New(out).With().Timestamp().Logger()
-	zerolog.SetGlobalLevel(zerolog.InfoLevel)
+	opts := &slog.HandlerOptions{Level: slog.LevelInfo}
 	if debugFlag {
-		zerolog.SetGlobalLevel(zerolog.DebugLevel)
+		opts.Level = slog.LevelDebug
 	}
+	var handler slog.Handler = slog.NewJSONHandler(os.Stderr, opts)
+	if term.IsTerminal(os.Stderr.Fd()) {
+		handler = slog.NewTextHandler(os.Stderr, opts)
+	}
+	slog.SetDefault(slog.New(handler))
 }
 
 func init() {

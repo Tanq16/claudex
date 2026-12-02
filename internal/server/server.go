@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -19,7 +20,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/images"
@@ -118,7 +118,7 @@ func (s *Server) Setup() (err error) {
 	s.launcher = session.Launcher{DefaultAccount: paths.DefaultAccount(home)}
 	pluginDir := paths.GlobalPluginDir(s.config)
 	if err := plugins.BuildGlobalPlugin(pluginDir); err != nil {
-		log.Warn().Err(err).Msg("could not prepare the global plugin; sessions start without it")
+		slog.Warn("could not prepare the global plugin; sessions start without it", "err", err)
 	} else {
 		s.launcher.PluginDir = pluginDir
 	}
@@ -138,7 +138,7 @@ func (s *Server) Setup() (err error) {
 				return
 			case <-prune:
 				if err := s.images.Prune(); err != nil {
-					log.Warn().Err(err).Msg("could not prune the image store")
+					slog.Warn("could not prune the image store", "err", err)
 				}
 			case <-s.host.Changed():
 				s.syncAttached()
@@ -221,7 +221,7 @@ func (s *Server) Setup() (err error) {
 }
 
 func (s *Server) Run() error {
-	log.Info().Str("addr", s.ln.Addr().String()).Str("root", s.root).Msg("starting")
+	slog.Info("starting", "addr", s.ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
 		Handler:     http.NewCrossOriginProtection().Handler(s.mux),
 		BaseContext: func(net.Listener) context.Context { return s.ctx },
@@ -287,14 +287,14 @@ func (s *Server) api(fn func(r *http.Request) (any, error)) http.HandlerFunc {
 		if err != nil {
 			status := statusOf(err)
 			if status >= http.StatusInternalServerError {
-				log.Error().Err(err).Str("method", r.Method).Str("path", r.URL.Path).Msg("request failed")
+				slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 			}
 			writeError(w, status, err.Error())
 			return
 		}
 		data, err := json.Marshal(v, json.Deterministic(true))
 		if err != nil {
-			log.Error().Err(err).Str("method", r.Method).Str("path", r.URL.Path).Msg("failed to encode a response")
+			slog.Error("failed to encode a response", "method", r.Method, "path", r.URL.Path, "err", err)
 			writeError(w, http.StatusInternalServerError, "the response could not be encoded")
 			return
 		}
@@ -313,7 +313,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.MarshalWrite(w, v, json.Deterministic(true)); err != nil {
-		log.Error().Err(err).Msg("failed to encode a response")
+		slog.Error("failed to encode a response", "err", err)
 	}
 }
 

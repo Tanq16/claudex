@@ -9,13 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/convo"
@@ -87,19 +87,19 @@ func (s *Server) startAgy(name, dir string, p state.Project, continueLast bool) 
 func logAttached(r attached.Report) {
 	switch r.Kind {
 	case attached.Exited:
-		log.Info().Str("session", r.Session).Int("code", r.Code).Msg("attached session exited")
+		slog.Info("attached session exited", "session", r.Session, "code", r.Code)
 	case attached.InitializeFailed:
-		log.Warn().Err(r.Err).Str("session", r.Session).Msg("initialize failed")
+		slog.Warn("initialize failed", "session", r.Session, "err", r.Err)
 	case attached.ImageNotStored:
-		log.Warn().Err(r.Err).Str("session", r.Session).Msg("could not store an image from a tool result")
+		slog.Warn("could not store an image from a tool result", "session", r.Session, "err", r.Err)
 	case attached.WriteFailed:
-		log.Debug().Err(r.Err).Str("session", r.Session).Msg("write to claude failed")
+		slog.Debug("write to claude failed", "session", r.Session, "err", r.Err)
 	case attached.LineUnreadable:
-		log.Debug().Err(r.Err).Str("session", r.Session).Msg("unreadable line from claude")
+		slog.Debug("unreadable line from claude", "session", r.Session, "err", r.Err)
 	case attached.ContextRefreshFailed:
-		log.Debug().Err(r.Err).Str("session", r.Session).Msg("context refresh failed")
+		slog.Debug("context refresh failed", "session", r.Session, "err", r.Err)
 	case attached.SettingsRefreshFailed:
-		log.Debug().Err(r.Err).Str("session", r.Session).Msg("settings refresh failed")
+		slog.Debug("settings refresh failed", "session", r.Session, "err", r.Err)
 	}
 }
 
@@ -108,7 +108,7 @@ func (s *Server) syncAttached() {
 	defer s.mu.Unlock()
 	st, err := s.loadState()
 	if err != nil {
-		log.Warn().Err(err).Msg("could not load state to record attached sessions")
+		slog.Warn("could not load state to record attached sessions", "err", err)
 		return
 	}
 	live := s.host.Settings()
@@ -134,7 +134,7 @@ func (s *Server) syncAttached() {
 		return
 	}
 	if err := s.saveState(st); err != nil {
-		log.Warn().Err(err).Msg("could not record attached sessions")
+		slog.Warn("could not record attached sessions", "err", err)
 	}
 }
 
@@ -149,13 +149,13 @@ func (s *Server) resumeAttached() error {
 		}
 		name := filepath.Base(dir)
 		if attached.KillLeftover(p.Attached.PID, time.UnixMilli(p.Attached.StartedAt)) {
-			log.Info().Str("project", name).Int("pid", p.Attached.PID).Msg("stopped a leftover attached session")
+			slog.Info("stopped a leftover attached session", "project", name, "pid", p.Attached.PID)
 		}
 		if err := s.startAttached(name, dir, p, true); err != nil {
-			log.Warn().Err(err).Str("project", name).Msg("could not respawn the attached session")
+			slog.Warn("could not respawn the attached session", "project", name, "err", err)
 			continue
 		}
-		log.Info().Str("project", name).Msg("attached session respawned with --continue")
+		slog.Info("attached session respawned with --continue", "project", name)
 	}
 	return nil
 }
@@ -367,7 +367,7 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Query().Has("thumb") {
 		if thumb, err := s.images.Thumb(path); err != nil {
-			log.Warn().Err(err).Str("image", name).Msg("could not make a thumbnail")
+			slog.Warn("could not make a thumbnail", "image", name, "err", err)
 		} else {
 			path = thumb
 		}

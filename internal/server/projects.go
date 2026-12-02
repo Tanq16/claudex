@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/convo"
 	"github.com/tanq16/claudex/internal/mcp"
@@ -85,7 +85,7 @@ func (s *Server) handleState(r *http.Request) (any, error) {
 func (s *Server) windows() map[string]session.Window {
 	windows, err := session.Windows()
 	if err != nil {
-		log.Warn().Err(err).Msg("could not list tmux windows; every project shows as inactive")
+		slog.Warn("could not list tmux windows; every project shows as inactive", "err", err)
 	}
 	return windows
 }
@@ -328,7 +328,7 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 	if err := s.startSession(req.Name, dir, p, continueLast); err != nil {
 		return nil, err
 	}
-	log.Info().Str("project", req.Name).Str("mode", mode).Str("agent", cmp.Or(agent, "claude")).Bool("continue", continueLast).Msg("session started")
+	slog.Info("session started", "project", req.Name, "mode", mode, "agent", cmp.Or(agent, "claude"), "continue", continueLast)
 	return map[string]any{"name": req.Name, "mode": mode, "continue": continueLast}, nil
 }
 
@@ -639,7 +639,7 @@ func (s *Server) refreshRemotePresets(ctx context.Context, st *state.State, refs
 		}
 		pulled[source] = true
 		if _, err := s.pullRemote(ctx, st, tracked.Repo, tracked.Path); err != nil && ctx.Err() == nil {
-			log.Warn().Err(err).Str("preset", ref).Msg("could not update the remote preset; applying the local copy")
+			slog.Warn("could not update the remote preset; applying the local copy", "preset", ref, "err", err)
 		}
 	}
 	return ctx.Err()

@@ -6,14 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/rs/zerolog/log"
 )
 
 var compressible = []string{".css", ".html", ".js", ".json", ".mjs", ".svg", ".wasm"}
@@ -56,7 +55,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	}
 	a, err := load()
 	if err != nil {
-		log.Error().Err(err).Str("path", r.URL.Path).Msg("could not read a static asset")
+		slog.Error("could not read a static asset", "path", r.URL.Path, "err", err)
 		http.Error(w, "the asset could not be read", http.StatusInternalServerError)
 		return
 	}
