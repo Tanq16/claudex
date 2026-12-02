@@ -13,7 +13,7 @@ const api = (() => {
         try {
             res = await fetch(url, init);
         } catch {
-            throw new Error('claudex serve is not reachable');
+            throw new Error('claudex is not reachable');
         }
         const text = await res.text();
         let data = null;
