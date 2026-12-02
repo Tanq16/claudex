@@ -22,11 +22,11 @@
         const ext = node.name.split('.').pop().toLowerCase();
         if (node.type === 'symlink') return ['link-2', 'text-teal'];
         if (node.kind === 'image' || ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico'].includes(ext)) return ['file-image', 'text-pink'];
-        if (node.kind === 'pdf') return ['file-text', 'text-overlay1'];
+        if (node.kind === 'pdf') return ['file-text', 'text-maroon'];
         if (node.kind === 'binary') return ['file-box', 'text-overlay1'];
         if (node.kind === 'markdown') return ['file-text', 'text-sky'];
-        if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-overlay1'];
-        if (node.kind === 'code') return ['file-code', 'text-overlay1'];
+        if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-rosewater'];
+        if (node.kind === 'code') return ['file-code', 'text-flamingo'];
         return ['file', 'text-overlay1'];
     };
 
