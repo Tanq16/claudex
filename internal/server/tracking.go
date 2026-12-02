@@ -1,11 +1,8 @@
 package server
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
@@ -13,9 +10,7 @@ import (
 
 func (s *Server) handleTrack(r *http.Request) (any, error) {
 	name := r.PathValue("name")
-	var req struct {
-		ForeignChoice string `json:"foreignChoice"`
-	}
+	var req oldChoice
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
@@ -37,19 +32,15 @@ func (s *Server) handleTrack(r *http.Request) (any, error) {
 	if _, tracked := st.Projects[dir]; tracked {
 		return nil, fail(http.StatusConflict, "%s is already tracked", name)
 	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return nil, fail(http.StatusNotFound, "%s is not a directory under %s", name, s.abbrev(s.root))
+	if err := s.requireDir(name, dir); err != nil {
+		return nil, err
 	}
-	if foreign := workspace.Foreign(dir); len(foreign) > 0 {
-		if req.ForeignChoice != "preserve" && req.ForeignChoice != "clean" {
-			return nil, fail(http.StatusConflict, "%s holds files claudex did not create (%s); choose preserve or clean", name, strings.Join(foreign, ", "))
-		}
-		if zipped, err := workspace.ClearForeign(dir, foreign, req.ForeignChoice == "preserve"); err != nil {
-			if zipped != "" {
-				return nil, fmt.Errorf("the old files are zipped in %s: %w", zipped, err)
-			}
-			return nil, err
-		}
+	old, err := workspace.FindOldFiles(workspace.ApplyConfig{Root: dir}, true, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.replaceOld(dir, old, req, nil); err != nil {
+		return nil, err
 	}
 
 	st.Projects[dir] = state.Project{Account: account, Mode: state.ModeAttached}

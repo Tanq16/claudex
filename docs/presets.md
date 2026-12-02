@@ -43,8 +43,11 @@ How a repository's presets are found:
 
 ## What applying does
 
-- **Layout:** every apply links `CLAUDE.md` to `AGENTS.md` and `.claude/skills` to `.agents/skills`. A `CLAUDE.md` or `.claude/skills` that is not claudex's link stops the apply.
-- **Skills:** each skill is copied into the project at `.agents/skills/<skill>`, with a `.claudex` file naming its preset. Applying again replaces the copy, so an edit to a preset reaches a project on that project's next apply. A skill name taken by a file or directory claudex did not copy is a conflict, and the apply stops.
+- **Layout:** every apply links `CLAUDE.md` to `AGENTS.md` and `.claude/skills` to `.agents/skills`.
+- **Skills:** each skill is copied into the project at `.agents/skills/<skill>`, with a `.claudex` file naming its preset. Applying again replaces the copy, so an edit to a preset reaches a project on that project's next apply.
+- **Older files:** a path the layout needs that holds something claudex did not write is an older file. Examples are a hand-written `CLAUDE.md` and a skill directory with no `.claudex` file under a name a selected preset ships. Launching or applying lists the older files and replaces them once you confirm.
+- **Untracked directories:** launching or tracking a directory claudex does not track yet replaces its whole AI layout, which is `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/`, and `.mcp.json`. A layout claudex wrote is kept. A clone from `gh` has it replaced without asking.
+- **Resume file:** a replacement that would delete `.agents/session-resume/resume.md` stashes it first. It comes back after the presets apply when the launch keeps it, and otherwise the project page offers Restore. A clone keeps it.
 - **Rules:** `AGENTS.partial.md` becomes its own section of the project's `AGENTS.md`, between `<!-- claudex:preset:<listed name> -->` and `<!-- /claudex:preset -->`. Applying again replaces the section in place.
 - **MCP servers:** `mcp.json` uses the `.mcp.json` shape, `{"mcpServers": {...}}`. Its servers merge into the project's `.mcp.json`, and a server with the same name replaces the one already there.
 - **Removal:** unchecking a preset deletes its section and its skill copies. It also deletes each of its MCP servers whose entry still matches the preset's. Unchecking every preset leaves the layout in place.
