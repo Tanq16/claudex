@@ -155,6 +155,33 @@
         return map;
     };
 
+    const graft = (index, node, sub) => {
+        node.children = sub.children;
+        delete node.lazy;
+        node.children.forEach((c) => indexTree(c, index));
+    };
+
+    const fillLazy = async (cur, index) => {
+        const open = () => [...cur.expanded].filter((p) => index.get(p)?.lazy);
+        for (let paths = open(); paths.length; paths = open()) {
+            const subs = await Promise.all(paths.map((p) => api.tree(cur.name, p).catch(() => ({ children: [] }))));
+            paths.forEach((p, i) => graft(index, index.get(p), subs[i]));
+        }
+    };
+
+    const loadDir = async (path) => {
+        const cur = S;
+        try {
+            const sub = await api.tree(cur.name, path);
+            const node = cur.index.get(path);
+            if (S !== cur || !node?.lazy) return;
+            graft(cur.index, node, sub);
+            if (cur.expanded.has(path)) setExpanded(path, true);
+        } catch (err) {
+            ui.toast(`Loading ${path} failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+        }
+    };
+
     const defaultPath = () => {
         for (const p of ['README.md', 'AGENTS.md']) if (S.index.get(p)?.type === 'file') return p;
         const first = (n) => {
@@ -402,6 +429,7 @@
         if (!open) return;
         row.insertAdjacentHTML('afterend', `<ul role="group">${treeRows(node)}</ul>`);
         ui.icons(row.nextElementSibling);
+        if (node.lazy) loadDir(path);
     };
 
     const markSelected = () => {
@@ -727,11 +755,16 @@
                 const tree = await api.tree(cur.name);
                 if (S !== cur) return;
                 if (seq !== cur.treeSeq) return cur.treeLoad;
+                const index = indexTree(tree);
+                await fillLazy(cur, index);
+                if (S !== cur) return;
+                if (seq !== cur.treeSeq) return cur.treeLoad;
                 const prev = cur.tree;
                 cur.tree = tree;
-                cur.index = indexTree(tree);
+                cur.index = index;
                 if (prev) patchTree(prev);
                 else renderTree();
+                [...cur.expanded].filter((p) => index.get(p)?.lazy).forEach(loadDir);
             } catch (err) {
                 ui.toast(`Loading files failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
             }
