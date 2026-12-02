@@ -188,7 +188,7 @@ views.newSession = (() => {
                     ui.chip(`Last active ${ui.timeAgo(p.lastActive)}`, { icon: 'clock' }),
                 ].join('');
                 const blocked = p.active
-                    ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
+                    ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
                     : note('muted', 'info', 'Claudex manages this directory, so presets re-apply without asking.');
                 return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
             }
