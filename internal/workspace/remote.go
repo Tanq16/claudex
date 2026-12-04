@@ -1,12 +1,14 @@
 package workspace
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 )
@@ -18,20 +20,15 @@ type PullConfig struct {
 }
 
 type PullResult struct {
-	Slug    string
-	Presets []string
-}
-
-type presetSource struct {
-	dir  string
-	name string
+	Slug string
+	Name string
 }
 
 func EnsureRemotePresets(dir string) error {
 	return os.MkdirAll(dir, configModes.dir)
 }
 
-func PullPresets(ctx context.Context, cfg PullConfig) (PullResult, error) {
+func PullPreset(ctx context.Context, cfg PullConfig) (PullResult, error) {
 	cloneURL, owner, repo, err := parseRepo(cfg.Repo)
 	if err != nil {
 		return PullResult{}, err
@@ -55,105 +52,33 @@ func PullPresets(ctx context.Context, cfg PullConfig) (PullResult, error) {
 		return PullResult{}, err
 	}
 
-	slugDir := filepath.Join(cfg.Dir, slug)
-	var names []string
-	if cfg.Path != "" {
-		names, err = pullOne(clone, cfg.Path, slugDir)
-	} else {
-		names, err = pullAll(clone, slugDir)
-	}
+	dir, err := resolveInRepo(clone, cfg.Path)
 	if err != nil {
 		return PullResult{}, err
 	}
-	return PullResult{Slug: slug, Presets: names}, nil
-}
-
-func pullAll(clone, slugDir string) ([]string, error) {
-	sources, err := findPresets(clone)
+	where := cmp.Or(cfg.Path, "the repository root")
+	name, err := presetName(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return PullResult{}, fmt.Errorf("%s has no %s; give the path of one preset in the repository", where, ManifestName)
+	}
 	if err != nil {
-		return nil, err
+		return PullResult{}, fmt.Errorf("%s is not a preset: %w", where, err)
 	}
-	if len(sources) == 0 {
-		return nil, fmt.Errorf("no preset found at the repository root or one level under it")
+	if err := installTree(os.DirFS(dir), ".", filepath.Join(cfg.Dir, slug, name), configModes); err != nil {
+		return PullResult{}, err
 	}
-
-	staging := slugDir + ".staging"
-	if err := os.RemoveAll(staging); err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(staging, configModes.dir); err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(sources))
-	for _, src := range sources {
-		if err := copyTree(os.DirFS(src.dir), ".", filepath.Join(staging, src.name), configModes); err != nil {
-			os.RemoveAll(staging)
-			return nil, err
-		}
-		names = append(names, src.name)
-	}
-	if err := os.RemoveAll(slugDir); err != nil {
-		os.RemoveAll(staging)
-		return nil, err
-	}
-	if err := os.Rename(staging, slugDir); err != nil {
-		os.RemoveAll(staging)
-		return nil, err
-	}
-	return names, nil
+	return PullResult{Slug: slug, Name: name}, nil
 }
 
-func pullOne(clone, path, slugDir string) ([]string, error) {
-	dir, err := resolveInRepo(clone, path)
-	if err != nil {
-		return nil, err
-	}
-	src, err := presetAt(dir)
-	if err != nil {
-		return nil, fmt.Errorf("%s is not a preset: %w", path, err)
-	}
-	if err := os.MkdirAll(slugDir, configModes.dir); err != nil {
-		return nil, err
-	}
-	if err := installTree(os.DirFS(src.dir), ".", filepath.Join(slugDir, src.name), configModes); err != nil {
-		return nil, err
-	}
-	return []string{src.name}, nil
-}
-
-func findPresets(clone string) ([]presetSource, error) {
-	if src, err := presetAt(clone); err == nil {
-		return []presetSource{src}, nil
-	}
-	var found []presetSource
-	seen := make(map[string]string)
-	for _, entry := range subdirs(clone) {
-		if strings.HasPrefix(entry, ".") {
-			continue
-		}
-		src, err := presetAt(filepath.Join(clone, entry))
-		if err != nil {
-			continue
-		}
-		if prev, ok := seen[src.name]; ok {
-			return nil, fmt.Errorf("%s and %s both define a preset named %q", prev, entry, src.name)
-		}
-		seen[src.name] = entry
-		found = append(found, src)
-	}
-	slices.SortFunc(found, func(a, b presetSource) int { return strings.Compare(a.name, b.name) })
-	return found, nil
-}
-
-func presetAt(dir string) (presetSource, error) {
+func presetName(dir string) (string, error) {
 	p, err := loadPreset(dir)
 	if err != nil {
-		return presetSource{}, err
+		return "", err
 	}
 	if !validName(p.Name) {
-		return presetSource{}, fmt.Errorf("%q is not a valid preset name; use lowercase letters, digits, and single hyphens", p.Name)
+		return "", fmt.Errorf("%q is not a valid preset name; use lowercase letters, digits, and single hyphens", p.Name)
 	}
-	return presetSource{dir: dir, name: p.Name}, nil
+	return p.Name, nil
 }
 
 func resolveInRepo(clone, path string) (string, error) {

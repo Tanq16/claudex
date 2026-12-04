@@ -214,18 +214,14 @@ func (s *Server) handleRepos(r *http.Request) (any, error) {
 	return repos, nil
 }
 
-func (s *Server) pullRemote(ctx context.Context, st *state.State, repo, path string) ([]string, error) {
-	res, err := workspace.PullPresets(ctx, workspace.PullConfig{Repo: repo, Path: path, Dir: paths.RemotePresetsDir(s.config)})
+func (s *Server) pullRemote(ctx context.Context, st *state.State, repo, path string) (string, error) {
+	res, err := workspace.PullPreset(ctx, workspace.PullConfig{Repo: repo, Path: path, Dir: paths.RemotePresetsDir(s.config)})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	now := time.Now().UnixMilli()
-	refs := make([]string, len(res.Presets))
-	for i, name := range res.Presets {
-		refs[i] = res.Slug + "/" + name
-		st.RemotePresets[refs[i]] = state.RemotePreset{Repo: repo, Path: path, UpdatedAt: now}
-	}
-	return refs, nil
+	ref := res.Slug + "/" + res.Name
+	st.RemotePresets[ref] = state.RemotePreset{Repo: repo, Path: path, UpdatedAt: time.Now().UnixMilli()}
+	return ref, nil
 }
 
 func (s *Server) handleAddRemotePreset(r *http.Request) (any, error) {
@@ -243,14 +239,14 @@ func (s *Server) handleAddRemotePreset(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	refs, err := s.pullRemote(r.Context(), st, repo, path)
+	ref, err := s.pullRemote(r.Context(), st, repo, path)
 	if err != nil {
-		return nil, fail(http.StatusBadRequest, "pulling presets from %s failed: %v", repo, err)
+		return nil, fail(http.StatusBadRequest, "pulling a preset from %s failed: %v", repo, err)
 	}
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": refs[0]}, nil
+	return map[string]string{"name": ref}, nil
 }
 
 func (s *Server) handleUpdateRemotePreset(r *http.Request) (any, error) {

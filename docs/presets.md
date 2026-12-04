@@ -27,9 +27,8 @@ Every `skills/<name>/` holding a `SKILL.md` ships, and claudex ignores any other
 
 Settings, Presets, Track takes `owner/repo` or a git URL, with an optional preset path. The copy lands in `~/.config/claudex/remote-presets/<owner>-<repo>/<name>/` and is listed as `<owner>-<repo>/<name>`. The `<owner>-<repo>` slug is both names lowercased, with each run of other characters turned into one hyphen.
 
-- **Without a path:** the repository root is the preset when it holds a `preset.yaml`. Otherwise every directory one level under the root that holds one is a preset. Each pull replaces the whole slug directory, so a preset deleted upstream disappears.
-- **With a path:** only the preset at that path, relative to the repository root, is pulled and replaced.
-- **Updates:** Update now is the only step that pulls. Apply presets always uses the copy already under `remote-presets/`.
+- **One preset per Track:** without a path, the repository root must hold the `preset.yaml`. Otherwise the path names the preset's directory, relative to the repository root. A repository holding several presets takes one Track for each.
+- **Updates:** Update now is the only step that pulls, and it replaces only that preset's copy. Apply presets always uses the copy already under `remote-presets/`.
 - **Removal:** Remove deletes the local copy. Projects keep the files already applied.
 - **Access:** pulling runs `git clone`, so a private repository works with the git credentials already on the machine.
 
