@@ -179,7 +179,6 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("PUT /api/projects/{name}/model", s.api(s.handleSetting((*attached.Session).SetModel, "model")))
 	s.mux.HandleFunc("PUT /api/projects/{name}/effort", s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
 	s.mux.HandleFunc("PUT /api/projects/{name}/permission-mode", s.api(s.handlePermissionMode))
-	s.mux.HandleFunc("GET /api/projects/{name}/context", s.api(s.handleContext))
 
 	s.mux.HandleFunc("GET /api/projects/{name}/tree", s.api(s.handleTree))
 	s.mux.HandleFunc("GET /api/projects/{name}/git", s.api(s.handleGit))

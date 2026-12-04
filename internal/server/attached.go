@@ -349,16 +349,6 @@ func (s *Server) restartWithMode(name, mode string) error {
 	return s.startAttached(name, dir, p, true)
 }
 
-func (s *Server) handleContext(r *http.Request) (any, error) {
-	sess, err := s.attachedSession(r.PathValue("name"))
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := commandContext(r)
-	defer cancel()
-	return sess.ContextUsage(ctx, "")
-}
-
 func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("file")
 	path, ok := s.images.Path(name)
