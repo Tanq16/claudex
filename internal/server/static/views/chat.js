@@ -30,6 +30,7 @@ views.chat = (() => {
         { value: 'auto', label: 'Auto', icon: 'zap' },
         { value: 'bypassPermissions', label: 'Bypass', icon: 'shield-off' },
     ];
+    const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
     const LIVE = new Set(['idle', 'running', 'requires_action']);
     const BUSY = new Set(['running', 'requires_action']);
     const TASK_KINDS = {
@@ -125,9 +126,7 @@ views.chat = (() => {
                 <form data-chat-composer novalidate class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
                     <textarea id="chat-input" name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" spellcheck="false" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
-                    <input type="file" name="files" multiple hidden data-chat-file-input>
                     <div class="flex items-center gap-1.5 pt-2">
-                        <span data-chat-attach></span>
                         <span data-chat-model class="min-w-0"></span>
                         <span data-chat-effort></span>
                         <span data-chat-mode></span>
@@ -178,7 +177,7 @@ views.chat = (() => {
             const files = [...(e.clipboardData?.files || [])];
             if (!files.length) return;
             e.preventDefault();
-            addFiles(files);
+            addImages(files);
         });
         const form = pane.querySelector('[data-chat-composer]');
         form.addEventListener('mousedown', (e) => {
@@ -200,12 +199,7 @@ views.chat = (() => {
             const files = [...(e.dataTransfer?.files || [])];
             if (!files.length) return;
             e.preventDefault();
-            addFiles(files);
-        });
-        pane.querySelector('[data-chat-file-input]').addEventListener('change', (e) => {
-            const files = [...e.target.files];
-            e.target.value = '';
-            if (files.length) addFiles(files);
+            addImages(files);
         });
         C.input.addEventListener('keydown', (e) => {
             if (slash.keys(e)) return;
@@ -1523,9 +1517,12 @@ views.chat = (() => {
         } catch {}
     };
 
-    const addFiles = (list) => {
+    const addImages = (list) => {
+        const images = list.filter((f) => IMAGE_TYPES.includes(f.type));
+        if (images.length < list.length) ui.toast('Messages take PNG, JPEG, GIF, or WebP images. Upload other files from the file tree.', { tone: 'peach', icon: 'image-off' });
+        if (!images.length) return;
         const d = draftOf(C.name);
-        for (const file of list) d.files.push({ file, url: file.type.startsWith('image/') ? URL.createObjectURL(file) : '' });
+        for (const file of images) d.files.push({ file, url: URL.createObjectURL(file) });
         renderFiles();
         C.input.focus();
     };
@@ -1533,9 +1530,7 @@ views.chat = (() => {
     const renderFiles = () => {
         const files = draftOf(C.name).files;
         const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${ui.cls.focus} ${cls}"><i data-lucide="x" class="size-3"></i></button>`;
-        const el = paint('[data-chat-files]', files.map((f, i) => (f.url
-            ? `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-surface1 object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-surface1')}</span>`
-            : `<span class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full bg-surface1 pr-1 pl-3 text-xs text-text"><i data-lucide="${f.file.type === 'application/pdf' ? 'file-text' : 'file'}" class="size-3.5 shrink-0 text-overlay1"></i><span data-tip="${ui.esc(f.file.name)}" data-tip-overflow class="truncate">${ui.esc(f.file.name)}</span>${remove(f, i, 'size-6')}</span>`)).join(''));
+        const el = paint('[data-chat-files]', files.map((f, i) => `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-surface1 object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-surface1')}</span>`).join(''));
         el.hidden = !files.length;
     };
 
@@ -1575,7 +1570,7 @@ views.chat = (() => {
         }, 10000);
         saveBox(name);
         api.prompt(name, item.text, item.files.map((f) => f.file)).then(() => {
-            item.files.forEach((f) => f.url && URL.revokeObjectURL(f.url));
+            item.files.forEach((f) => URL.revokeObjectURL(f.url));
         }, (err) => {
             b.items.unshift(item);
             b.held = true;
@@ -1680,7 +1675,6 @@ views.chat = (() => {
         const model = list.find((m) => m.value === (snap?.model || 'default'));
         const efforts = model?.efforts?.length ? model.efforts : Object.keys(EFFORTS);
         const off = !ok ? 'disabled' : '';
-        paint('[data-chat-attach]', ui.iconButton('paperclip', { tip: 'Attach files', action: 'chat-attach', size: 'sm', disabled: C.loaded && !ok }));
         paint('[data-chat-model]', ui.select({ name: 'chat-model', value: snap?.model || 'default', pill: true, size: 'sm', collapse: true, icon: 'sparkles', options: list, attrs: off }));
         paint('[data-chat-effort]', ui.select({ name: 'chat-effort', value: snap?.appliedEffort || snap?.effort || '', placeholder: 'Effort', pill: true, size: 'sm', collapse: true, icon: 'gauge', options: efforts.map((v) => ({ value: v, label: EFFORTS[v] || v })), attrs: off }));
         paint('[data-chat-mode]', ui.select({ name: 'chat-mode', value: snap?.permissionMode || 'default', pill: true, size: 'sm', collapse: true, icon: MODES.find((x) => x.value === (snap?.permissionMode || 'default'))?.icon || 'shield', options: MODES, attrs: off }));
@@ -1985,11 +1979,10 @@ views.chat = (() => {
     ui.on('chat-image-close', () => imageViewer?.close());
     ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
     ui.on('chat-send', () => C && submit());
-    ui.on('chat-attach', () => C && $('[data-chat-file-input]').click());
     ui.on('chat-file-remove', (b) => {
         if (!C) return;
         const [f] = draftOf(C.name).files.splice(Number(b.dataset.index), 1);
-        if (f?.url) URL.revokeObjectURL(f.url);
+        if (f) URL.revokeObjectURL(f.url);
         renderFiles();
     });
     ui.on('chat-interrupt', () => interrupt());
@@ -2009,7 +2002,7 @@ views.chat = (() => {
         const i = box.items.findIndex((x) => x.id === b.dataset.id);
         if (i < 0) return;
         const [item] = box.items.splice(i, 1);
-        item.files.forEach((f) => f.url && URL.revokeObjectURL(f.url));
+        item.files.forEach((f) => URL.revokeObjectURL(f.url));
         if (!box.items.length) box.held = false;
         saveBox(C.name);
     });

@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -19,10 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
-
-	"github.com/tanq16/claudex/internal/workspace"
 )
 
 const (
@@ -32,13 +28,7 @@ const (
 
 var skippedDirs = []string{".git", "node_modules", ".venv"}
 
-var inlineKinds = map[string]string{
-	"image/png":       "image",
-	"image/jpeg":      "image",
-	"image/gif":       "image",
-	"image/webp":      "image",
-	"application/pdf": "document",
-}
+var promptImages = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 var imageExts = []string{".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".bmp", ".avif"}
 
@@ -420,57 +410,20 @@ func (s *Server) handleUpload(r *http.Request) (any, error) {
 	return map[string]int{"count": len(files)}, nil
 }
 
-func (s *Server) attachments(r *http.Request, files []*multipart.FileHeader, imagesOnly bool) ([]any, []string, error) {
+func imageBlocks(files []*multipart.FileHeader) ([]any, error) {
 	var blocks []any
-	var saved []string
-	var root *os.Root
-	var folder string
-	defer func() {
-		if root != nil {
-			root.Close()
-		}
-	}()
 	for _, fh := range files {
 		mt := mediaType(fh)
-		if kind, ok := inlineKinds[mt]; ok && (kind == "image" || !imagesOnly) {
-			data, err := readUpload(fh)
-			if err != nil {
-				return nil, nil, err
-			}
-			blocks = append(blocks, map[string]any{"type": kind, "source": map[string]any{"type": "base64", "media_type": mt, "data": base64.StdEncoding.EncodeToString(data)}})
-			continue
+		if !slices.Contains(promptImages, mt) {
+			return nil, fail(http.StatusBadRequest, "%s is not a PNG, JPEG, GIF, or WebP image", fh.Filename)
 		}
-		base, err := uploadName(fh)
+		data, err := readUpload(fh)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		if root == nil {
-			if _, root, err = s.projectRoot(r); err != nil {
-				return nil, nil, err
-			}
-			folder = filepath.Join(workspace.AgentsDir, "attachments", time.Now().Format("20060102-150405.000"))
-			if err := root.MkdirAll(folder, 0o755); err != nil {
-				return nil, nil, err
-			}
-		}
-		rel := filepath.Join(folder, base)
-		for i := 2; ; i++ {
-			if _, err := root.Lstat(rel); err != nil {
-				break
-			}
-			rel = filepath.Join(folder, fmt.Sprintf("%d-%s", i, base))
-		}
-		if err := saveUpload(root, rel, fh); err != nil {
-			return nil, nil, err
-		}
-		saved = append(saved, filepath.ToSlash(rel))
+		blocks = append(blocks, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": mt, "data": base64.StdEncoding.EncodeToString(data)}})
 	}
-	if root != nil {
-		if err := workspace.WriteGitExclude(root.Name()); err != nil {
-			return nil, nil, err
-		}
-	}
-	return blocks, saved, nil
+	return blocks, nil
 }
 
 func uploadName(fh *multipart.FileHeader) (string, error) {

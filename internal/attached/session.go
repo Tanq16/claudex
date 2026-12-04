@@ -578,10 +578,6 @@ func (s *Session) snapshotLocked() Snapshot {
 	return snap
 }
 
-func (s *Session) Antigravity() bool {
-	return s.acp != nil
-}
-
 func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string, error) {
 	if strings.TrimSpace(text) == "" && len(blocks) == 0 {
 		return "", fmt.Errorf("%w: the prompt is empty", ErrBadAnswer)

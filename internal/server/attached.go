@@ -206,12 +206,9 @@ func (s *Server) handlePrompt(r *http.Request) (any, error) {
 	}
 	defer r.MultipartForm.RemoveAll()
 	text := r.FormValue("text")
-	blocks, saved, err := s.attachments(r, r.MultipartForm.File["files"], sess.Antigravity())
+	blocks, err := imageBlocks(r.MultipartForm.File["files"])
 	if err != nil {
 		return nil, err
-	}
-	if len(saved) > 0 {
-		text = strings.TrimSpace(text + "\n\nAttached files, saved in the project:\n- " + strings.Join(saved, "\n- "))
 	}
 	ctx, cancel := commandContext(r)
 	defer cancel()
