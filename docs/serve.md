@@ -1,6 +1,6 @@
 # Web UI
 
-A local web UI that manages the projects under one root directory and the Claude sessions running in them.
+A local web UI that manages the projects under one root directory and the chats running in them.
 
 ```bash
 claudex                                  # http://127.0.0.1:8080, projects under ~/.config/claudex/projects
@@ -8,29 +8,33 @@ claudex -root ~/code -listen 127.0.0.1:9000
 claudex -config ~/claudex-work           # state, settings, presets, and projects under ~/claudex-work
 ```
 
-`-config` names the directory holding claudex's state, settings, presets, MCP library, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it. claudex also builds the global plugin there at every start.
+`-config` names the directory holding claudex's state, settings, presets, variables, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it. claudex also builds the global plugin there at every start.
 
 `-debug` logs at debug level. Logs go to stderr, as text on a terminal and as JSON otherwise.
 
-## Session modes
+## Sessions
 
-A session runs detached or attached, chosen when it starts. A detached session is a window in a tmux session named `claudex`, running `claude` with no shell in between, so `tmux attach -t claudex` reaches the terminal at any time. Detached sessions outlive claudex, since tmux is its own process. Remote Control is an optional launch toggle for them, and its name defaults to the project name.
-
-An attached session is a `claude -p` stream-json process that claudex hosts itself and shows as a chat on the project page. It starts in Bypass permissions unless the project has a saved permission mode. Attached sessions stop with claudex and come back with `claude --continue` at its next start. Ctrl+C on claudex exits at once when every attached session is idle. Otherwise it lists what is still running, and a second Ctrl+C stops those sessions and exits. `SIGTERM`, or claudex running without a terminal, stops them without asking.
+Every session is a chat: a `claude -p` stream-json process that claudex hosts itself and shows on the project page. It starts in Bypass permissions unless the project has a saved permission mode. Sessions stop with claudex and come back with `claude --continue` at its next start. Ctrl+C on claudex exits at once when every session is idle. Otherwise it lists what is still running, and a second Ctrl+C stops those sessions and exits. `SIGTERM`, or claudex running without a terminal, stops them without asking.
 
 A project shows as active while its session runs, and a restart continues the conversation with `claude --continue`.
 
 ## Projects
 
-The new-session dialog starts from an existing directory under the root, a new empty one, or a clone from `gh`. A new empty directory starts as a git repository on `main` unless its Initialize git switch is off. It picks the session mode, Remote Control, and whether to continue the last conversation, then applies presets, picks MCP servers from the library, and launches. A project page browses and renders the project's files, takes new files and uploads, runs shell commands in the project directory, and copies the conversation as Markdown. It also holds restart, stop, account switch, `clean-cwd`, preset, and MCP controls.
+Every folder under the root that does not start with a dot is a project. `state.json` keeps each project's launch settings from its first launch on.
+
+The new-session dialog starts from an existing directory under the root, a new empty one, or a clone from `gh`. A new empty directory starts as a git repository on `main` unless its Initialize git switch is off. It picks Claude or Antigravity, the account, the model, effort, and permission mode, and whether to continue the last conversation, then launches. Launching never touches the project's AI files.
+
+A project's account is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
+
+A project page browses and renders the project's files, takes new files and uploads, runs shell commands in the project directory, and copies the conversation as Markdown. A file that `git status` reports as deleted shows in the tree in red, with any missing parent folders, and does not open. The page also holds restart, stop, Apply presets, and Clean, which [presets.md](presets.md) covers.
 
 ## Chat
 
-An attached session's page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, tracked remote presets, and the MCP library, whose entries carry their credentials inline in `~/.config/claudex/mcp-library.json`.
+A project page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, and other files go in through the file tree's Upload button. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`.
 
 ## Antigravity
 
-The new-session dialog picks Claude or Antigravity for a project, and a directory runs one session of either kind at a time. An Antigravity session runs `agy acp --disable-telemetry` attached, and its chat, approval cards, and composer work as they do for Claude.
+The new-session dialog picks Claude or Antigravity for a project, and a directory runs one session of either kind at a time. An Antigravity session runs `agy acp --disable-telemetry`, and its chat, approval cards, and composer work as they do for Claude.
 
 - **Requirements:** `agy` 1.5.19 or newer on the `PATH`, signed in by running `agy` once in a terminal.
 - **Environment:** every `agy` run, including the `agy models` call behind the model list, gets `AGY_CLI_DISABLE_AUTO_UPDATE=true`. Sessions also get `AGY_CLI_AUTO_COMPACT_OVERRIDE=100%`.
@@ -42,8 +46,8 @@ The new-session dialog picks Claude or Antigravity for a project, and a director
 - **Plans:** a plan `agy` writes in Plan mode becomes the plan card. Approving it returns to the previous mode and tells `agy` to proceed.
 - **MCP servers:** the project's `.mcp.json` servers go to `agy` with each session, and `agy` reads no other project MCP file.
 - **MCP transports:** `agy` takes stdio and `http` servers, so claudex leaves out any other `.mcp.json` entry, including the legacy `sse`.
-- **Attachments:** images go inline, and other files are saved under `.agents/attachments/` with their paths added to the message.
-- **Not available:** account switching, claude.ai connectors, Remote Control, detached mode, and stopping background tasks.
+- **Images:** pasted and dropped images go inline.
+- **Not available:** Claude accounts, claude.ai connectors, and stopping background tasks.
 - **Logs:** each session logs to `~/.config/claudex/agy-logs/<project>.log`, and the error lines from its tail show when `agy` exits.
 - **Settings page:** an Antigravity card on the Accounts panel checks `~/.gemini/antigravity-cli/settings.json` against the claudex default `allowNonWorkspaceAccess: true` and applies it.
 
