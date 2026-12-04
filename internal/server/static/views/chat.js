@@ -162,7 +162,6 @@ views.chat = (() => {
             tailing: new Set(),
             stick: true,
             top: 0,
-            liveRoots: [],
             ...transcript(),
         };
         C.log.innerHTML = `<li data-chat-empty class="flex items-center justify-center gap-2 py-16 text-sm text-overlay1">${ui.spinner()}Loading the conversation</li>`;
@@ -1505,7 +1504,7 @@ views.chat = (() => {
     const tick = () => {
         if (!C) return;
         const now = Date.now();
-        for (const root of [C.pane, ...C.liveRoots]) root.querySelectorAll('[data-start]').forEach((n) => { n.textContent = fmt.dur(now - Number(n.dataset.start)); });
+        C.pane.querySelectorAll('[data-start]').forEach((n) => { n.textContent = fmt.dur(now - Number(n.dataset.start)); });
         const t = C.pane.querySelector('[data-turn-elapsed]');
         if (t && C.turn.start) t.textContent = fmt.dur(now - C.turn.start);
     };
@@ -1774,19 +1773,15 @@ views.chat = (() => {
             return `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span>${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, pct >= 90 ? 'red' : pct >= 80 ? 'peach' : 'mauve', 'h-1.5')}</div>`;
         };
         const limits = w.five_hour || w.seven_day ? section('Limits', `<div class="flex flex-col gap-3">${limit('5-hour', w.five_hour, fmt.time)}${limit('Weekly', w.seven_day, fmt.day)}</div>`) : '';
-        const tasks = (s.tasks || []).filter((t) => !t.ambient);
-        const taskRow = (t) => `<li class="flex items-center gap-3 rounded-2xl px-2 py-1.5"><i data-lucide="${TASK_KINDS[t.task_type]?.[0] || 'circle-dot'}" class="size-4 shrink-0 text-overlay1"></i><span class="min-w-0 flex-1"><span class="block ${ui.cls.rowText} text-sm text-subtext1">${ui.esc(t.description || t.task_id)}</span>${t.progress?.description ? `<span class="block truncate font-mono text-[11px] text-overlay1">${ui.esc(t.progress.description)}</span>` : ''}</span>${t.startedAt ? `<span data-start="${t.startedAt}" class="text-xs text-overlay1 tabular-nums"></span>` : ''}${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(t.task_id)}"` })}</li>`;
-        const taskList = tasks.length ? section('Tasks', `<ul class="flex flex-col">${tasks.map(taskRow).join('')}</ul>`, ui.count(tasks.length)) : '';
         const todos = s.todos || [];
         const todoList = todos.length ? section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
-        return `${context}${limits}${taskList}${todoList}`;
+        return `${context}${limits}${todoList}`;
     };
 
     const paintLive = () => {
         if (!C) return;
         const markup = liveHtml();
-        C.liveRoots = [...document.querySelectorAll('[data-p-live]')];
-        C.liveRoots.forEach((el) => paint(el, markup));
+        document.querySelectorAll('[data-p-live]').forEach((el) => paint(el, markup));
     };
 
     const slash = {
