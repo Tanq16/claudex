@@ -1,13 +1,13 @@
 # Presets
 
-A preset is a directory of skills, `AGENTS.md` rules, and MCP servers that claudex applies to a project. claudex ships none, so every preset is one you write or track. The new-session dialog and a project's Presets panel list every preset claudex finds.
+A preset is a directory of skills, `AGENTS.md` rules, and MCP servers, kept in a git repository. claudex ships none. A project gets presets only through Apply presets on its project page, and a project that never applies any keeps whatever its folder already has.
 
 ## Layout
 
 ```
 go-strict/
 ├── preset.yaml          required
-├── AGENTS.partial.md    optional, rules for the project's AGENTS.md
+├── AGENTS.partial.md    optional, rules for the project's AGENTS.md and CLAUDE.md
 ├── skills/              optional, one directory per skill
 │   └── go-errors/
 │       └── SKILL.md
@@ -18,39 +18,64 @@ go-strict/
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `name` | the directory name | The preset's name. A preset pulled from a repository installs under this name. |
-| `description` | empty | One line shown beside the name in the dialog and in Settings. |
-| `skills` | every directory under `skills/` holding a `SKILL.md` | The skills to copy. A listed skill with no `skills/<skill>/SKILL.md` makes the preset invalid. |
+| `name` | the directory name | The preset's name. A pulled preset installs under this name. |
+| `description` | empty | One line shown in the Apply presets dialog and in Settings. |
 
-A preset's directory name, and the `name` of a pulled preset, take lowercase letters, digits, and single hyphens, up to 64 characters.
+Every `skills/<name>/` holding a `SKILL.md` ships, and claudex ignores any other key, including `skills`. A preset's `name` takes lowercase letters, digits, and single hyphens, up to 64 characters.
 
-## Where claudex finds presets
+## Adding presets
 
-| Source | Location | Listed as |
-|--------|----------|-----------|
-| Local | `~/.config/claudex/presets/<name>/` | `<name>` |
-| Tracked repository | `~/.config/claudex/remote-presets/<owner>-<repo>/<name>/` | `<owner>-<repo>/<name>` |
+Settings, Presets, Track takes `owner/repo` or a git URL, with an optional preset path. The copy lands in `~/.config/claudex/remote-presets/<owner>-<repo>/<name>/` and is listed as `<owner>-<repo>/<name>`. The `<owner>-<repo>` slug is both names lowercased, with each run of other characters turned into one hyphen.
 
-- **A local preset** is any directory under `~/.config/claudex/presets/` holding a `preset.yaml`.
-- **A tracked repository** is added under Settings, Presets, as `owner/repo` or a git URL, with an optional preset path. The `<owner>-<repo>` slug is both names lowercased, with each run of other characters turned into one hyphen.
-
-How a repository's presets are found:
-
-- **Without a path:** the repository root is the preset when it holds a `preset.yaml`. Otherwise every directory one level under the root that holds one is a preset. Each pull replaces the whole slug directory, so a preset deleted upstream disappears.
-- **With a path:** only the preset at that path, relative to the repository root, is pulled and replaced.
-- **Updates:** claudex pulls a tracked repository again before every apply that uses one of its presets, and applies the copy it already has when that pull fails. Update now pulls on demand.
+- **One preset per Track:** without a path, the repository root must hold the `preset.yaml`. Otherwise the path names the preset's directory, relative to the repository root. A repository holding several presets takes one Track for each.
+- **Updates:** Update now is the only step that pulls. It replaces only that preset's copy, and a preset renamed upstream replaces its old copy under the new name. Apply presets always uses the copy already under `remote-presets/`.
+- **Removal:** Remove deletes the local copy. Projects keep the files already applied.
 - **Access:** pulling runs `git clone`, so a private repository works with the git credentials already on the machine.
 
-## What applying does
+## Variables
 
-- **Layout:** every apply links `CLAUDE.md` to `AGENTS.md` and `.claude/skills` to `.agents/skills`.
-- **Skills:** each skill is copied into the project at `.agents/skills/<skill>`, with a `.claudex` file naming its preset. Applying again replaces the copy, so an edit to a preset reaches a project on that project's next apply.
-- **Older files:** a path the layout needs that holds something claudex did not write is an older file. Examples are a hand-written `CLAUDE.md` and a skill directory with no `.claudex` file under a name a selected preset ships. Launching or applying lists the older files and replaces them once you confirm.
-- **Untracked directories:** launching or tracking a directory claudex does not track yet replaces its whole AI layout, which is `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/`, and `.mcp.json`. A layout claudex wrote is kept. A clone from `gh` has it replaced without asking.
-- **Resume file:** a replacement that would delete `.agents/session-resume/resume.md` stashes it first. It comes back after the presets apply when the launch keeps it, and otherwise the project page offers Restore. A clone keeps it.
-- **Rules:** `AGENTS.partial.md` becomes its own section of the project's `AGENTS.md`, between `<!-- claudex:preset:<listed name> -->` and `<!-- /claudex:preset -->`. Applying again replaces the section in place.
-- **MCP servers:** `mcp.json` uses the `.mcp.json` shape, `{"mcpServers": {...}}`. Its servers merge into the project's `.mcp.json`, and a server with the same name replaces the one already there.
-- **Removal:** unchecking a preset deletes its section and its skill copies. It also deletes each of its MCP servers whose entry still matches the preset's. Unchecking every preset leaves the layout in place.
-- **Cleanup:** every apply removes copies of skills their preset no longer lists. A skill symlink from an older claudex is replaced by a copy, or removed once its target is gone.
+Settings, Variables holds named values in `~/.config/claudex/variables.json`, a file only you can read. A preset's `mcp.json` uses one as `${NAME}`, and apply fills it into the written `.mcp.json`.
 
-In a git repository, `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/skills`, and `.mcp.json` go into `.git/info/exclude`, so none of them shows in `git status`.
+- **Names:** letters, digits, and underscores, not starting with a digit.
+- **Filling:** values go into parsed JSON strings, so a value holding quotes or backslashes still writes valid JSON. Any other form, such as `${NAME:-default}`, is left as written.
+- **Missing:** a placeholder with no variable stops the apply and names the variable.
+- **Changes:** a new value reaches a project on its next apply. The written `.mcp.json` holds the real value and stays out of git through the exclude block.
+
+## Applying presets
+
+Apply presets on a project page opens a dialog. Nothing is ticked, because nothing records what a project applied. The number beside a picked preset is its place in the order.
+
+The dialog lists which paths apply writes already exist and whether the claudex block is in `.git/info/exclude`. When any path exists, it offers a choice:
+
+- **Preserve** zips the existing paths into `.agents/old-ai-files-<time>.zip`, then replaces them.
+- **Discard** deletes them, then replaces them.
+
+Neither follows a symlink out of the project: Preserve stores a symlink in the zip as a link, and Discard removes it as a link. A running chat loads the new files after a restart, which the dialog offers once the apply succeeds.
+
+Apply writes:
+
+- **`AGENTS.md` and `CLAUDE.md`:** two real files with the same content, the selected presets' `AGENTS.partial.md` joined in the order picked.
+- **`.agents/skills/` and `.claude/skills/`:** two real copies, rebuilt from every skill in the selected presets.
+- **`.mcp.json`:** the selected presets' `mcp.json` servers with variables filled in, or an empty `mcpServers` object when none ship any.
+- **`.git/info/exclude`:** the claudex block, which hides all of the above and the rest of `.agents/` from `git status`. A folder outside a git repository has no exclude file.
+
+`.agents/session-resume/` and earlier old-files zips stay untouched. A re-apply is the update: it lists claudex's own earlier files as existing, and Discard replaces them.
+
+### Duplicate skills
+
+The first picked preset keeps a skill's folder name. A later picked preset's skill with the same folder name is written as `<skill>-<preset>` in both skills folders, and the `name:` in that copy's `SKILL.md` frontmatter is rewritten to match. Claude Code and Antigravity then both list both skills. The success message names every renamed skill.
+
+### What stops an apply
+
+Each of these stops the apply before anything is written, and the message names what to fix:
+
+- Two picked presets define an MCP server with the same name.
+- A `${NAME}` placeholder has no variable.
+- A renamed skill folder is already taken or runs past 64 characters.
+- `.agents` or `.claude` in the project is a symlink or a file.
+
+## Clean
+
+Clean deletes exactly what apply writes plus the claudex block in `.git/info/exclude`. `.agents/` and `.claude/` go only when left empty, so the resume file and old-files zips stay, and they show in `git status` once the block is gone.
+
+The Clean button shows only when `AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.claude/skills/`, and `.mcp.json` all exist and, in a git repository, the claudex block is present.

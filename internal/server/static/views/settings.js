@@ -3,7 +3,7 @@ views.settings = (() => {
         { id: 'accounts', label: 'Accounts', icon: 'users-round' },
         { id: 'defaults', label: 'Defaults', icon: 'sliders-horizontal' },
         { id: 'presets', label: 'Presets', icon: 'package' },
-        { id: 'mcp', label: 'MCP library', icon: 'server' },
+        { id: 'variables', label: 'Variables', icon: 'variable' },
     ];
 
     const s = {
@@ -32,7 +32,6 @@ views.settings = (() => {
     const groupHeader = (title, count, extra = '') => `<header class="flex items-center gap-2 px-1">
         <h3 class="flex-1 ${ui.cls.label}">${title}${count === undefined ? '' : ` <span class="tabular-nums text-overlay0">${count}</span>`}</h3>${extra}
     </header>`;
-    const commandLine = (m) => [m.command, ...(m.args || [])].map((a) => (/[\s'"]/.test(a) ? `'${a}'` : a)).join(' ');
 
     const compliance = (a) => {
         if (!a.settingsFound) return { tone: 'red', icon: 'file-x-corner', text: 'settings.json missing' };
@@ -49,7 +48,7 @@ views.settings = (() => {
     const agyAttention = () => Boolean(s.data?.antigravity?.installed && agyCompliance(s.data.antigravity).tone !== 'green');
 
     const counts = () => ({
-        ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.local.length + s.data.presets.remote.length, mcp: s.data.mcpLibrary.length } : {}),
+        ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.length, variables: s.data.variables.length } : {}),
         ...(s.defaults ? { defaults: s.defaults.rows.filter((r) => r.active).length } : {}),
     });
 
@@ -230,7 +229,7 @@ views.settings = (() => {
                 ${groupHeader(g ? `<span class="font-mono normal-case tracking-normal">${esc(g)}</span>` : 'General', groups.get(g).length, g === 'env' ? envAdd : '')}
                 <ul class="flex flex-col">${groups.get(g).map((r) => keyRow(r, g)).join('')}</ul>
             </section>`).join('')
-            : ui.empty({ icon: q ? 'search-x' : 'sliders-horizontal', title: q ? 'No matching keys' : 'No active keys', action: q ? '' : ui.button('Add key', { icon: 'plus', action: 'settings-default-add' }) });
+            : ui.empty({ icon: q ? 'search-x' : 'sliders-horizontal', title: q ? 'No matching keys' : 'No active keys', action: q ? '' : ui.button('Add key', { icon: 'plus', action: 'settings-default-add' }), fill: false });
     };
 
     const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
@@ -265,14 +264,6 @@ views.settings = (() => {
         host.innerHTML = keysView(s.defaults);
         ui.icons(host);
     };
-
-    const localCard = (p) => `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
-        <header class="flex items-center gap-3">
-            ${ui.tile('folder', 'neutral')}
-            <h4 class="min-w-0 flex-1 truncate font-display font-medium text-text">${esc(p.name)}</h4>
-        </header>
-        <p class="text-sm text-subtext0">${esc(p.description)}</p>
-    </li>`;
 
     const remoteCard = (p) => {
         const attrs = `data-name="${esc(p.name)}"`;
@@ -314,55 +305,39 @@ views.settings = (() => {
     };
 
     const presetsBody = () => {
-        const { local, remote } = s.data.presets;
-        return `${local.length ? `<section class="flex flex-col gap-2">
-            ${groupHeader('Local', local.length)}
-            <ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${local.map(localCard).join('')}</ul>
-        </section>` : ''}
-        <section class="flex flex-col gap-2">
-            ${groupHeader('Tracked from GitHub', remote.length)}
+        const list = s.data.presets;
+        return `<section class="flex flex-col gap-2">
+            ${groupHeader('Tracked from GitHub', list.length)}
             ${trackForm()}
-            ${remote.length
-                ? `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${remote.map(remoteCard).join('')}</ul>`
-                : ui.empty({ icon: 'package-open', title: 'No tracked presets', hint: 'Presets tracked from a GitHub repository show up here and in the new-session modal.', fill: false })}
+            ${list.length
+                ? `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${list.map(remoteCard).join('')}</ul>`
+                : ui.empty({ icon: 'package-open', title: 'No tracked presets', hint: 'Presets tracked from a GitHub repository show up here.', fill: false })}
         </section>`;
     };
 
-    const mcpCard = (m) => {
-        const http = m.transport === 'http';
-        const secrets = Object.entries((http ? m.headers : m.env) || {});
-        const shown = s.revealed.has(m.name);
-        const deleting = busy(`mcp:${m.name}`);
-        const attrs = `data-name="${esc(m.name)}"`;
-        return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
-            <header class="flex items-center gap-3">
-                ${ui.tile('plug', 'neutral')}
-                <h4 class="min-w-0 flex-1 truncate font-display font-medium text-text">${esc(m.name)}</h4>
-                ${ui.chip(m.transport, { icon: http ? 'globe' : 'square-terminal', mono: true })}
-            </header>
-            <p class="rounded-xl bg-surface0/50 px-3 py-2 font-mono text-xs leading-relaxed break-all text-subtext1">${esc(http ? m.url : commandLine(m))}</p>
-            ${secrets.length ? `<section class="flex flex-col gap-1.5">
-                <header class="flex items-center gap-2 pl-1">
-                    <h5 class="flex flex-1 items-center gap-1.5 ${ui.cls.label}">${icon('key-round', 'size-3.5')}${http ? 'Headers' : 'Env'}</h5>
-                    ${ui.iconButton(shown ? 'eye-off' : 'eye', { tip: shown ? 'Hide secrets' : 'Reveal secrets', size: 'sm', action: 'settings-mcp-reveal', attrs })}
-                </header>
-                <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-xl bg-surface0/50 px-3 py-2 font-mono text-xs">
-                    ${secrets.map(([k, v]) => `<dt class="text-overlay1">${esc(k)}</dt><dd class="break-all ${shown ? 'text-text' : 'tracking-widest text-overlay0'}">${shown ? esc(v) : '••••••••••••'}</dd>`).join('')}
-                </dl>
-            </section>` : `<p class="flex items-center gap-1.5 px-1 text-xs text-overlay1">${icon('key-round', 'size-3.5')}No ${http ? 'headers' : 'env'} set</p>`}
-            <footer class="mt-auto flex items-center justify-end gap-1">
-                ${ui.button('Edit', { icon: 'pencil', size: 'sm', variant: 'ghost', action: 'settings-mcp-edit', disabled: deleting, attrs })}
-                ${ui.iconButton(deleting ? 'loader-circle' : 'trash-2', { tip: 'Delete', variant: 'danger', size: 'sm', action: 'settings-mcp-delete', spin: deleting, disabled: deleting, attrs })}
-            </footer>
+    const variableRow = (v) => {
+        const shown = s.revealed.has(v.name);
+        const deleting = busy(`var:${v.name}`);
+        const attrs = `data-name="${esc(v.name)}"`;
+        return `<li class="group flex items-center gap-3 ${ui.cls.row} py-2 pr-2 pl-3">
+            <span class="min-w-0 flex-1">
+                <span class="block font-mono text-sm ${ui.cls.rowText} text-text">${esc(v.name)}</span>
+                <span class="block font-mono text-xs ${shown ? 'break-all text-subtext1' : 'tracking-widest text-overlay0'}">${shown ? (v.value === '' ? '<span class="tracking-normal text-overlay1">empty</span>' : esc(v.value)) : '••••••••••••'}</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-1 ${ui.cls.reveal}">
+                ${ui.iconButton(shown ? 'eye-off' : 'eye', { tip: shown ? 'Hide value' : 'Show value', size: 'sm', action: 'settings-var-reveal', attrs })}
+                ${ui.iconButton('pencil', { tip: 'Edit', size: 'sm', action: 'settings-var-edit', disabled: deleting, attrs })}
+                ${ui.iconButton(deleting ? 'loader-circle' : 'trash-2', { tip: 'Delete', variant: 'danger', size: 'sm', action: 'settings-var-delete', spin: deleting, disabled: deleting, attrs })}
+            </span>
         </li>`;
     };
 
-    const mcpBody = () => {
-        const list = s.data.mcpLibrary;
+    const variablesBody = () => {
+        const list = s.data.variables;
         if (!list.length) {
-            return ui.empty({ icon: 'server-off', title: 'No MCP servers', hint: 'Servers added here can be picked when starting a session or added to a running project.', action: ui.button('Add server', { icon: 'plus', action: 'settings-mcp-add' }) });
+            return ui.empty({ icon: 'variable', title: 'No variables', hint: 'A preset\'s <span class="font-mono text-subtext0">mcp.json</span> reads a variable as <span class="font-mono text-subtext0">${NAME}</span> when presets are applied.', action: ui.button('Add variable', { icon: 'plus', action: 'settings-var-add' }) });
         }
-        return `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${list.map(mcpCard).join('')}</ul>`;
+        return `<ul class="flex flex-col gap-1">${list.map(variableRow).join('')}</ul>`;
     };
 
     const body = (id) => {
@@ -371,14 +346,14 @@ views.settings = (() => {
             return ui.empty({ icon: 'circle-alert', title: 'Could not load settings', hint: esc(s.error), action: ui.button('Retry', { icon: 'refresh-cw', action: 'settings-retry' }) });
         }
         if (!s.data) return `<p class="flex flex-1 items-center justify-center text-overlay1">${icon('loader-circle', 'size-5 animate-spin')}</p>`;
-        return { accounts: accountsBody, presets: presetsBody, mcp: mcpBody }[id]();
+        return { accounts: accountsBody, presets: presetsBody, variables: variablesBody }[id]();
     };
 
     const panel = (x) => `<section aria-labelledby="settings-${x.id}" class="${x.id === s.section ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col rounded-3xl bg-mantle 3xl:flex">
         <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-4 md:px-6 md:pt-6">
             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-text">${icon(x.icon)}</span>
             <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
-            ${x.id === 'mcp' && s.data?.mcpLibrary.length ? ui.button('Add server', { icon: 'plus', size: 'sm', action: 'settings-mcp-add', collapse: true }) : ''}
+            ${x.id === 'variables' && s.data?.variables.length ? ui.button('Add variable', { icon: 'plus', size: 'sm', action: 'settings-var-add', collapse: true }) : ''}
             ${x.id === 'defaults' ? `${ui.iconButton(busy('schema') ? 'loader-circle' : 'cloud-download', { tip: 'Refresh upstream schema', size: 'sm', variant: 'secondary', action: 'settings-schema-refresh', spin: busy('schema'), disabled: busy('schema') })}
                 ${ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true })}` : ''}
         </header>
@@ -477,147 +452,57 @@ views.settings = (() => {
         render();
     };
 
-    const field = (label, name, value, placeholder) => ui.field(label, ui.input({ name: `mcp-${name}`, value, placeholder, mono: true, attrs: `data-field="${name}"` }));
-
-    const rowList = (list, title, noun, rows) => {
-        const pair = list !== 'args';
-        const keyHint = { headers: 'Authorization', env: 'API_KEY' }[list];
-        return `<section class="flex flex-col gap-2">
-            <header class="flex items-center gap-2 pl-1">
-                <h3 class="flex-1 ${ui.cls.label}">${title}</h3>
-                ${ui.button(`Add ${noun}`, { icon: 'plus', size: 'sm', variant: 'ghost', action: 'settings-mcp-row-add', attrs: `data-list="${list}"` })}
-            </header>
-            ${rows.length ? `<ul class="flex flex-col gap-2">${rows.map((row, i) => `<li class="flex items-center gap-2">
-                ${pair
-                    ? `<input name="mcp-${list}-${i}-0" data-field="${list}.${i}.0" value="${esc(row[0])}" placeholder="${keyHint}" aria-label="${noun} name" autocomplete="off" spellcheck="false" class="${ui.cls.input} min-w-0 flex-[2] font-mono">
-                       <input name="mcp-${list}-${i}-1" data-field="${list}.${i}.1" value="${esc(row[1])}" placeholder="value" aria-label="${noun} value" autocomplete="off" spellcheck="false" class="${ui.cls.input} min-w-0 flex-[3] font-mono">`
-                    : `<input name="mcp-${list}-${i}" data-field="${list}.${i}" value="${esc(row)}" placeholder="argument ${i + 1}" aria-label="Argument ${i + 1}" autocomplete="off" spellcheck="false" class="${ui.cls.input} min-w-0 flex-1 font-mono">`}
-                ${ui.iconButton('x', { tip: `Remove ${noun}`, size: 'sm', action: 'settings-mcp-row-remove', attrs: `data-list="${list}" data-index="${i}"` })}
-            </li>`).join('')}</ul>` : `<p class="px-1 text-xs text-overlay1">None</p>`}
-        </section>`;
-    };
-
-    const renderFields = () => {
-        const ed = s.editor;
-        const target = ed.form.querySelector('[data-mcp-fields]');
-        target.innerHTML = ed.transport === 'http'
-            ? `${field('URL', 'url', ed.url, 'https://mcp.example.com/mcp')}${rowList('headers', 'Headers', 'header', ed.headers)}`
-            : `${field('Command', 'command', ed.command, 'npx')}${rowList('args', 'Arguments', 'argument', ed.args)}${rowList('env', 'Environment', 'variable', ed.env)}`;
-        ui.icons(target);
-    };
-
-    const renderFooter = () => {
-        const ed = s.editor;
-        const footer = ed.modal.el.querySelector('[data-modal-footer]');
-        footer.innerHTML = `${ui.button('Cancel', { variant: 'ghost', action: 'settings-mcp-cancel' })}
-            ${ui.button(ed.saving ? 'Saving' : 'Save', { icon: ed.saving ? 'loader-circle' : 'check', spin: ed.saving, disabled: ed.saving, variant: 'primary', type: 'submit', attrs: 'form="settings-mcp-form"' })}`;
-        ui.icons(footer);
-    };
-
-    const showErrors = () => {
-        for (const key of ['name', 'url', 'command']) {
-            const input = s.editor.form.querySelector(`[data-field="${key}"]`);
-            if (input) ui.invalid(input, s.editor.errors[key] || '');
-        }
-    };
-
-    const validate = (ed) => {
-        const errors = {};
-        const name = ed.name.trim();
-        if (!name) errors.name = 'Name is required';
-        else if (name !== ed.prev && s.data.mcpLibrary.some((m) => m.name === name)) errors.name = `${name} already exists`;
-        if (ed.transport === 'http' && !/^https?:\/\/\S+$/.test(ed.url.trim())) errors.url = 'Enter an http or https URL';
-        if (ed.transport === 'stdio' && !ed.command.trim()) errors.command = 'Command is required';
-        return errors;
-    };
-
-    const save = async () => {
-        const ed = s.editor;
-        if (!ed || ed.saving) return;
-        ed.errors = validate(ed);
-        showErrors();
-        const invalid = Object.keys(ed.errors)[0];
-        if (invalid) {
-            ed.form.querySelector(`[data-field="${invalid}"]`)?.focus();
-            return;
-        }
-        const pairs = (rows) => Object.fromEntries(rows.map(([k, v]) => [k.trim(), v]).filter(([k]) => k));
-        const name = ed.name.trim();
-        const entry = ed.transport === 'http'
-            ? { name, transport: 'http', url: ed.url.trim(), headers: pairs(ed.headers) }
-            : { name, transport: 'stdio', command: ed.command.trim(), args: ed.args.filter((a) => a !== ''), env: pairs(ed.env) };
-        ed.saving = true;
-        renderFooter();
-        const res = await app.act('Save MCP server', () => api.saveMcp(entry, ed.prev ?? undefined), { success: `${name} saved` });
-        await s.loading;
-        if (res.ok) {
-            if (ed.prev && ed.prev !== name && s.revealed.delete(ed.prev)) s.revealed.add(name);
-            ed.modal.close();
-            render();
-        } else {
-            ed.saving = false;
-            renderFooter();
-        }
-    };
-
-    const openEditor = (entry) => {
-        const rows = (o) => {
-            const r = Object.entries(o || {});
-            return r.length ? r : [['', '']];
-        };
-        const ed = {
-            prev: entry?.name ?? null,
-            name: entry?.name ?? '',
-            transport: entry?.transport ?? 'http',
-            url: entry?.url ?? '',
-            headers: rows(entry?.headers),
-            command: entry?.command ?? '',
-            args: entry?.args?.length ? [...entry.args] : [''],
-            env: rows(entry?.env),
-            errors: {},
-            saving: false,
-        };
-        s.editor = ed;
-        ed.modal = ui.modal.open({
-            title: entry ? `Edit ${entry.name}` : 'Add MCP server',
-            icon: 'server',
-            body: `<form id="settings-mcp-form" data-form="mcp" novalidate class="flex flex-col gap-5 pt-1">
-                ${field('Name', 'name', ed.name, 'github')}
-                ${ui.field('Transport', `<span>${ui.segmented({ name: 'mcp-transport', value: ed.transport, options: [{ value: 'http', label: 'HTTP', icon: 'globe' }, { value: 'stdio', label: 'stdio', icon: 'square-terminal' }] })}</span>`, { group: true })}
-                <div data-mcp-fields class="flex flex-col gap-5"></div>
+    const openVariable = (v) => {
+        let saving = false;
+        const m = ui.modal.open({
+            title: v ? `Edit ${v.name}` : 'Add variable',
+            icon: 'variable',
+            size: 'sm',
+            body: `<form id="settings-var-form" novalidate class="flex flex-col gap-4 pt-1">
+                ${ui.field('Name', ui.input({ name: 'var-name', value: v?.name ?? '', placeholder: 'GITHUB_TOKEN', mono: true }))}
+                ${ui.field('Value', ui.input({ name: 'var-value', value: v?.value ?? '', type: 'password', mono: true }))}
             </form>`,
             footer: ' ',
             onClose: () => {
-                if (s.editor === ed) s.editor = null;
+                if (s.editor === m) s.editor = null;
             },
         });
-        ed.form = ed.modal.el.querySelector('[data-form="mcp"]');
-        renderFields();
+        s.editor = m;
+        const form = m.el.querySelector('form');
+        const nameInput = form.querySelector('[data-name="var-name"]');
+        const footer = m.el.querySelector('[data-modal-footer]');
+        const renderFooter = () => {
+            footer.innerHTML = `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}
+                ${ui.button(saving ? 'Saving' : 'Save', { icon: saving ? 'loader-circle' : 'check', spin: saving, disabled: saving, variant: 'primary', type: 'submit', attrs: 'form="settings-var-form"' })}`;
+            ui.icons(footer);
+        };
         renderFooter();
-        ui.icons(ed.modal.el);
-        ed.form.addEventListener('submit', (e) => {
+        footer.addEventListener('click', (e) => {
+            if (e.target.closest('[data-close]')) m.close();
+        });
+        form.addEventListener('input', (e) => {
+            if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target);
+        });
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            save();
-        });
-        ed.modal.el.addEventListener('ui-change', (e) => {
-            if (e.detail.name !== 'mcp-transport') return;
-            ed.transport = e.detail.value;
-            ed.errors = {};
-            renderFields();
-        });
-        ed.modal.el.addEventListener('input', (e) => {
-            const key = e.target.dataset.field;
-            if (!key) return;
-            const [list, i, j] = key.split('.');
-            if (i === undefined) ed[list] = e.target.value;
-            else if (j === undefined) ed[list][i] = e.target.value;
-            else ed[list][i][j] = e.target.value;
-            if (ed.errors[key]) {
-                delete ed.errors[key];
-                showErrors();
+            if (saving) return;
+            const name = nameInput.value.trim();
+            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return ui.invalid(nameInput, 'Use letters, digits, and underscores, starting with a letter or underscore');
+            if (name !== v?.name && s.data.variables.some((x) => x.name === name)) return ui.invalid(nameInput, `${name} already exists`);
+            saving = true;
+            renderFooter();
+            const res = await app.act('Save variable', () => api.saveVariable(name, form.querySelector('[data-name="var-value"]').value, v?.name), { success: `${name} saved; apply presets again to use it` });
+            await s.loading;
+            if (res.ok) {
+                if (v && v.name !== name && s.revealed.delete(v.name)) s.revealed.add(name);
+                m.close();
+                render();
+            } else {
+                saving = false;
+                renderFooter();
             }
         });
-        if (!ui.media.mobile()) ed.form.querySelector('[data-field="name"]').focus();
+        if (!ui.media.mobile()) nameInput.focus();
     };
 
     const valueField = (kind, value, options) => {
@@ -994,57 +879,43 @@ views.settings = (() => {
 
     ui.on('settings-preset-update', (el) => {
         const name = el.dataset.name;
-        run(`update:${name}`, 'Update preset', () => api.updateRemotePreset(name), `${name} is up to date`);
+        run(`update:${name}`, 'Update preset', () => api.updateRemotePreset(name), (r) => `${r.name} is up to date`);
     });
 
     ui.on('settings-preset-remove', async (el) => {
         const name = el.dataset.name;
-        const preset = s.data.presets.remote.find((p) => p.name === name);
+        const preset = s.data.presets.find((p) => p.name === name);
         const ok = await ui.confirm({
             title: `Stop tracking ${name}?`,
             icon: 'trash-2',
             danger: true,
             confirmLabel: 'Remove',
-            message: `Applying presets no longer pulls <span class="font-mono text-text">${esc(name)}</span> from <span class="font-mono text-text">${esc(preset.repo)}</span>, and the new-session modal stops offering it.`,
+            message: `Deletes the local copy of <span class="font-mono text-text">${esc(name)}</span>${preset.repo ? ` pulled from <span class="font-mono text-text">${esc(preset.repo)}</span>` : ''}. Projects keep the files already applied.`,
         });
         if (ok) await run(`remove:${name}`, 'Remove preset', () => api.removeRemotePreset(name), `Stopped tracking ${name}`);
     });
 
-    ui.on('settings-mcp-add', () => openEditor(null));
-    ui.on('settings-mcp-edit', (el) => openEditor(s.data.mcpLibrary.find((m) => m.name === el.dataset.name)));
-    ui.on('settings-mcp-cancel', () => s.editor?.modal.close());
+    ui.on('settings-var-add', () => openVariable(null));
+    ui.on('settings-var-edit', (el) => openVariable(s.data.variables.find((v) => v.name === el.dataset.name)));
 
-    ui.on('settings-mcp-reveal', (el) => {
+    ui.on('settings-var-reveal', (el) => {
         const name = el.dataset.name;
         if (!s.revealed.delete(name)) s.revealed.add(name);
         render();
     });
 
-    ui.on('settings-mcp-delete', async (el) => {
+    ui.on('settings-var-delete', async (el) => {
         const name = el.dataset.name;
         const ok = await ui.confirm({
             title: `Delete ${name}?`,
             icon: 'trash-2',
             danger: true,
             confirmLabel: 'Delete',
-            message: `Removes <span class="font-mono text-text">${esc(name)}</span> and its stored credentials from the library.`,
+            message: `Removes <span class="font-mono text-text">${esc(name)}</span> and its value. A <span class="font-mono text-text">.mcp.json</span> already written keeps the value until presets are applied again.`,
         });
         if (!ok) return;
-        const res = await run(`mcp:${name}`, 'Delete MCP server', () => api.deleteMcp(name), `${name} deleted`);
+        const res = await run(`var:${name}`, 'Delete variable', () => api.deleteVariable(name), `${name} deleted`);
         if (res.ok) s.revealed.delete(name);
-    });
-
-    ui.on('settings-mcp-row-add', (el) => {
-        const ed = s.editor;
-        const list = el.dataset.list;
-        ed[list].push(list === 'args' ? '' : ['', '']);
-        renderFields();
-        ed.form.querySelector(`[data-field="${list}.${ed[list].length - 1}${list === 'args' ? '' : '.0'}"]`)?.focus();
-    });
-
-    ui.on('settings-mcp-row-remove', (el) => {
-        s.editor[el.dataset.list].splice(Number(el.dataset.index), 1);
-        renderFields();
     });
 
     return {
@@ -1105,7 +976,7 @@ views.settings = (() => {
         unmount() {
             s.listeners.forEach(([type, fn]) => s.el.removeEventListener(type, fn));
             s.listeners = [];
-            s.editor?.modal.close();
+            s.editor?.close();
             s.el = null;
         },
     };

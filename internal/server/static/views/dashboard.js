@@ -1,8 +1,7 @@
 views.dashboard = {
-    local: { tab: 'active', filter: '', busy: new Map(), dirs: null },
+    local: { tab: 'active', filter: '', busy: new Map() },
     root: null,
     shape: null,
-    dirSeq: 0,
 
     mount(el) {
         el.innerHTML = `<section class="flex h-full flex-col gap-3 md:gap-4">
@@ -26,35 +25,20 @@ views.dashboard = {
 
     update() {
         this.paint();
-        this.loadDirs();
-    },
-
-    async loadDirs() {
-        const seq = ++this.dirSeq;
-        let dirs;
-        try {
-            dirs = await api.directories();
-        } catch (err) {
-            ui.toast(`Untracked directories failed to load: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
-            return;
-        }
-        if (seq !== this.dirSeq || !this.root) return;
-        this.local.dirs = dirs;
-        this.paint();
     },
 
     paint() {
         if (!this.root || !store.state) return;
         const { projects } = store.state;
         this.renderHeader();
-        const shape = projects.length || this.local.dirs?.length ? 'full' : 'empty';
+        const shape = projects.length ? 'full' : 'empty';
         if (shape !== this.shape) {
             this.shape = shape;
             this.renderBody();
         }
         if (shape === 'full') {
             this.renderActive();
-            this.renderTracked();
+            this.renderInactive();
         }
         ui.icons(this.root);
     },
@@ -76,7 +60,7 @@ views.dashboard = {
             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-mantle text-mauve"><i data-lucide="folder-tree" class="size-5"></i></span>
             <div class="min-w-0 flex-1">
                 <h1 class="truncate font-mono text-sm text-text">${ui.esc(root)}</h1>
-                <p class="truncate text-xs text-overlay1">${projects.length} tracked ${projects.length === 1 ? 'directory' : 'directories'}${this.multiAccount() ? ` across ${accounts.length} accounts` : ''}</p>
+                <p class="truncate text-xs text-overlay1">${fmt.plural(projects.length, 'project')}${this.multiAccount() ? ` across ${accounts.length} accounts` : ''}</p>
             </div>
             ${projects.length ? `<span class="hidden items-center gap-2 md:flex">
                 ${ui.chip(`${active} active`, { tone: active ? 'green' : 'neutral', icon: 'activity' })}
@@ -89,7 +73,7 @@ views.dashboard = {
                 ground: true,
                 options: [
                     { value: 'active', label: 'Active', icon: 'activity', count: active },
-                    { value: 'tracked', label: 'Inactive', icon: 'folders', count: inactive },
+                    { value: 'inactive', label: 'Inactive', icon: 'folders', count: inactive },
                 ],
             })}</span>` : ''}`;
     },
@@ -100,8 +84,8 @@ views.dashboard = {
             body.className = 'min-h-0 flex-1 rounded-3xl bg-mantle';
             body.innerHTML = ui.empty({
                 icon: 'folder-plus',
-                title: 'Nothing tracked yet',
-                hint: `Start a session in a directory under <span class="font-mono text-subtext0">${ui.esc(store.state.root)}</span>. Claudex tracks every directory it bootstraps, applies presets to, or launches in.`,
+                title: 'No projects yet',
+                hint: `Every folder under <span class="font-mono text-subtext0">${ui.esc(store.state.root)}</span> is a project. Start a session in a new one.`,
                 action: ui.button('New session', { icon: 'plus', variant: 'primary', action: 'new-session' }),
             });
             return;
@@ -117,7 +101,7 @@ views.dashboard = {
                     <ul data-list="active" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))]"></ul>
                 </div>
             </section>
-            <section data-region="tracked" class="flex min-h-0 flex-col rounded-3xl bg-mantle">
+            <section data-region="inactive" class="flex min-h-0 flex-col rounded-3xl bg-mantle">
                 <header class="flex shrink-0 flex-col gap-3 p-3 md:p-4 md:pb-3">
                     <h2 class="px-1 font-display text-[16px] font-medium text-text max-md:hidden">Inactive</h2>
                     <div class="relative">
@@ -126,14 +110,14 @@ views.dashboard = {
                     </div>
                 </header>
                 <div data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-2 md:px-3 md:pb-3">
-                    <ul data-list="tracked" class="flex flex-col gap-1"></ul>
+                    <ul data-list="inactive" class="flex flex-col gap-1"></ul>
                 </div>
             </section>`;
         body.querySelector('[data-dash-filter]').addEventListener('input', (e) => {
             this.local.filter = e.target.value;
             body.querySelector('[data-dash-clear]').classList.toggle('hidden', !this.local.filter);
-            this.renderTracked();
-            ui.icons(body.querySelector('[data-list="tracked"]'));
+            this.renderInactive();
+            ui.icons(body.querySelector('[data-list="inactive"]'));
         });
         this.applyTab();
     },
@@ -157,11 +141,11 @@ views.dashboard = {
         const active = store.state.projects.filter((p) => p.active).sort((a, b) => b.startedAt - a.startedAt);
         list.classList.toggle('h-full', !active.length);
         if (!active.length) {
-            const tracked = store.state.projects.length;
+            const idle = store.state.projects.length;
             list.innerHTML = `<li class="col-span-full h-full rounded-3xl bg-mantle">${ui.empty({
                 icon: 'moon',
                 title: 'No active sessions',
-                hint: `${tracked} tracked ${tracked === 1 ? 'directory is' : 'directories are'} idle. Start a session from Inactive, or start something new.`,
+                hint: `${fmt.plural(idle, 'project')} ${idle === 1 ? 'is' : 'are'} idle. Start a session from Inactive, or start something new.`,
                 action: ui.button('New session', { icon: 'plus', action: 'new-session' }),
             })}</li>`;
             return;
@@ -172,7 +156,6 @@ views.dashboard = {
     card(p) {
         const busy = this.local.busy.get(p.name);
         const name = ui.esc(p.name);
-        const attached = p.mode === 'attached';
         const agy = p.agent === 'antigravity';
         const run = live.summary[p.name];
         const meta = [
@@ -184,22 +167,18 @@ views.dashboard = {
         return `<li>
             <article data-action="dash-open" data-name="${name}" class="flex h-full cursor-pointer flex-col gap-3 rounded-3xl bg-mantle p-4 transition-colors hover:bg-base ${busy ? 'opacity-70' : ''}">
                 <header class="flex items-center gap-3">
-                    ${ui.tile(agy ? 'orbit' : attached ? 'messages-square' : 'folder-git-2')}
+                    ${ui.tile(agy ? 'orbit' : 'messages-square')}
                     <div class="min-w-0 flex-1">
                         <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="${ui.cls.focus}">${name}</a></h3>
                         <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</p>
                     </div>
-                    ${attached && run ? `<span class="flex shrink-0 flex-col items-end gap-1">${live.stateChip(run.state)}${run.pending ? ui.chip(`${run.pending} pending`, { tone: 'yellow', icon: 'shield-question' }) : ''}</span>` : ''}
+                    ${run ? `<span class="flex shrink-0 flex-col items-end gap-1">${live.stateChip(run.state)}${run.pending ? ui.chip(`${run.pending} pending`, { tone: 'yellow', icon: 'shield-question' }) : ''}</span>` : ''}
                 </header>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
                     ${meta.map((m) => `<div class="min-w-0">
                         <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="${m.icon}" class="size-3.5"></i>${m.label}</dt>
                         <dd class="mt-0.5 truncate text-sm text-subtext1">${m.value}</dd>
                     </div>`).join('')}
-                    ${p.presets.length ? `<div class="col-span-2 min-w-0">
-                        <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="layers" class="size-3.5"></i>Presets</dt>
-                        <dd class="mt-1 flex flex-wrap gap-1.5">${p.presets.map((x) => ui.chip(x)).join('')}</dd>
-                    </div>` : ''}
                 </dl>
                 <footer class="mt-auto flex items-center gap-2">
                     ${ui.button(busy === 'restart' ? 'Restarting' : 'Restart', { icon: busy === 'restart' ? 'loader-circle' : 'rotate-cw', spin: busy === 'restart', size: 'sm', action: 'dash-restart', disabled: !!busy, attrs: `data-name="${name}"` })}
@@ -209,22 +188,19 @@ views.dashboard = {
         </li>`;
     },
 
-    renderTracked() {
-        const list = this.root.querySelector('[data-list="tracked"]');
+    renderInactive() {
+        const list = this.root.querySelector('[data-list="inactive"]');
         const inactive = store.state.projects.filter((p) => !p.active);
-        const untracked = this.local.dirs || [];
         const q = this.local.filter.trim();
-        const match = (items, text, recent) => (q
-            ? items.map((x) => ({ x, s: ui.fuzzy(q, text(x)) })).filter((m) => m.s >= 0).sort((a, b) => b.s - a.s || recent(b.x) - recent(a.x)).map((m) => m.x)
-            : [...items].sort((a, b) => recent(b) - recent(a)));
-        const rows = match(inactive, (p) => `${p.name} ${p.dir}`, (p) => p.lastActive);
-        const dirs = match(untracked, (d) => d.name, () => 0);
-        list.classList.toggle('h-full', !rows.length && !dirs.length);
-        if (!inactive.length && !untracked.length) {
-            list.innerHTML = `<li class="h-full">${ui.empty({ icon: 'check-check', title: 'Everything is running', hint: 'Every tracked directory has an active session.' })}</li>`;
+        const rows = q
+            ? inactive.map((p) => ({ p, s: ui.fuzzy(q, `${p.name} ${p.dir}`) })).filter((m) => m.s >= 0).sort((a, b) => b.s - a.s || b.p.lastActive - a.p.lastActive).map((m) => m.p)
+            : inactive;
+        list.classList.toggle('h-full', !rows.length);
+        if (!inactive.length) {
+            list.innerHTML = `<li class="h-full">${ui.empty({ icon: 'check-check', title: 'Everything is running', hint: 'Every project has an active session.' })}</li>`;
             return;
         }
-        if (!rows.length && !dirs.length) {
+        if (!rows.length) {
             list.innerHTML = `<li class="h-full">${ui.empty({
                 icon: 'search-x',
                 title: 'No matches',
@@ -233,18 +209,12 @@ views.dashboard = {
             })}</li>`;
             return;
         }
-        const group = (label, n) => `<li class="${ui.cls.group} flex items-center gap-2 first:pt-1">${label}${ui.count(n)}</li>`;
-        list.innerHTML = [
-            rows.length && dirs.length ? group('Tracked', rows.length) : '',
-            ...rows.map((p) => this.row(p)),
-            dirs.length ? group('Untracked', dirs.length) : '',
-            ...dirs.map((d) => this.untrackedRow(d)),
-        ].join('');
+        list.innerHTML = rows.map((p) => this.row(p)).join('');
     },
 
     row(p) {
         const name = ui.esc(p.name);
-        const exited = p.mode === 'attached' && live.summary[p.name]?.state === 'exited';
+        const exited = live.summary[p.name]?.state === 'exited';
         return `<li class="flex items-center gap-3 ${ui.cls.row} py-2.5 pr-2 pl-3">
             <span class="min-w-0 flex-1">
                 <span class="flex items-baseline gap-2">
@@ -257,25 +227,8 @@ views.dashboard = {
                     ? '<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="orbit" class="size-3 shrink-0"></i><span class="truncate">Antigravity</span></span>'
                     : this.multiAccount() ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="user-round" class="size-3 shrink-0"></i><span class="truncate">${ui.esc(this.accountLabel(p.account))}</span></span>` : ''}
             </span>
-            <span class="hidden max-w-1/2 flex-wrap justify-end gap-1.5 3xl:flex">${p.presets.map((x) => ui.chip(x)).join('')}</span>
             ${ui.iconButton('plus', { tip: 'New session', size: 'sm', variant: 'secondary', action: 'dash-new', attrs: `data-name="${name}"` })}
-            ${ui.iconButton('ellipsis-vertical', { tip: 'More', size: 'sm', action: 'dash-tracked-menu', attrs: `data-name="${name}"` })}
-        </li>`;
-    },
-
-    untrackedRow(d) {
-        const name = ui.esc(d.name);
-        const path = `${store.state.root}/${d.name}`;
-        const busy = this.local.busy.get(d.name);
-        return `<li class="flex items-center gap-3 ${ui.cls.row} py-2.5 pr-2 pl-3">
-            <i data-lucide="folder" class="size-4 shrink-0 text-overlay0"></i>
-            <span class="min-w-0 flex-1">
-                <span class="block text-sm wrap-anywhere text-subtext0">${name}</span>
-                <span class="block truncate font-mono text-xs text-overlay0" data-tip="${ui.esc(path)}" data-tip-overflow>${ui.esc(path)}</span>
-                ${d.foreign.length ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-peach"><i data-lucide="file-warning" class="size-3 shrink-0"></i><span class="truncate">${d.foreign.length} ${d.foreign.length === 1 ? 'file' : 'files'} claudex did not create</span></span>` : ''}
-            </span>
-            ${ui.iconButton(busy === 'track' ? 'loader-circle' : 'folder-plus', { tip: 'Start tracking', size: 'sm', variant: 'secondary', action: 'dash-track', spin: busy === 'track', disabled: !!busy, attrs: `data-name="${name}"` })}
-            ${ui.iconButton('plus', { tip: 'New session', size: 'sm', variant: 'secondary', action: 'dash-new-untracked', disabled: !!busy, attrs: `data-name="${name}"` })}
+            ${ui.iconButton('folder-open', { tip: 'Browse files', size: 'sm', action: 'dash-open', attrs: `data-name="${name}"` })}
         </li>`;
     },
 
@@ -298,13 +251,10 @@ ui.on('dash-restart', (el) => {
 ui.on('dash-stop', async (el) => {
     const { name } = el.dataset;
     const p = store.state.projects.find((x) => x.name === name);
-    const attached = p?.mode === 'attached';
     const ok = await ui.confirm({
         title: `Stop ${name}?`,
         icon: 'square',
-        message: attached
-            ? `This stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up.`
-            : `This closes the tmux window <span class="font-mono text-text">claudex:${ui.esc(name)}</span> and ends its Remote Control session. The conversation stays on disk, so Continue picks it up.`,
+        message: `This stops the ${p?.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up.`,
         confirmLabel: 'Stop session',
         danger: true,
     });
@@ -312,44 +262,6 @@ ui.on('dash-stop', async (el) => {
 });
 
 ui.on('dash-new', (el) => views.newSession.open({ name: el.dataset.name }));
-
-ui.on('dash-new-untracked', (el) => views.newSession.open({ name: el.dataset.name }));
-
-ui.on('dash-track', async (el) => {
-    const { name } = el.dataset;
-    const check = await app.act('Start tracking', () => api.preflight(name, []), { refresh: false });
-    if (!check.ok) return;
-    let choice = {};
-    if (check.result.old.length) {
-        choice = await oldFiles.ask({ title: `Start tracking ${name}?`, text: 'Tracking deletes these.', confirmLabel: 'Start tracking', confirmIcon: 'folder-plus', check: check.result });
-        if (!choice) return;
-    }
-    views.dashboard.run(name, 'track', 'Start tracking', () => api.track(name, choice), `${name} is tracked`);
-});
-
-ui.on('dash-tracked-menu', (el) => {
-    const { name } = el.dataset;
-    ui.menu(el, [
-        { icon: 'folder-open', label: 'Browse files', onSelect: () => app.go(`#/project/${encodeURIComponent(name)}`) },
-        '-',
-        {
-            icon: 'folder-minus',
-            label: 'Untrack',
-            hint: 'Files stay on disk',
-            danger: true,
-            onSelect: async () => {
-                const ok = await ui.confirm({
-                    title: `Untrack ${name}?`,
-                    icon: 'folder-minus',
-                    message: 'Claudex forgets this directory and removes it from the dashboard. Nothing on disk changes, and starting a session there tracks it again.',
-                    confirmLabel: 'Untrack',
-                    danger: true,
-                });
-                if (ok) app.act('Untrack', () => api.untrack(name), { success: `${name} untracked` });
-            },
-        },
-    ]);
-});
 
 ui.on('dash-clear-filter', () => {
     const input = views.dashboard.root?.querySelector('[data-dash-filter]');

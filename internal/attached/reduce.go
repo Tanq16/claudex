@@ -6,7 +6,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
-	"time"
 )
 
 const (
@@ -18,14 +17,10 @@ const (
 )
 
 type Task struct {
-	ID           string         `json:"task_id"`
-	Type         string         `json:"task_type"`
-	Description  string         `json:"description"`
-	Ambient      bool           `json:"ambient,omitzero"`
-	ToolUseID    string         `json:"tool_use_id,omitzero"`
-	WorkflowName string         `json:"workflow_name,omitzero"`
-	StartedAt    int64          `json:"startedAt,omitzero"`
-	Progress     jsontext.Value `json:"progress,omitzero"`
+	ID          string `json:"task_id"`
+	Type        string `json:"task_type"`
+	Description string `json:"description"`
+	Ambient     bool   `json:"ambient,omitzero"`
 }
 
 type Todo struct {
@@ -36,12 +31,11 @@ type Todo struct {
 }
 
 type Context struct {
-	TotalTokens  int64          `json:"totalTokens"`
-	MaxTokens    int64          `json:"maxTokens"`
-	RawMaxTokens int64          `json:"rawMaxTokens,omitzero"`
-	Percentage   float64        `json:"percentage"`
-	Model        string         `json:"model,omitzero"`
-	Categories   jsontext.Value `json:"categories,omitzero"`
+	TotalTokens int64          `json:"totalTokens"`
+	MaxTokens   int64          `json:"maxTokens"`
+	Percentage  float64        `json:"percentage"`
+	Model       string         `json:"model,omitzero"`
+	Categories  jsontext.Value `json:"categories,omitzero"`
 }
 
 type Exit struct {
@@ -53,14 +47,12 @@ type Exit struct {
 type Snapshot struct {
 	Name           string           `json:"name"`
 	Epoch          string           `json:"epoch"`
-	PID            int              `json:"pid"`
 	StartedAt      int64            `json:"startedAt"`
 	State          string           `json:"state"`
 	Turn           bool             `json:"turn"`
 	Status         string           `json:"status,omitzero"`
 	SessionID      string           `json:"sessionId,omitzero"`
 	Model          string           `json:"model,omitzero"`
-	ResolvedModel  string           `json:"resolvedModel,omitzero"`
 	Effort         string           `json:"effort,omitzero"`
 	AppliedEffort  string           `json:"appliedEffort,omitzero"`
 	PermissionMode string           `json:"permissionMode,omitzero"`
@@ -100,7 +92,6 @@ type reduced struct {
 	snap      Snapshot
 	init      jsontext.Value
 	models    []modelInfo
-	taskInfo  map[string]Task
 	todoCalls map[string]todoCall
 	pending   []pendingRequest
 }
@@ -170,40 +161,8 @@ func (r *reduced) reduce(kind string, line []byte) change {
 			Tasks []Task `json:"tasks"`
 		}
 		if json.Unmarshal(line, &m, lenient) == nil {
-			r.snap.Tasks = make([]Task, 0, len(m.Tasks))
-			for _, t := range m.Tasks {
-				r.snap.Tasks = append(r.snap.Tasks, r.enrich(t))
-			}
+			r.snap.Tasks = append([]Task{}, m.Tasks...)
 			return change{snapshot: true}
-		}
-	case "system/task_started":
-		var m struct {
-			TaskID       string `json:"task_id"`
-			ToolUseID    string `json:"tool_use_id"`
-			WorkflowName string `json:"workflow_name"`
-		}
-		if json.Unmarshal(line, &m, lenient) == nil && m.TaskID != "" {
-			info := r.taskInfo[m.TaskID]
-			info.ToolUseID, info.WorkflowName, info.StartedAt = m.ToolUseID, m.WorkflowName, time.Now().UnixMilli()
-			r.taskInfo[m.TaskID] = info
-			return change{snapshot: r.refreshTask(m.TaskID)}
-		}
-	case "system/task_progress":
-		var m struct {
-			TaskID string `json:"task_id"`
-		}
-		if json.Unmarshal(line, &m, lenient) == nil && m.TaskID != "" {
-			info := r.taskInfo[m.TaskID]
-			info.Progress = jsontext.Value(line)
-			r.taskInfo[m.TaskID] = info
-			return change{snapshot: r.refreshTask(m.TaskID)}
-		}
-	case "system/task_notification":
-		var m struct {
-			TaskID string `json:"task_id"`
-		}
-		if json.Unmarshal(line, &m, lenient) == nil {
-			delete(r.taskInfo, m.TaskID)
 		}
 	case "result":
 		if r.snap.Turn {
@@ -343,26 +302,6 @@ func (r *reduced) applyTodo(call todoCall, result jsontext.Value) bool {
 	return true
 }
 
-func (r *reduced) enrich(t Task) Task {
-	info, ok := r.taskInfo[t.ID]
-	if !ok {
-		return t
-	}
-	t.ToolUseID = cmp.Or(t.ToolUseID, info.ToolUseID)
-	t.WorkflowName = cmp.Or(t.WorkflowName, info.WorkflowName)
-	t.StartedAt, t.Progress = info.StartedAt, info.Progress
-	return t
-}
-
-func (r *reduced) refreshTask(id string) bool {
-	i := slices.IndexFunc(r.snap.Tasks, func(t Task) bool { return t.ID == id })
-	if i < 0 {
-		return false
-	}
-	r.snap.Tasks[i] = r.enrich(r.snap.Tasks[i])
-	return true
-}
-
 func (r *reduced) tasksRunning() bool {
 	return slices.ContainsFunc(r.snap.Tasks, func(t Task) bool { return !t.Ambient })
 }
@@ -379,7 +318,6 @@ func (r *reduced) resolveModel(resolved string) bool {
 	if resolved == "" {
 		return false
 	}
-	r.snap.ResolvedModel = resolved
 	alias := cmp.Or(r.snap.Model, "default")
 	if alias == resolved || len(r.models) == 0 {
 		return false

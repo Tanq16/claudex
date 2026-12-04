@@ -13,7 +13,7 @@ func (s *Server) handleHistory(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, p, err := s.tracked(st, name)
+	dir, p, err := s.project(st, name)
 	if err != nil {
 		return nil, err
 	}

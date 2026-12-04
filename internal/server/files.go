@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -19,10 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
-
-	"github.com/tanq16/claudex/internal/workspace"
 )
 
 const (
@@ -32,13 +28,7 @@ const (
 
 var skippedDirs = []string{".git", "node_modules", ".venv"}
 
-var inlineKinds = map[string]string{
-	"image/png":       "image",
-	"image/jpeg":      "image",
-	"image/gif":       "image",
-	"image/webp":      "image",
-	"application/pdf": "document",
-}
+var promptImages = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 var imageExts = []string{".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".bmp", ".avif"}
 
@@ -68,6 +58,7 @@ type treeNode struct {
 	Ignored  bool        `json:"ignored,omitzero"`
 	Lazy     bool        `json:"lazy,omitzero"`
 	Change   string      `json:"change,omitzero"`
+	Deleted  bool        `json:"deleted,omitzero"`
 	Children []*treeNode `json:"children,omitzero"`
 }
 
@@ -102,11 +93,7 @@ func classify(name string, head []byte) (kind, lang string) {
 
 func (s *Server) projectRoot(r *http.Request) (string, *os.Root, error) {
 	name := r.PathValue("name")
-	st, err := s.loadState()
-	if err != nil {
-		return "", nil, err
-	}
-	dir, _, err := s.tracked(st, name)
+	dir, err := s.projectDir(name)
 	if err != nil {
 		return "", nil, err
 	}
@@ -145,7 +132,8 @@ func (s *Server) handleTree(r *http.Request) (any, error) {
 	if dir != "." {
 		node = &treeNode{Name: path.Base(dir), Path: dir, Type: "dir", Ignored: underIgnored(dir, ignored)}
 	}
-	if err := walkTree(root, dir, node, ignored, uncommittedChanges(r.Context(), root.Name())); err != nil {
+	changes, deleted := uncommittedChanges(r.Context(), root.Name())
+	if err := walkTree(root, dir, node, ignored, changes, deletedChildren(deleted)); err != nil {
 		if dir != "." {
 			return nil, fail(http.StatusBadRequest, "%s cannot be listed: %v", query, err)
 		}
@@ -177,9 +165,23 @@ func ignoredPaths(ctx context.Context, dir string) map[string]bool {
 	return ignored
 }
 
-func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool, changes map[string]string) error {
+func deletedChildren(deleted []string) map[string]map[string]bool {
+	children := map[string]map[string]bool{}
+	for _, rel := range deleted {
+		for p, isDir := rel, false; p != "."; p, isDir = path.Dir(p), true {
+			parent := path.Dir(p)
+			if children[parent] == nil {
+				children[parent] = map[string]bool{}
+			}
+			children[parent][path.Base(p)] = isDir
+		}
+	}
+	return children
+}
+
+func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool, changes map[string]string, gone map[string]map[string]bool) error {
 	entries, err := fs.ReadDir(root.FS(), dir)
-	if err != nil {
+	if err != nil && !node.Deleted {
 		return err
 	}
 	node.Children = []*treeNode{}
@@ -198,7 +200,7 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 			child.Type = "dir"
 			if child.Ignored {
 				child.Lazy, child.Children = true, []*treeNode{}
-			} else if walkTree(root, rel, child, ignored, changes) != nil {
+			} else if walkTree(root, rel, child, ignored, changes, gone) != nil {
 				child.Children = []*treeNode{}
 			}
 		case e.Type().IsRegular():
@@ -215,6 +217,19 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 			child.Size = new(info.Size())
 		default:
 			continue
+		}
+		node.Children = append(node.Children, child)
+	}
+	for name, isDir := range gone[dir] {
+		if slices.Contains(skippedDirs, name) || slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == name }) {
+			continue
+		}
+		child := &treeNode{Name: name, Path: path.Join(dir, name), Type: "file", Ignored: node.Ignored, Change: "D", Deleted: true}
+		if isDir {
+			child.Type = "dir"
+			walkTree(root, child.Path, child, ignored, changes, gone)
+		} else if kind, _ := classify(name, nil); kind != "binary" {
+			child.Kind = kind
 		}
 		node.Children = append(node.Children, child)
 	}
@@ -424,57 +439,20 @@ func (s *Server) handleUpload(r *http.Request) (any, error) {
 	return map[string]int{"count": len(files)}, nil
 }
 
-func (s *Server) attachments(r *http.Request, files []*multipart.FileHeader, imagesOnly bool) ([]any, []string, error) {
+func imageBlocks(files []*multipart.FileHeader) ([]any, error) {
 	var blocks []any
-	var saved []string
-	var root *os.Root
-	var folder string
-	defer func() {
-		if root != nil {
-			root.Close()
-		}
-	}()
 	for _, fh := range files {
 		mt := mediaType(fh)
-		if kind, ok := inlineKinds[mt]; ok && (kind == "image" || !imagesOnly) {
-			data, err := readUpload(fh)
-			if err != nil {
-				return nil, nil, err
-			}
-			blocks = append(blocks, map[string]any{"type": kind, "source": map[string]any{"type": "base64", "media_type": mt, "data": base64.StdEncoding.EncodeToString(data)}})
-			continue
+		if !slices.Contains(promptImages, mt) {
+			return nil, fail(http.StatusBadRequest, "%s is not a PNG, JPEG, GIF, or WebP image", fh.Filename)
 		}
-		base, err := uploadName(fh)
+		data, err := readUpload(fh)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		if root == nil {
-			if _, root, err = s.projectRoot(r); err != nil {
-				return nil, nil, err
-			}
-			folder = filepath.Join(workspace.AgentsDir, "attachments", time.Now().Format("20060102-150405.000"))
-			if err := root.MkdirAll(folder, 0o755); err != nil {
-				return nil, nil, err
-			}
-		}
-		rel := filepath.Join(folder, base)
-		for i := 2; ; i++ {
-			if _, err := root.Lstat(rel); err != nil {
-				break
-			}
-			rel = filepath.Join(folder, fmt.Sprintf("%d-%s", i, base))
-		}
-		if err := saveUpload(root, rel, fh); err != nil {
-			return nil, nil, err
-		}
-		saved = append(saved, filepath.ToSlash(rel))
+		blocks = append(blocks, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": mt, "data": base64.StdEncoding.EncodeToString(data)}})
 	}
-	if root != nil {
-		if err := workspace.WriteGitExclude(root.Name()); err != nil {
-			return nil, nil, err
-		}
-	}
-	return blocks, saved, nil
+	return blocks, nil
 }
 
 func uploadName(fh *multipart.FileHeader) (string, error) {

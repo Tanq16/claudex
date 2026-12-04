@@ -5,8 +5,7 @@
 
     const tierOf = () => (ui.media.mobile() ? 'mobile' : ui.media.wide() ? 'wide' : 'laptop');
     const project = () => store.state?.projects.find((p) => p.name === S.name);
-    const isAttached = (p) => p?.mode === 'attached';
-    const running = (p) => p.active || (isAttached(p) && views.chat.state(p.name) === 'exited');
+    const running = (p) => p.active || views.chat.state(p.name) === 'exited';
     const accountOf = (dir) => store.state?.accounts.find((a) => a.dir === dir);
     const dirname = (path) => path.split('/').slice(0, -1).join('/');
     const folderLabel = (folder) => (folder ? `${folder}/` : 'project root');
@@ -188,19 +187,24 @@
         }
     };
 
+    const onDisk = (path, index = S.index) => {
+        const node = index.get(path);
+        return node && !node.deleted ? node : null;
+    };
+
     const findNode = async (path) => {
         const cur = S;
         for (const dir of ancestors(path)) {
             if (cur.index.get(dir)?.lazy) await loadDir(dir);
             if (S !== cur || cur.index.get(dir)?.type !== 'dir') return null;
         }
-        return cur.index.get(path) ?? null;
+        return onDisk(path, cur.index);
     };
 
     const defaultPath = () => {
-        for (const p of ['README.md', 'AGENTS.md']) if (S.index.get(p)?.type === 'file') return p;
+        for (const p of ['README.md', 'AGENTS.md']) if (onDisk(p)?.type === 'file') return p;
         const first = (n) => {
-            if (n.type !== 'dir') return n.path;
+            if (n.type !== 'dir') return n.deleted ? null : n.path;
             for (const c of n.children) {
                 const f = first(c);
                 if (f) return f;
@@ -254,7 +258,6 @@
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, tone: 'green', pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
-            !agy && store.state.accounts.length > 1 ? act('switch', 'arrow-left-right', 'Switch account', 'project-switch') : '',
         ].join('');
     };
 
@@ -263,38 +266,26 @@
         const agy = p.agent === 'antigravity';
         const busy = !!S.busy;
         const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-lucide="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
-        const sectionHead = (label, action = '') => `<header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${label}</h3>${action}</header>`;
-        const chips = (list, icon, none) => `<p class="flex flex-wrap gap-1.5 px-2">${list.length ? list.map((n) => ui.chip(n, { icon })).join('') : `<span class="text-sm text-overlay1">${none}</span>`}</p>`;
-        const dangerRow = (icon, label, action, tip = '') => `
-            <li ${tip ? `data-tip="${tip}"` : ''}><button type="button" data-action="${action}" ${tip || busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-red transition-colors hover:bg-red/10 disabled:opacity-40 ${ui.cls.focus}">
-                <i data-lucide="${icon}" class="size-4 shrink-0"></i>
+        const actionRow = (key, icon, label, action, danger = false) => `
+            <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40 ${danger ? 'text-red hover:bg-red/10' : 'text-subtext0 hover:bg-surface0/50 hover:text-text'} ${ui.cls.focus}">
+                <i data-lucide="${S.busy === key ? 'loader-circle' : icon}" class="size-4 shrink-0 ${S.busy === key ? 'animate-spin' : ''}"></i>
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
-        const state = isAttached(p) ? views.chat.state(p.name) : null;
+        const state = views.chat.state(p.name);
         return `
             <section>
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 px-2 pt-1 text-sm">
                     ${row('activity', 'Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
                     ${row('clock', 'Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
                     ${row('history', 'Last active', ui.timeAgo(p.lastActive))}
-                    ${p.mode === 'attached' ? '' : row('radio-tower', 'Remote Control', p.rcName ? `<span class="wrap-anywhere">${ui.esc(p.rcName)}</span>` : '<span class="text-overlay1">Off</span>')}
                     ${agy ? row('bot', 'Agent', 'Antigravity') : row('user-round', 'Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
                     ${row('folder', 'Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
                 </dl>
             </section>
-            ${isAttached(p) ? '<div data-p-live class="flex flex-col gap-6 empty:hidden"></div>' : ''}
-            ${p.stash ? ui.banner({ tone: 'peach', icon: 'archive-restore', body: 'A resume file is stashed from the last clean.', actions: ui.button('Restore', { size: 'sm', action: 'project-restore', disabled: busy }) }) : ''}
-            <section>
-                ${sectionHead('MCP servers', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-mcp-edit', disabled: busy }))}
-                ${chips(p.mcp, 'plug', 'No project MCP servers.')}
-            </section>
-            <section>
-                ${sectionHead('Presets', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-presets', disabled: busy }))}
-                ${chips(p.presets, 'layers', 'None applied.')}
-            </section>
+            <div data-p-live class="flex flex-col gap-6 empty:hidden"></div>
             <ul class="flex flex-col gap-0.5">
-                ${dangerRow('brush-cleaning', 'Run clean-cwd', 'project-clean')}
-                ${dangerRow('folder-x', 'Untrack', 'project-untrack', p.active ? 'Stop the session first' : '')}
+                ${actionRow('presets', 'layers', 'Apply presets', 'project-presets')}
+                ${p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : ''}
             </ul>`;
     };
 
@@ -317,7 +308,7 @@
         paint($('[data-p-bar-actions]'), `${primary(p, 'md')}${ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' })}`);
         paint($('[data-p-details-body]'), detailsHtml(p));
         if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
-        if (isAttached(p)) views.chat.paintLive();
+        views.chat.paintLive();
     };
 
     const treeRow = (c) => {
@@ -337,7 +328,7 @@
                 </button>`;
         }
         const [icon, iconTone] = fileIcon(c);
-        return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} class="${base}" ${pad}>
+        return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} class="${base} ${c.deleted ? 'cursor-default' : ''}" ${pad}>
                 <span class="size-3.5 shrink-0"></span>
                 <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone} group-data-selected:text-mauve"></i>
                 ${name}
@@ -372,7 +363,7 @@
         ensureTabStop();
     };
 
-    const sameRow = (a, b) => ['kind', 'target', 'ignored', 'change'].every((k) => a[k] === b[k]);
+    const sameRow = (a, b) => ['kind', 'target', 'ignored', 'change', 'deleted'].every((k) => a[k] === b[k]);
 
     const patchGroup = (list, prev, next) => {
         const before = new Map(prev.children.map((c) => [c.path, c]));
@@ -540,7 +531,7 @@
                 ${ui.iconButton(width ? 'move-vertical' : 'move-horizontal', { tip: width ? 'Fit page' : 'Fit to width', size: 'sm', variant: 'inset', action: 'reader-fit' })}
                 ${ui.iconButton('zoom-in', { tip: 'Zoom in', size: 'sm', variant: 'inset', action: 'reader-zoom-in' })}
             </span>
-            <span class="max-md:hidden">${ui.iconButton('external-link', { tip: "Open in the browser's viewer", size: 'sm', action: 'reader-open' })}</span>`;
+            ${ui.iconButton('external-link', { tip: "Open in the browser's viewer", size: 'sm', action: 'reader-open' })}`;
     };
 
     const renderViewerHeader = () => {
@@ -709,7 +700,7 @@
             content.innerHTML = scroller(notice({ icon: 'file-x-2', tone: 'text-red', title: 'Could not open this file', detail: `<p class="text-sm text-overlay1">${ui.esc(f.error)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
         } else if (f.kind === 'symlink') {
             const resolved = resolvePath(dirname(f.path), f.target);
-            const node = S.index.get(resolved);
+            const node = onDisk(resolved);
             content.innerHTML = scroller(symlinkNotice(f, resolved, node, !node));
             if (!node) {
                 findNode(resolved).then((found) => {
@@ -872,26 +863,23 @@
         <header data-p-viewer-header class="flex min-h-14 shrink-0 flex-wrap items-center gap-2 px-3 py-2 md:min-h-16 md:px-4 3xl:px-6"></header>
         <div data-p-content class="relative flex min-h-0 flex-1 flex-col"></div>`;
 
-    const centerHtml = () => (S.centerMode === 'attached'
-        ? `<div data-p-pane="chat" class="flex min-h-0 flex-1 flex-col">${views.chat.html()}</div>
-            <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`
-        : viewerHtml());
+    const centerHtml = () => `
+        <div data-p-pane="chat" class="flex min-h-0 flex-1 flex-col">${views.chat.html()}</div>
+        <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`;
 
     const renderPaneSwitch = () => {
-        const attached = S.centerMode === 'attached';
         const options = [
             { value: 'chat', label: 'Chat', icon: 'message-square' },
             { value: 'file', label: 'Preview', icon: S.selected ? fileIcon(S.index.get(S.selected) || { name: S.selected })[0] : 'file', disabled: !S.selected },
         ];
         S.el.querySelectorAll('[data-p-pane-switch]').forEach((host) => {
             const kind = host.dataset.pPaneSwitch;
-            host.innerHTML = attached ? ui.segmented({ name: 'project-pane', value: S.pane, full: kind === 'side', vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options }) : '';
+            host.innerHTML = ui.segmented({ name: 'project-pane', value: S.pane, full: kind === 'side', vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options });
             ui.icons(host);
         });
     };
 
     const showPane = (which) => {
-        if (S.centerMode !== 'attached') return;
         if (S.pane === 'chat' && which !== 'chat') views.chat.saveScroll();
         S.pane = which;
         S.el.querySelectorAll('[data-p-pane]').forEach((el) => { el.hidden = el.dataset.pPane !== which; });
@@ -900,7 +888,7 @@
     };
 
     const mountCenter = () => {
-        if (S.centerMode === 'attached') views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon });
+        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon });
         renderPaneSwitch();
         const content = $('[data-p-content]');
         content.addEventListener('click', markdownLinks);
@@ -982,13 +970,11 @@
         S.sheet?.close();
         reader.close();
         const p = project();
-        S.centerMode = p?.mode === 'attached' ? 'attached' : 'detached';
-        if (S.centerMode !== 'attached') S.pane = 'chat';
         if (!p) {
             S.el.innerHTML = `<section class="h-full rounded-3xl bg-mantle">${ui.empty({
                 icon: 'folder-x',
-                title: `No tracked project named ${S.name}`,
-                hint: 'It may have been untracked, or the link is out of date.',
+                title: `No project named ${S.name}`,
+                hint: 'The folder may have been moved, or the link is out of date.',
                 action: ui.button('Back to dashboard', { icon: 'arrow-left', action: 'project-back' }),
             })}</section>`;
             ui.icons(S.el);
@@ -1038,9 +1024,7 @@
             showPane(S.pane);
         } else {
             renderViewer(true);
-            loadTree().then(() => {
-                if (S.centerMode !== 'attached') openFile(defaultPath());
-            });
+            loadTree();
         }
     };
 
@@ -1216,7 +1200,7 @@
             if (!name) return ui.invalid(nameInput, 'Enter a file name');
             if (name.includes('/')) return ui.invalid(nameInput, 'Pick the folder above; the name cannot contain a slash');
             const path = folder ? `${folder}/${name}` : name;
-            if (S.index.has(path)) return ui.invalid(nameInput, `${path} already exists`);
+            if (onDisk(path)) return ui.invalid(nameInput, `${path} already exists`);
             m.close();
             const r = await app.act('Create file', () => api.createFile(S.name, path, content), { success: `Created ${path}` });
             if (r.ok) openFile(path);
@@ -1224,7 +1208,7 @@
     };
 
     const openFind = () => {
-        const nodes = [...S.index.values()].filter((n) => n.path);
+        const nodes = [...S.index.values()].filter((n) => n.path && !n.deleted);
         let hits = [];
         let active = 0;
         const m = ui.modal.open({
@@ -1289,190 +1273,99 @@
         draw();
     };
 
-    const kvRow = (key = '', value = '', kp = 'Key') => `<li class="flex items-center gap-2"><input name="kv-key" data-kv-key class="${ui.cls.input} font-mono" placeholder="${kp}" value="${ui.esc(key)}" autocomplete="off" spellcheck="false"><input name="kv-value" data-kv-value class="${ui.cls.input} font-mono" placeholder="Value" value="${ui.esc(value)}" autocomplete="off" spellcheck="false">${ui.iconButton('x', { tip: 'Remove row', size: 'sm', attrs: 'data-kv-remove' })}</li>`;
-
-    const kvList = (name, label, kp) => `
-        <fieldset>
-            <legend class="${ui.cls.label} mb-1.5 flex w-full items-center px-1"><span class="flex-1">${label}</span></legend>
-            <ul data-kv="${name}" data-kp="${kp}" class="flex flex-col gap-2">${kvRow('', '', kp)}</ul>
-            ${ui.button(`Add ${kp.toLowerCase()}`, { icon: 'plus', size: 'sm', variant: 'ghost', attrs: `data-kv-add="${name}"` })}
-        </fieldset>`;
-
-    const readKv = (root, name) => Object.fromEntries([...root.querySelectorAll(`[data-kv="${name}"] li`)]
-        .map((li) => [li.querySelector('[data-kv-key]').value.trim(), li.querySelector('[data-kv-value]').value])
-        .filter(([k]) => k));
-
-    const openEditMcp = () => {
-        const p = project();
-        const lib = store.state.mcpLibrary;
-        const libNames = new Set(lib.map((m) => m.name));
-        const added = [];
-        const listHtml = () => {
-            const rows = [
-                ...lib.map((m) => ({ name: m.name, hint: `${m.transport} · library` })),
-                ...p.mcp.filter((n) => !libNames.has(n)).map((n) => ({ name: n, hint: 'custom entry' })),
-                ...added.map((e) => ({ name: e.name, hint: `${e.transport} · new custom entry` })),
-            ];
-            if (!rows.length) return ui.empty({ icon: 'library', title: 'No servers yet', hint: 'Add entries to the library in Settings, or add a custom entry.' });
-            return rows.map((r) => ui.checkbox({ name: `mcp:${r.name}`, label: r.name, hint: r.hint, checked: p.mcp.includes(r.name) || added.some((e) => e.name === r.name) })).join('');
-        };
+    const openPresets = async () => {
+        const name = S.name;
+        let status;
+        try {
+            status = await api.presetStatus(name);
+        } catch (err) {
+            ui.toast(`Apply presets failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            return;
+        }
+        if (S?.name !== name) return;
+        const presets = store.state.presets;
+        const order = [];
+        const code = (t) => `<span class="font-mono text-text">${ui.esc(t)}</span>`;
+        const presetRow = (x) => `<button type="button" role="checkbox" data-ui="checkbox" data-name="preset:${ui.esc(x.name)}" data-preset="${ui.esc(x.name)}" aria-checked="false" class="group flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
+                <span data-order class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 font-mono text-[11px] font-semibold text-crust tabular-nums transition-colors group-aria-checked:bg-mauve"></span>
+                <span class="min-w-0"><span class="block font-mono text-sm wrap-anywhere text-text">${ui.esc(x.name)}</span>${x.description ? `<span class="block text-xs text-overlay1">${ui.esc(x.description)}</span>` : ''}</span>
+            </button>`;
+        const exclude = !status.git
+            ? ['folder-x', 'Not a git repository, so there is no exclude file']
+            : status.excluded ? ['eye-off', `The claudex block is in ${code('.git/info/exclude')}`] : ['eye', `No claudex block in ${code('.git/info/exclude')}`];
+        const existing = status.existing;
         const m = ui.modal.open({
-            title: 'MCP servers',
-            icon: 'plug',
-            subtitle: ui.esc(p.name),
-            body: `<div class="flex flex-col gap-4 pt-1">
-                ${ui.segmented({ name: 'mcp-source', value: 'list', full: true, options: [{ value: 'list', label: 'Servers', icon: 'list-checks' }, { value: 'custom', label: 'Custom entry', icon: 'square-pen' }] })}
-                <section data-pane="list" data-mcp-list>${listHtml()}</section>
-                <form data-pane="custom" novalidate hidden class="flex flex-col gap-4">
-                    ${ui.field('Name', ui.input({ name: 'mcp-name', placeholder: 'sentry', mono: true }))}
-                    ${ui.field('Transport', `<span>${ui.segmented({ name: 'mcp-transport', value: 'http', options: [{ value: 'http', label: 'HTTP', icon: 'globe' }, { value: 'stdio', label: 'stdio', icon: 'square-terminal' }] })}</span>`, { group: true })}
-                    <section data-transport="http" class="flex flex-col gap-4">
-                        ${ui.field('URL', ui.input({ name: 'mcp-url', placeholder: 'https://mcp.example.com/mcp', mono: true }))}
-                        ${kvList('headers', 'Headers', 'Header')}
-                    </section>
-                    <section data-transport="stdio" hidden class="flex flex-col gap-4">
-                        ${ui.field('Command', ui.input({ name: 'mcp-command', placeholder: 'npx', mono: true }))}
-                        ${ui.field('Arguments', ui.input({ name: 'mcp-args', placeholder: '-y @scope/server --flag value', mono: true }), { hint: 'Separated by spaces' })}
-                        ${kvList('env', 'Environment', 'Variable')}
-                    </section>
-                    <span>${ui.button('Add to servers', { icon: 'plus', type: 'submit' })}</span>
-                </form>
+            title: 'Apply presets',
+            icon: 'layers',
+            subtitle: ui.esc(name),
+            body: `<div class="flex flex-col gap-5 pt-1">
+                <section class="flex flex-col gap-2">
+                    <h3 class="${ui.cls.label} px-1">In the folder</h3>
+                    ${existing.length
+                        ? `<ul class="${ui.cls.well} flex flex-col gap-1 px-4 py-3 font-mono text-xs text-subtext1">${existing.map((e) => `<li class="flex min-w-0 items-center gap-1.5 wrap-anywhere">${ui.esc(e.path)}${e.target ? `<i data-lucide="arrow-right" class="size-3 shrink-0 text-overlay0"></i><span class="text-overlay1">${ui.esc(e.target)}</span>` : ''}</li>`).join('')}</ul>`
+                        : `<p class="px-1 text-sm text-overlay1">None of the paths presets write exist yet.</p>`}
+                    <p class="flex items-center gap-2 px-1 text-sm text-subtext0"><i data-lucide="${exclude[0]}" class="size-4 shrink-0 text-overlay1"></i><span class="min-w-0">${exclude[1]}</span></p>
+                    ${existing.length ? ui.choices({ name: 'apply-existing', value: 'preserve', columns: 2, options: [
+                        { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files-<time>.zip' },
+                        { value: 'discard', label: 'Discard', icon: 'trash-2', hint: 'Delete them' },
+                    ] }) : ''}
+                </section>
+                <section class="flex flex-col gap-1">
+                    <h3 class="${ui.cls.label} px-1">Presets</h3>
+                    ${presets.length
+                        ? `<p class="px-1 pb-1 text-xs text-overlay1">${code('AGENTS.md')} and ${code('CLAUDE.md')} take each preset's rules in the order picked.</p>${presets.map(presetRow).join('')}`
+                        : ui.empty({ icon: 'package-open', title: 'No presets', hint: 'Add a preset repository in Settings.', action: ui.button('Open Settings', { icon: 'settings-2', size: 'sm', attrs: 'data-open-settings' }), fill: false })}
+                </section>
             </div>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Apply', { icon: 'check', variant: 'primary', attrs: 'data-submit' })}`,
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Apply presets', { icon: 'check', variant: 'primary', disabled: true, attrs: 'data-submit' })}`,
         });
-        const showPane = (pane) => {
-            m.el.querySelectorAll('[data-pane]').forEach((s) => { s.hidden = s.dataset.pane !== pane; });
-            const group = m.el.querySelector('[data-name="mcp-source"]');
-            group.dataset.value = pane;
-            group.querySelectorAll('[role="radio"]').forEach((r) => r.setAttribute('aria-checked', String(r.dataset.value === pane)));
+        const submit = m.el.querySelector('[data-submit]');
+        const paint = () => {
+            m.el.querySelectorAll('[data-preset]').forEach((b) => {
+                const i = order.indexOf(b.dataset.preset);
+                b.querySelector('[data-order]').textContent = i < 0 ? '' : String(i + 1);
+            });
+            submit.disabled = !order.length;
         };
         m.el.addEventListener('ui-change', (e) => {
-            if (e.detail.name === 'mcp-source') showPane(e.detail.value);
-            if (e.detail.name === 'mcp-transport') m.el.querySelectorAll('[data-transport]').forEach((s) => { s.hidden = s.dataset.transport !== e.detail.value; });
-        });
-        clearInvalid(m);
-        m.el.querySelector('form[data-pane="custom"]').addEventListener('submit', (e) => {
-            e.preventDefault();
-            const input = (n) => m.el.querySelector(`[data-name="${n}"]`);
-            const name = input('mcp-name').value.trim();
-            const transport = ui.value(m.el, 'mcp-transport');
-            if (!/^[\w.-]+$/.test(name)) return ui.invalid(input('mcp-name'), 'Use letters, digits, dots, dashes, or underscores');
-            if (libNames.has(name) || p.mcp.includes(name) || added.some((x) => x.name === name)) return ui.invalid(input('mcp-name'), `${name} is already in the list`);
-            const entry = { name, transport };
-            if (transport === 'http') {
-                entry.url = input('mcp-url').value.trim();
-                if (!/^https?:\/\//.test(entry.url)) return ui.invalid(input('mcp-url'), 'Enter an http or https URL');
-                entry.headers = readKv(m.el, 'headers');
-            } else {
-                entry.command = input('mcp-command').value.trim();
-                if (!entry.command) return ui.invalid(input('mcp-command'), 'Enter the command that starts the server');
-                entry.args = input('mcp-args').value.trim().split(/\s+/).filter(Boolean);
-                entry.env = readKv(m.el, 'env');
-            }
-            added.push(entry);
-            const list = m.el.querySelector('[data-mcp-list]');
-            list.innerHTML = listHtml();
-            ui.icons(list);
-            showPane('list');
+            const picked = e.detail.name?.match(/^preset:(.+)$/)?.[1];
+            if (!picked) return;
+            if (e.detail.value) order.push(picked);
+            else order.splice(order.indexOf(picked), 1);
+            paint();
         });
         m.el.addEventListener('click', async (e) => {
-            const add = e.target.closest('[data-kv-add]');
-            if (add) {
-                const list = m.el.querySelector(`[data-kv="${add.dataset.kvAdd}"]`);
-                list.insertAdjacentHTML('beforeend', kvRow('', '', list.dataset.kp));
-                ui.icons(list);
-                list.lastElementChild.querySelector('input').focus();
-                return;
-            }
-            const remove = e.target.closest('[data-kv-remove]');
-            if (remove) return remove.closest('li').remove();
             if (e.target.closest('[data-modal-cancel]')) return m.close();
-            if (!e.target.closest('[data-submit]')) return;
-            const checked = (n) => ui.value(m.el, `mcp:${n}`);
-            const names = [...lib.map((x) => x.name), ...p.mcp.filter((n) => !libNames.has(n))].filter(checked);
-            const servers = [...names, ...added.filter((x) => checked(x.name))];
-            const next = servers.map((x) => (typeof x === 'string' ? x : x.name));
-            m.close();
-            if (next.length === p.mcp.length && next.every((n) => p.mcp.includes(n))) return;
-            const r = await runBusy('mcp', 'Update MCP servers', () => api.setMcp(S.name, servers), { success: next.length ? `.mcp.json now has ${next.join(', ')}` : '.mcp.json has no servers' });
-            if (r.ok) offerRestart('The MCP servers changed.');
-        });
-    };
-
-    const openPresets = () => {
-        const p = project();
-        const { local, remote } = store.state.presets;
-        const group = (label, list) => (list.length ? `<h3 class="${ui.cls.label} mt-2 mb-1 px-3">${label}</h3>${list.map((x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: x.description, checked: p.presets.includes(x.name) })).join('')}` : '');
-        const groups = local.length || remote.length ? `${group('Local', local)}${group('Tracked remote', remote)}` : ui.empty({ icon: 'package-open', title: 'No presets', hint: 'Track a preset in Settings.', fill: false });
-        const m = ui.modal.open({
-            title: 'Presets',
-            icon: 'layers',
-            body: `<div class="flex flex-col pt-1">${groups}</div>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Apply presets', { icon: 'check', variant: 'primary', attrs: 'data-submit' })}`,
-        });
-        m.el.querySelector('[data-modal-cancel]').addEventListener('click', () => m.close());
-        m.el.querySelector('[data-submit]').addEventListener('click', async () => {
-            const list = [...local, ...remote].map((x) => x.name).filter((n) => ui.value(m.el, `preset:${n}`));
-            m.close();
-            const cur = S;
-            const check = await app.act('Apply presets', () => api.preflight(cur.name, list), { refresh: false });
-            if (!check.ok || S !== cur) return;
-            let choice = {};
-            if (check.result.old.length) {
-                choice = await oldFiles.ask({ title: `Apply presets to ${cur.name}?`, text: 'Applying deletes these before the presets apply.', confirmLabel: 'Apply presets', confirmIcon: 'check', check: check.result });
-                if (!choice || S !== cur) return;
+            if (e.target.closest('[data-open-settings]')) {
+                m.close();
+                return app.go('#/settings/presets');
             }
-            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list, choice), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
-            if (r.ok) offerRestart('The instruction files and skills changed.');
-        });
-    };
-
-    const openSwitch = () => {
-        const p = project();
-        const others = store.state.accounts.filter((a) => a.dir !== p.account);
-        const m = ui.modal.open({
-            title: 'Switch account',
-            icon: 'arrow-left-right',
-            subtitle: ui.esc(p.name),
-            body: `<div class="flex flex-col gap-4 pt-1">
-                <p class="px-1 text-sm leading-relaxed text-subtext0">${p.active ? 'Stops the session, moves' : 'Moves'} this project's conversations to the chosen account, then continues <span class="font-mono text-text">${ui.esc(p.name)}</span> under it.</p>
-                ${ui.choices({ name: 'switch-account', value: others[0]?.dir, options: store.state.accounts.map((a) => ({ value: a.dir, label: a.label, hint: a.dir === p.account ? `${a.dir} · current` : a.dir, icon: 'user-round', disabled: a.dir === p.account })) })}
-            </div>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Switch and continue', { icon: 'arrow-left-right', variant: 'primary', attrs: 'data-submit' })}`,
-        });
-        m.el.querySelector('[data-modal-cancel]').addEventListener('click', () => m.close());
-        m.el.querySelector('[data-submit]').addEventListener('click', () => {
-            const dir = ui.value(m.el, 'switch-account');
+            if (!e.target.closest('[data-submit]') || !order.length) return;
+            const picked = [...order];
+            const choice = existing.length ? ui.value(m.el, 'apply-existing') : '';
             m.close();
-            runBusy('switch', 'Switch account', () => api.switchAccount(S.name, dir), { success: `Continuing under ${accountOf(dir)?.label || dir}` });
+            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(name, picked, choice));
+            if (!r.ok) return;
+            const { renamed, archive } = r.result;
+            const parts = [`Applied ${picked.join(', ')}`];
+            if (archive) parts.push(`old files in ${archive}`);
+            if (renamed.length) parts.push(`renamed ${renamed.map((x) => `${x.skill} from ${x.preset} to ${x.as}`).join(', ')}`);
+            ui.toast(parts.join('; '), { tone: 'green', icon: 'circle-check', timeout: renamed.length || archive ? 9000 : 3500 });
+            offerRestart('The instruction files, skills, and .mcp.json changed.');
         });
     };
 
-    const cleanCwd = async () => {
+    const clean = async () => {
+        const code = (t) => `<span class="font-mono text-text">${t}</span>`;
         const yes = await ui.confirm({
-            title: 'Run clean-cwd?',
+            title: `Clean ${S.name}?`,
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
-            message: `Deletes <span class="font-mono text-text">.agents/</span>, <span class="font-mono text-text">AGENTS.md</span>, <span class="font-mono text-text">CLAUDE.md</span>, and <span class="font-mono text-text">.claude/skills</span> from ${ui.esc(S.name)}. A resume file, if there is one, is stashed under <span class="font-mono text-text">~/.config/claudex</span> first, so you can restore it.`,
+            message: `Deletes ${['AGENTS.md', 'CLAUDE.md', '.agents/skills/', '.claude/skills/', '.mcp.json'].map(code).join(', ')}, and the claudex block in ${code('.git/info/exclude')}.`,
         });
-        if (yes) runBusy('clean', 'clean-cwd', () => api.cleanCwd(S.name), { success: (r) => (r.stashed ? 'Cleaned. The resume file is stashed.' : 'Cleaned.') });
+        if (yes) runBusy('clean', 'Clean', () => api.clean(S.name), { success: `Cleaned ${S.name}` });
     };
-
-    const restoreResume = async () => {
-        const r = await runBusy('restore', 'Restore resume file', () => api.restoreResume(S.name), { success: 'Restored .agents/session-resume/resume.md' });
-        if (r.ok) openFile('.agents/session-resume/resume.md');
-    };
-
-    const untrack = async () => {
-        const yes = await ui.confirm({ title: `Untrack ${S.name}?`, icon: 'folder-x', danger: true, confirmLabel: 'Untrack', message: 'Removes it from the dashboard. Files on disk stay as they are.' });
-        if (!yes) return;
-        const r = await app.act('Untrack', () => api.untrack(S.name), { success: `Untracked ${S.name}`, refresh: false });
-        if (!r.ok) return;
-        app.go('#/');
-        app.refresh();
-    };
-
 
     ui.on('project-back', () => app.go('#/'));
     ui.on('project-continue', () => views.newSession.open({ name: S.name, continue: true }));
@@ -1486,20 +1379,14 @@
     ui.on('project-restart', restart);
     ui.on('project-stop', async () => {
         const p = project();
-        const message = isAttached(p)
-            ? `Stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up later.`
-            : `Closes the <span class="font-mono text-text">claudex:${ui.esc(p.name)}</span> tmux window. The conversation stays on disk, so Continue picks it up later.`;
+        const message = `Stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up later.`;
         const yes = await ui.confirm({ title: `Stop ${p.name}?`, icon: 'square', danger: true, confirmLabel: 'Stop session', message });
         if (!yes) return;
         const r = await runBusy('stop', 'Stop', () => api.stop(p.name), { success: `Stopped ${p.name}` });
         if (r.ok) app.go('#/');
     });
-    ui.on('project-mcp-edit', openEditMcp);
     ui.on('project-presets', openPresets);
-    ui.on('project-restore', restoreResume);
-    ui.on('project-switch', openSwitch);
-    ui.on('project-clean', cleanCwd);
-    ui.on('project-untrack', untrack);
+    ui.on('project-clean', clean);
     ui.on('project-toggle-tree', () => {
         if (S.tier === 'mobile') return setDrawer(!S.drawer);
         S.panels.tree.toggle();
@@ -1523,7 +1410,7 @@
         if (node.type === 'dir') {
             S.folder = path;
             setExpanded(path, !S.expanded.has(path));
-        } else openFile(path);
+        } else if (!node.deleted) openFile(path);
     });
     ui.on('project-collapse', () => {
         S.expanded.clear();
@@ -1582,7 +1469,6 @@
                 dragDepth: 0,
                 headings: [],
                 sheet: null,
-                centerMode: 'detached',
                 pane: 'chat',
                 git: null,
                 treeSeq: 0,
@@ -1591,7 +1477,6 @@
                 poll: setInterval(() => {
                     if (document.visibilityState !== 'visible') return;
                     loadGit();
-                    if (S.centerMode !== 'attached') loadTree();
                 }, 60000),
             };
             document.addEventListener('dragenter', onDragEnter);
@@ -1612,10 +1497,6 @@
                 render();
                 return;
             }
-            if ((p.mode === 'attached' ? 'attached' : 'detached') !== S.centerMode) {
-                render();
-                return;
-            }
             renderSession();
             loadGit();
             const cur = S;
@@ -1623,7 +1504,7 @@
             const shown = !!selected && !!rowOf(selected);
             await loadTree();
             if (S !== cur || !$('[data-project]')) return;
-            if (S.centerMode === 'attached' && !S.selected) return;
+            if (!S.selected) return;
             const node = await findNode(S.selected);
             if (S !== cur) return;
             if (!node || node.type === 'dir') return openFile(defaultPath());

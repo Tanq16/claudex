@@ -38,11 +38,7 @@ type pullRequest struct {
 }
 
 func (s *Server) handleGit(r *http.Request) (any, error) {
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	dir, _, err := s.tracked(st, r.PathValue("name"))
+	dir, err := s.projectDir(r.PathValue("name"))
 	if err != nil {
 		return nil, err
 	}
@@ -76,16 +72,17 @@ func changeOf(x, y byte) string {
 	}
 }
 
-func uncommittedChanges(ctx context.Context, dir string) map[string]string {
+func uncommittedChanges(ctx context.Context, dir string) (map[string]string, []string) {
 	prefix, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-prefix").Output()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	out, err := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--", ".").Output()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	changes := map[string]string{}
+	var deleted []string
 	for entry := range strings.SplitSeq(string(out), "\x00") {
 		if len(entry) < 4 {
 			continue
@@ -96,13 +93,16 @@ func uncommittedChanges(ctx context.Context, dir string) map[string]string {
 		}
 		change := changeOf(entry[0], entry[1])
 		changes[rel] = change
+		if change == "D" {
+			deleted = append(deleted, rel)
+		}
 		for d := path.Dir(rel); d != "."; d = path.Dir(d) {
 			if changeRank[change] > changeRank[changes[d]] {
 				changes[d] = change
 			}
 		}
 	}
-	return changes
+	return changes, deleted
 }
 
 func pullRequestOf(ctx context.Context, dir string) *pullRequest {

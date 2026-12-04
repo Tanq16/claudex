@@ -4,9 +4,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
-	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -16,7 +15,6 @@ import (
 	"time"
 
 	"github.com/tanq16/claudex/internal/accounts"
-	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
@@ -37,21 +35,16 @@ type accountSettings struct {
 	Projects      int                  `json:"projects"`
 }
 
-type localPreset struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-}
-
-type remotePreset struct {
+type presetView struct {
 	Name        string `json:"name"`
 	Repo        string `json:"repo"`
 	Description string `json:"description"`
 	UpdatedAt   *int64 `json:"updatedAt"`
 }
 
-type presetsView struct {
-	Local  []localPreset  `json:"local"`
-	Remote []remotePreset `json:"remote"`
+type variableView struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 func (s *Server) accounts() []accountView {
@@ -64,13 +57,9 @@ func (s *Server) accounts() []accountView {
 	return views
 }
 
-func (s *Server) presets(st *state.State) presetsView {
-	var view presetsView
-	for _, p := range workspace.ListPresets(paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config)) {
-		if !strings.Contains(p.Ref, "/") {
-			view.Local = append(view.Local, localPreset{Name: p.Ref, Description: p.Description})
-			continue
-		}
+func (s *Server) presets(st *state.State) []presetView {
+	views := []presetView{}
+	for _, p := range workspace.ListPresets(paths.RemotePresetsDir(s.config)) {
 		tracked := st.RemotePresets[p.Ref]
 		updated := time.UnixMilli(tracked.UpdatedAt)
 		if tracked.UpdatedAt == 0 {
@@ -79,9 +68,21 @@ func (s *Server) presets(st *state.State) presetsView {
 				updated = info.ModTime()
 			}
 		}
-		view.Remote = append(view.Remote, remotePreset{Name: p.Ref, Repo: tracked.Repo, Description: p.Description, UpdatedAt: millis(updated)})
+		views = append(views, presetView{Name: p.Ref, Repo: tracked.Repo, Description: p.Description, UpdatedAt: millis(updated)})
 	}
-	return view
+	return views
+}
+
+func (s *Server) variables() ([]variableView, error) {
+	vars, err := workspace.LoadVariables(paths.VariablesFile(s.config))
+	if err != nil {
+		return nil, err
+	}
+	views := []variableView{}
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		views = append(views, variableView{Name: name, Value: vars[name]})
+	}
+	return views, nil
 }
 
 func (s *Server) handleSettings(r *http.Request) (any, error) {
@@ -89,7 +90,7 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
+	vars, err := s.variables()
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +128,7 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 		"accounts":      views,
 		"defaultsCount": len(defaults.Settings),
 		"presets":       s.presets(st),
-		"mcpLibrary":    lib,
+		"variables":     vars,
 		"antigravity":   s.agySettings(st),
 	}, nil
 }
@@ -180,25 +181,6 @@ func (s *Server) handleClearGlobals(r *http.Request) (any, error) {
 	return map[string]any{"dir": s.abbrev(dir), "removed": removed}, nil
 }
 
-func (s *Server) handleValidatePreset(r *http.Request) (any, error) {
-	name := strings.TrimSpace(r.URL.Query().Get("name"))
-	if name == "" {
-		return map[string]any{"ok": false, "name": name, "error": "Enter a preset name"}, nil
-	}
-	p, err := workspace.FindPreset(paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config), name)
-	if err == nil {
-		_, err = p.MCPServers()
-	}
-	if err != nil {
-		msg := err.Error()
-		if errors.Is(err, fs.ErrNotExist) {
-			msg = "No preset.yaml for " + name + "; track its repository in Settings first"
-		}
-		return map[string]any{"ok": false, "name": name, "error": msg}, nil
-	}
-	return map[string]any{"ok": true, "name": name, "note": "Found, preset.yaml parsed"}, nil
-}
-
 func (s *Server) handleRepos(r *http.Request) (any, error) {
 	cmd := exec.CommandContext(r.Context(), "gh", "api", "--paginate", "--slurp", "user/repos?per_page=100")
 	var stderr strings.Builder
@@ -232,18 +214,14 @@ func (s *Server) handleRepos(r *http.Request) (any, error) {
 	return repos, nil
 }
 
-func (s *Server) pullRemote(ctx context.Context, st *state.State, repo, path string) ([]string, error) {
-	res, err := workspace.PullPresets(ctx, workspace.PullConfig{Repo: repo, Path: path, Dir: paths.RemotePresetsDir(s.config)})
+func (s *Server) pullRemote(ctx context.Context, st *state.State, repo, path string) (string, error) {
+	res, err := workspace.PullPreset(ctx, workspace.PullConfig{Repo: repo, Path: path, Dir: paths.RemotePresetsDir(s.config)})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	now := time.Now().UnixMilli()
-	refs := make([]string, len(res.Presets))
-	for i, name := range res.Presets {
-		refs[i] = res.Slug + "/" + name
-		st.RemotePresets[refs[i]] = state.RemotePreset{Repo: repo, Path: path, UpdatedAt: now}
-	}
-	return refs, nil
+	ref := res.Slug + "/" + res.Name
+	st.RemotePresets[ref] = state.RemotePreset{Repo: repo, Path: path, UpdatedAt: time.Now().UnixMilli()}
+	return ref, nil
 }
 
 func (s *Server) handleAddRemotePreset(r *http.Request) (any, error) {
@@ -261,14 +239,14 @@ func (s *Server) handleAddRemotePreset(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	refs, err := s.pullRemote(r.Context(), st, repo, path)
+	ref, err := s.pullRemote(r.Context(), st, repo, path)
 	if err != nil {
-		return nil, fail(http.StatusBadRequest, "pulling presets from %s failed: %v", repo, err)
+		return nil, fail(http.StatusBadRequest, "pulling a preset from %s failed: %v", repo, err)
 	}
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": refs[0]}, nil
+	return map[string]string{"name": ref}, nil
 }
 
 func (s *Server) handleUpdateRemotePreset(r *http.Request) (any, error) {
@@ -288,13 +266,20 @@ func (s *Server) handleUpdateRemotePreset(r *http.Request) (any, error) {
 	if !ok || tracked.Repo == "" {
 		return nil, fail(http.StatusNotFound, "%s has no tracked repository; track it again from its repository", req.Name)
 	}
-	if _, err := s.pullRemote(r.Context(), st, tracked.Repo, tracked.Path); err != nil {
+	ref, err := s.pullRemote(r.Context(), st, tracked.Repo, tracked.Path)
+	if err != nil {
 		return nil, fail(http.StatusBadGateway, "updating %s failed: %v", req.Name, err)
+	}
+	if ref != req.Name {
+		if err := workspace.RemoveRemotePreset(paths.RemotePresetsDir(s.config), req.Name); err != nil {
+			return nil, err
+		}
+		delete(st.RemotePresets, req.Name)
 	}
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": req.Name}, nil
+	return map[string]string{"name": ref}, nil
 }
 
 func (s *Server) handleRemoveRemotePreset(r *http.Request) (any, error) {
@@ -325,54 +310,53 @@ func (s *Server) handleRemoveRemotePreset(r *http.Request) (any, error) {
 	return map[string]string{"name": req.Name}, nil
 }
 
-func (s *Server) handleSaveMCP(r *http.Request) (any, error) {
+func (s *Server) handleSaveVariable(r *http.Request) (any, error) {
 	var req struct {
-		Entry        mcp.Entry `json:"entry"`
-		PreviousName string    `json:"previousName"`
+		Name         string `json:"name"`
+		Value        string `json:"value"`
+		PreviousName string `json:"previousName"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	if err := req.Entry.Validate(); err != nil {
-		return nil, fail(http.StatusBadRequest, "%v", err)
+	name := strings.TrimSpace(req.Name)
+	if !workspace.ValidVariableName(name) {
+		return nil, fail(http.StatusBadRequest, "%q is not a valid variable name; use letters, digits, and underscores, starting with a letter or underscore", name)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	path := paths.MCPLibraryFile(s.config)
-	lib, err := mcp.LoadLibrary(path)
+	path := paths.VariablesFile(s.config)
+	vars, err := workspace.LoadVariables(path)
 	if err != nil {
 		return nil, err
 	}
-	index := func(name string) int { return slices.IndexFunc(lib, func(e mcp.Entry) bool { return e.Name == name }) }
-	key := cmp.Or(req.PreviousName, req.Entry.Name)
-	if req.Entry.Name != key && index(req.Entry.Name) >= 0 {
-		return nil, fail(http.StatusConflict, "%s already exists", req.Entry.Name)
+	if prev := req.PreviousName; prev != "" && prev != name {
+		if _, taken := vars[name]; taken {
+			return nil, fail(http.StatusConflict, "%s already exists", name)
+		}
+		delete(vars, prev)
 	}
-	if i := index(key); i >= 0 {
-		lib[i] = req.Entry
-	} else {
-		lib = append(lib, req.Entry)
-	}
-	if err := mcp.SaveLibrary(path, lib); err != nil {
+	vars[name] = req.Value
+	if err := workspace.SaveVariables(path, vars); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": req.Entry.Name}, nil
+	return map[string]string{"name": name}, nil
 }
 
-func (s *Server) handleDeleteMCP(r *http.Request) (any, error) {
+func (s *Server) handleDeleteVariable(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	path := paths.MCPLibraryFile(s.config)
-	lib, err := mcp.LoadLibrary(path)
+	path := paths.VariablesFile(s.config)
+	vars, err := workspace.LoadVariables(path)
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(lib, func(e mcp.Entry) bool { return e.Name == name })
-	if i < 0 {
-		return nil, fail(http.StatusNotFound, "%s is not in the MCP library", name)
+	if _, ok := vars[name]; !ok {
+		return nil, fail(http.StatusNotFound, "no variable named %s", name)
 	}
-	if err := mcp.SaveLibrary(path, slices.Delete(lib, i, i+1)); err != nil {
+	delete(vars, name)
+	if err := workspace.SaveVariables(path, vars); err != nil {
 		return nil, err
 	}
 	return map[string]string{"name": name}, nil

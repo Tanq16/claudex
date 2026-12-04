@@ -147,7 +147,6 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 			Tasks:          []Task{},
 			Todos:          []Todo{},
 		},
-		taskInfo:  map[string]Task{},
 		todoCalls: map[string]todoCall{},
 	}
 	if cfg.Antigravity {
@@ -574,12 +573,8 @@ func (s *Session) settings() (Settings, bool) {
 
 func (s *Session) snapshotLocked() Snapshot {
 	snap := s.r.public()
-	snap.Name, snap.Epoch, snap.PID, snap.StartedAt = s.name, s.log.epoch, s.cmd.Process.Pid, s.startedAt.UnixMilli()
+	snap.Name, snap.Epoch, snap.StartedAt = s.name, s.log.epoch, s.startedAt.UnixMilli()
 	return snap
-}
-
-func (s *Session) Antigravity() bool {
-	return s.acp != nil
 }
 
 func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string, error) {
@@ -762,41 +757,26 @@ func (s *Session) SetPermissionMode(ctx context.Context, mode string) error {
 	return nil
 }
 
-func (s *Session) ContextUsage(ctx context.Context, detail string) (*Context, error) {
-	if s.acp != nil {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.r.snap.Context == nil {
-			return &Context{}, nil
-		}
-		return new(*s.r.snap.Context), nil
-	}
-	fields := map[string]any{}
-	if detail != "" {
-		fields["detail"] = detail
-	}
-	raw, err := s.request(ctx, "get_context_usage", fields)
+func (s *Session) refreshContext() {
+	ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
+	defer cancel()
+	raw, err := s.request(ctx, "get_context_usage", map[string]any{"detail": "summary"})
 	if err != nil {
-		return nil, err
+		if !errors.Is(err, ErrNotRunning) {
+			s.report(ContextRefreshFailed, err)
+		}
+		return
 	}
 	var usage Context
 	if err := json.Unmarshal(raw, &usage, lenient); err != nil {
-		return nil, err
+		s.report(ContextRefreshFailed, err)
+		return
 	}
 	s.mu.Lock()
 	s.r.snap.Context = &usage
 	s.changedLocked()
 	s.mu.Unlock()
 	s.host.notify()
-	return &usage, nil
-}
-
-func (s *Session) refreshContext() {
-	ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
-	defer cancel()
-	if _, err := s.ContextUsage(ctx, "summary"); err != nil && !errors.Is(err, ErrNotRunning) {
-		s.report(ContextRefreshFailed, err)
-	}
 }
 
 func (s *Session) refreshSettings() {

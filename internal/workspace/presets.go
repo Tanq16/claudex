@@ -32,43 +32,32 @@ type Preset struct {
 	Name        string
 	Description string
 	Dir         string
-	Skills      []string
 }
 
 type manifest struct {
-	Name        string   `yaml:"name"`
-	Description string   `yaml:"description"`
-	Skills      []string `yaml:"skills"`
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
 }
 
-func ListPresets(localDir, remoteDir string) []Preset {
-	found := presetsIn(localDir, "")
-	for _, slug := range subdirs(remoteDir) {
-		found = append(found, presetsIn(filepath.Join(remoteDir, slug), slug)...)
+func ListPresets(dir string) []Preset {
+	var found []Preset
+	for _, slug := range subdirs(dir) {
+		found = append(found, presetsIn(filepath.Join(dir, slug), slug)...)
 	}
 	slices.SortFunc(found, func(a, b Preset) int { return strings.Compare(a.Ref, b.Ref) })
 	return found
 }
 
-func FindPreset(localDir, remoteDir, ref string) (*Preset, error) {
-	slug, name, remote := strings.Cut(ref, "/")
-	dir := localDir
-	if !remote {
-		slug, name = "", slug
-	} else {
-		if !validName(slug) {
-			return nil, fmt.Errorf("%q is not a valid repository slug", slug)
-		}
-		dir = filepath.Join(remoteDir, slug)
+func FindPreset(dir, ref string) (*Preset, error) {
+	slug, name, ok := strings.Cut(ref, "/")
+	if !ok || !validName(slug) || !validName(name) {
+		return nil, fmt.Errorf("%q is not a preset reference; use <owner-repo>/<preset>", ref)
 	}
-	if !validName(name) {
-		return nil, fmt.Errorf("%q is not a valid preset name", name)
-	}
-	p, err := loadPreset(filepath.Join(dir, name))
+	p, err := loadPreset(filepath.Join(dir, slug, name))
 	if err != nil {
 		return nil, err
 	}
-	p.Ref = presetRef(slug, name)
+	p.Ref = ref
 	return p, nil
 }
 
@@ -79,17 +68,10 @@ func presetsIn(dir, slug string) []Preset {
 		if err != nil {
 			continue
 		}
-		p.Ref = presetRef(slug, name)
+		p.Ref = slug + "/" + name
 		found = append(found, *p)
 	}
 	return found
-}
-
-func presetRef(slug, name string) string {
-	if slug == "" {
-		return name
-	}
-	return slug + "/" + name
 }
 
 func subdirs(dir string) []string {
@@ -113,29 +95,18 @@ func loadPreset(dir string) (*Preset, error) {
 	}
 	var m manifest
 	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("%s is not valid YAML: %w", filepath.Join(dir, ManifestName), err)
+		return nil, fmt.Errorf("%s is not valid YAML: %w", ManifestName, err)
 	}
-
-	skillsDir := filepath.Join(dir, SkillsDir)
-	skills := m.Skills
-	if len(skills) == 0 {
-		skills = skillNames(skillsDir)
-	} else {
-		for _, s := range skills {
-			if _, err := os.Stat(filepath.Join(skillsDir, s, skillFile)); err != nil {
-				return nil, fmt.Errorf("preset lists skill %q but %s has no such skill", s, skillsDir)
-			}
-		}
-	}
-
 	name := m.Name
 	if name == "" {
 		name = filepath.Base(dir)
 	}
-	return &Preset{Name: name, Description: m.Description, Dir: dir, Skills: skills}, nil
+	return &Preset{Name: name, Description: m.Description, Dir: dir}, nil
 }
 
 func (p Preset) SkillsDir() string { return filepath.Join(p.Dir, SkillsDir) }
+
+func (p Preset) SkillNames() []string { return skillNames(p.SkillsDir()) }
 
 func (p Preset) Partial() string {
 	data, err := os.ReadFile(filepath.Join(p.Dir, PartialName))

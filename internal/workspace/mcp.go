@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -9,11 +8,14 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-
-	"github.com/tanq16/claudex/internal/mcp"
+	"regexp"
+	"slices"
+	"strings"
 )
 
 const PresetMCPName = "mcp.json"
+
+var placeholder = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
 func (p Preset) MCPServers() (map[string]jsontext.Value, error) {
 	path := filepath.Join(p.Dir, PresetMCPName)
@@ -38,48 +40,49 @@ func (p Preset) MCPServers() (map[string]jsontext.Value, error) {
 	return doc.MCPServers, nil
 }
 
-func MergePresetMCP(root string, p *Preset) error {
-	servers, err := p.MCPServers()
-	if err != nil || len(servers) == 0 {
-		return err
+func mcpDocument(servers map[string]jsontext.Value, vars map[string]string) ([]byte, error) {
+	filled := map[string]any{}
+	missing := map[string]bool{}
+	for name, raw := range servers {
+		var v any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, err
+		}
+		filled[name] = fill(v, vars, missing)
 	}
-	project, err := mcp.ProjectServers(root)
+	if len(missing) > 0 {
+		names := slices.Sorted(maps.Keys(missing))
+		if len(names) == 1 {
+			return nil, stop("missing variable %s; add it under Settings, Variables", names[0])
+		}
+		return nil, stop("missing variables %s; add them under Settings, Variables", strings.Join(names, ", "))
+	}
+	data, err := json.Marshal(map[string]any{"mcpServers": filled}, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	maps.Copy(project, servers)
-	if err := mcp.WriteProject(root, project); err != nil {
-		return err
-	}
-	return WriteGitExclude(root)
+	return append(data, '\n'), nil
 }
 
-func removePresetMCP(root string, p *Preset) error {
-	servers, err := p.MCPServers()
-	if err != nil || len(servers) == 0 {
-		return err
-	}
-	project, err := mcp.ProjectServers(root)
-	if err != nil {
-		return err
-	}
-	removed := false
-	for name, v := range servers {
-		if current, ok := project[name]; ok && sameJSON(current, v) {
-			delete(project, name)
-			removed = true
+func fill(v any, vars map[string]string, missing map[string]bool) any {
+	switch t := v.(type) {
+	case string:
+		return placeholder.ReplaceAllStringFunc(t, func(m string) string {
+			name := m[2 : len(m)-1]
+			value, ok := vars[name]
+			if !ok {
+				missing[name] = true
+			}
+			return value
+		})
+	case map[string]any:
+		for k, x := range t {
+			t[k] = fill(x, vars, missing)
+		}
+	case []any:
+		for i, x := range t {
+			t[i] = fill(x, vars, missing)
 		}
 	}
-	if !removed {
-		return nil
-	}
-	return mcp.WriteProject(root, project)
-}
-
-func sameJSON(a, b jsontext.Value) bool {
-	a, b = a.Clone(), b.Clone()
-	if a.Canonicalize() != nil || b.Canonicalize() != nil {
-		return false
-	}
-	return bytes.Equal(a, b)
+	return v
 }

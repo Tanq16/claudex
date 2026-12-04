@@ -8,7 +8,7 @@
 
 ---
 
-ClaudeX is an opinionated companion for Claude Code. It runs sessions across your Claude accounts from one local web UI, and keeps every instruction and skill inside the project.
+ClaudeX is an opinionated companion for Claude Code. It runs chats across your Claude accounts from one local web UI, and keeps every instruction and skill inside the project.
 
 <img src=".github/assets/philosophy.png" alt="ClaudeX philosophy" width="100%" />
 
@@ -20,21 +20,20 @@ claudex has no authentication. Anyone who reaches its port can run shell command
 
 Built to run Claude Code work from one page:
 
-- Central skills and presets
+- Presets pulled from git and applied per project
 - Project bootstrap, including `gh` clones
-- MCP servers and settings across accounts
+- One set of settings defaults across accounts
 - Rendered chats beside the project's files
 - Antigravity chats through `agy acp`, beside Claude
-- Session tracking, restarts, and preset re-apply
-- Conversations moved between accounts
+- Every folder under the root as a project, with restarts that continue the conversation
 
 And kept deliberately small:
 
 - **Instructions and skills only.** `AGENTS.md` and skills drive every chat and subagent.
-- **Presets.** Skills, rules, and MCP servers you own, kept once and copied into projects.
+- **Presets.** Skills, rules, and MCP servers you own, kept in git and copied into projects.
 - **No extras.** No hooks, custom agents, memory, or global skills. The only plugin wires language servers.
 - **No auto-compaction.** The account defaults turn it off. Set `autoCompactEnabled` to `true` in Settings to turn it back on.
-- **Project-local.** Skills, instructions, and `.mcp.json` stay in the project, hidden from git.
+- **Project-local.** Applied skills, instructions, and `.mcp.json` stay in the project, hidden from git.
 
 ## Screenshots
 
@@ -79,9 +78,8 @@ Prerequisites:
 
 - `claude`, signed in, on your `PATH`.
 - `agy` 1.5.19 or newer, signed in, for Antigravity sessions.
-- `tmux`.
 - `gh`, signed in, to list and clone repositories from the web UI.
-- `git` for pulling and tracking presets.
+- `git` for pulling presets.
 - Optional language servers, listed in [docs/language-servers.md](docs/language-servers.md).
 
 ### Release binary
@@ -109,29 +107,26 @@ make build
 
 ## Usage
 
+There are two ways to use it:
+
+- **Harness**, the default. claudex never writes `AGENTS.md`, `CLAUDE.md`, skills, `.mcp.json`, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
+- **Presets**, opt-in per project. Apply presets replaces those files with copies built from presets you keep in git repositories. [docs/presets.md](docs/presets.md) covers the method.
+
 ```bash
 claudex -root ~/code  # http://127.0.0.1:8080
 ```
 
-- **Detached sessions** run the `claude` terminal in tmux. `tmux attach -t claudex` reaches them.
-- **Attached sessions** run as a chat on the project page, with approval cards.
-- **Antigravity sessions** run `agy acp` as an attached chat, picked in the new-session dialog.
-- **New session** picks a directory, a mode, presets, MCP servers, and an account.
-- **Settings** manages the account defaults, presets, and the MCP library.
+- **Projects** are the folders under the root. A project is active while its chat runs.
+- **Chats** run `claude -p` on the project page, with approval cards.
+- **Antigravity chats** run `agy acp`, picked in the new-session dialog.
+- **New session** picks a directory, Claude or Antigravity, an account, the model, and permissions.
+- **Apply presets** and **Clean** sit on the project page.
+- **Settings** manages the account defaults, preset repositories, and variables for preset MCP servers.
 
-Flags, session modes, and the rest of the web UI are in [docs/serve.md](docs/serve.md).
-
-### Presets
-
-A preset is a directory you write or track from a git repository. claudex ships none. A preset holds any of:
-
-- Skills, copied into the project's `.agents/skills/`.
-- An `AGENTS.partial.md`, written as its own section of the project's `AGENTS.md`.
-- An `mcp.json`, merged into the project's `.mcp.json`.
-
-A local preset is a directory under `~/.config/claudex/presets/`. Settings tracks one from `owner/repo` or a git URL and pulls it again before each apply. [docs/presets.md](docs/presets.md) covers the layout, `preset.yaml`, and what applying does.
+Flags and the rest of the web UI are in [docs/serve.md](docs/serve.md).
 
 ## Notes
 
 - **Accounts** are `~/.claude` and every `~/.claudeN`, such as `~/.claude2`.
+- **A project's account** is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
 - **Another repo's agent files** stay in your working tree when the repository tracks them. [docs/foreign-agent-files.md](docs/foreign-agent-files.md) covers the sparse-checkout that removes them.

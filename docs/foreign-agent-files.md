@@ -1,6 +1,6 @@
 # Keeping another repo's agent files out of your clone
 
-ClaudeX writes its paths into `.git/info/exclude`, which is local to your clone and never pushed. That only ever affects untracked files, so it cannot keep a `GEMINI.md` or a `.cursor/rules/` that the repository itself tracks out of your working tree.
+Applying presets writes ClaudeX's paths into `.git/info/exclude`, which is local to your clone and never pushed. That only ever affects untracked files, so it cannot keep a `GEMINI.md` or a `.cursor/rules/` that the repository itself tracks out of your working tree.
 
 Sparse-checkout can, on a fresh clone or one you already have:
 

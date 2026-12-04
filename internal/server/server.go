@@ -24,7 +24,6 @@ import (
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/plugins"
-	"github.com/tanq16/claudex/internal/session"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
 )
@@ -46,23 +45,24 @@ type Config struct {
 }
 
 type Server struct {
-	cfg         Config
-	ctx         context.Context
-	cancel      context.CancelFunc
-	ln          net.Listener
-	home        string
-	config      string
-	root        string
-	launcher    session.Launcher
-	host        *attached.Host
-	images      *images.Store
-	assets      map[string]func() (*asset, error)
-	mu          sync.Mutex
-	mux         *http.ServeMux
-	schemaTried atomic.Bool
-	agyMu       sync.Mutex
-	agyModels   []agy.Model
-	agyFetched  time.Time
+	cfg            Config
+	ctx            context.Context
+	cancel         context.CancelFunc
+	ln             net.Listener
+	home           string
+	config         string
+	root           string
+	defaultAccount string
+	pluginDir      string
+	host           *attached.Host
+	images         *images.Store
+	assets         map[string]func() (*asset, error)
+	mu             sync.Mutex
+	mux            *http.ServeMux
+	schemaTried    atomic.Bool
+	agyMu          sync.Mutex
+	agyModels      []agy.Model
+	agyFetched     time.Time
 }
 
 func New(cfg Config) *Server {
@@ -121,12 +121,12 @@ func (s *Server) Setup() (err error) {
 		return err
 	}
 
-	s.launcher = session.Launcher{DefaultAccount: paths.DefaultAccount(home)}
+	s.defaultAccount = paths.DefaultAccount(home)
 	pluginDir := paths.GlobalPluginDir(s.config)
 	if err := plugins.BuildGlobalPlugin(pluginDir); err != nil {
 		slog.Warn("could not prepare the global plugin; sessions start without it", "err", err)
 	} else {
-		s.launcher.PluginDir = pluginDir
+		s.pluginDir = pluginDir
 	}
 
 	if s.images, err = images.New(paths.ImagesDir(s.config), "/api/images/"); err != nil {
@@ -156,23 +156,16 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("GET /sw.js", s.handleServiceWorker)
 
 	s.mux.HandleFunc("GET /api/state", s.api(s.handleState))
-	s.mux.HandleFunc("GET /api/directories", s.api(s.handleDirectories))
 	s.mux.HandleFunc("GET /api/repos", s.api(s.handleRepos))
-	s.mux.HandleFunc("GET /api/presets/validate", s.api(s.handleValidatePreset))
 
 	s.mux.HandleFunc("POST /api/sessions", s.api(s.handleStart))
 	s.mux.HandleFunc("POST /api/projects/{name}/stop", s.api(s.handleStop))
 	s.mux.HandleFunc("POST /api/projects/{name}/restart", s.api(s.handleRestart))
-	s.mux.HandleFunc("POST /api/projects/{name}/switch", s.api(s.handleSwitch))
-	s.mux.HandleFunc("DELETE /api/projects/{name}", s.api(s.handleUntrack))
-	s.mux.HandleFunc("POST /api/projects/{name}/track", s.api(s.handleTrack))
-	s.mux.HandleFunc("POST /api/projects/{name}/preflight", s.api(s.handlePreflight))
 	s.mux.HandleFunc("PUT /api/projects/{name}/connectors", s.api(s.handleSetConnectors))
 
 	s.mux.HandleFunc("POST /api/projects/{name}/clean", s.api(s.handleClean))
-	s.mux.HandleFunc("POST /api/projects/{name}/restore-resume", s.api(s.handleRestoreResume))
+	s.mux.HandleFunc("GET /api/projects/{name}/presets", s.api(s.handlePresetStatus))
 	s.mux.HandleFunc("PUT /api/projects/{name}/presets", s.api(s.handleApplyPresets))
-	s.mux.HandleFunc("PUT /api/projects/{name}/mcp", s.api(s.handleSetMCP))
 
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.HandleFunc("GET /api/images/{file}", s.handleImage)
@@ -186,7 +179,6 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("PUT /api/projects/{name}/model", s.api(s.handleSetting((*attached.Session).SetModel, "model")))
 	s.mux.HandleFunc("PUT /api/projects/{name}/effort", s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
 	s.mux.HandleFunc("PUT /api/projects/{name}/permission-mode", s.api(s.handlePermissionMode))
-	s.mux.HandleFunc("GET /api/projects/{name}/context", s.api(s.handleContext))
 
 	s.mux.HandleFunc("GET /api/projects/{name}/tree", s.api(s.handleTree))
 	s.mux.HandleFunc("GET /api/projects/{name}/git", s.api(s.handleGit))
@@ -210,8 +202,8 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/presets/remote", s.api(s.handleAddRemotePreset))
 	s.mux.HandleFunc("POST /api/presets/remote/update", s.api(s.handleUpdateRemotePreset))
 	s.mux.HandleFunc("POST /api/presets/remote/remove", s.api(s.handleRemoveRemotePreset))
-	s.mux.HandleFunc("PUT /api/mcp", s.api(s.handleSaveMCP))
-	s.mux.HandleFunc("DELETE /api/mcp/{name}", s.api(s.handleDeleteMCP))
+	s.mux.HandleFunc("PUT /api/variables", s.api(s.handleSaveVariable))
+	s.mux.HandleFunc("DELETE /api/variables/{name}", s.api(s.handleDeleteVariable))
 
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API route: "+r.Method+" "+r.URL.Path)
@@ -259,13 +251,13 @@ func statusOf(err error) int {
 	if e, ok := errors.AsType[*apiError](err); ok {
 		return e.status
 	}
-	if _, ok := errors.AsType[*workspace.ConflictError](err); ok {
-		return http.StatusConflict
-	}
 	if _, ok := errors.AsType[*attached.RefusedError](err); ok {
 		return http.StatusBadGateway
 	}
-	for _, target := range []error{session.ErrRunning, session.ErrNotRunning, workspace.ErrNoStash, workspace.ErrResumeExists, attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing} {
+	if _, ok := errors.AsType[*workspace.StopError](err); ok {
+		return http.StatusConflict
+	}
+	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing} {
 		if errors.Is(err, target) {
 			return http.StatusConflict
 		}
@@ -350,16 +342,31 @@ func (s *Server) dirOf(name string) (string, error) {
 	return filepath.Join(s.root, name), nil
 }
 
-func (s *Server) tracked(st *state.State, name string) (string, state.Project, error) {
+func (s *Server) projectDir(name string) (string, error) {
 	dir, err := s.dirOf(name)
+	if err != nil {
+		return "", err
+	}
+	if err := s.requireDir(name, dir); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+func (s *Server) project(st *state.State, name string) (string, state.Project, error) {
+	dir, err := s.projectDir(name)
 	if err != nil {
 		return "", state.Project{}, err
 	}
+	return dir, s.entry(st, dir), nil
+}
+
+func (s *Server) entry(st *state.State, dir string) state.Project {
 	p, ok := st.Projects[dir]
 	if !ok {
-		return "", state.Project{}, fail(http.StatusNotFound, "%s is not tracked", name)
+		p.Account = s.defaultAccount
 	}
-	return dir, p, nil
+	return p
 }
 
 func (s *Server) resolveAccount(v string) (string, error) {

@@ -1,8 +1,6 @@
 package paths
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,10 +71,6 @@ func GlobalPluginDir(config string) string {
 	return filepath.Join(config, "global")
 }
 
-func PresetsDir(config string) string {
-	return filepath.Join(config, "presets")
-}
-
 func RemotePresetsDir(config string) string {
 	return filepath.Join(config, "remote-presets")
 }
@@ -89,8 +83,8 @@ func StateFile(config string) string {
 	return filepath.Join(config, "state.json")
 }
 
-func MCPLibraryFile(config string) string {
-	return filepath.Join(config, "mcp-library.json")
+func VariablesFile(config string) string {
+	return filepath.Join(config, "variables.json")
 }
 
 func DefaultsFile(config string) string {
@@ -107,9 +101,4 @@ func AgyLogFile(config, project string) string {
 
 func ProjectsDir(config string) string {
 	return filepath.Join(config, "projects")
-}
-
-func ResumeStash(config, projectDir string) string {
-	sum := sha256.Sum256([]byte(projectDir))
-	return filepath.Join(config, "resume-stash", filepath.Base(projectDir)+"-"+hex.EncodeToString(sum[:6])+".md")
 }
