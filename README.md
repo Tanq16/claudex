@@ -10,11 +10,6 @@
 
 ClaudeX is an opinionated companion for Claude Code. It runs chats across your Claude accounts from one local web UI, and keeps every instruction and skill inside the project.
 
-There are two ways to use it:
-
-- **Harness**, the default. claudex never writes `AGENTS.md`, `CLAUDE.md`, skills, `.mcp.json`, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
-- **Presets**, opt-in per project. Apply presets replaces those files with copies built from presets you keep in git repositories. [docs/presets.md](docs/presets.md) covers the method.
-
 <img src=".github/assets/philosophy.png" alt="ClaudeX philosophy" width="100%" />
 
 ## Security
@@ -111,6 +106,11 @@ make build
 `make build-all` produces all four platform binaries instead.
 
 ## Usage
+
+There are two ways to use it:
+
+- **Harness**, the default. claudex never writes `AGENTS.md`, `CLAUDE.md`, skills, `.mcp.json`, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
+- **Presets**, opt-in per project. Apply presets replaces those files with copies built from presets you keep in git repositories. [docs/presets.md](docs/presets.md) covers the method.
 
 ```bash
 claudex -root ~/code  # http://127.0.0.1:8080
