@@ -58,6 +58,7 @@ type treeNode struct {
 	Ignored  bool        `json:"ignored,omitzero"`
 	Lazy     bool        `json:"lazy,omitzero"`
 	Change   string      `json:"change,omitzero"`
+	Deleted  bool        `json:"deleted,omitzero"`
 	Children []*treeNode `json:"children,omitzero"`
 }
 
@@ -131,7 +132,8 @@ func (s *Server) handleTree(r *http.Request) (any, error) {
 	if dir != "." {
 		node = &treeNode{Name: path.Base(dir), Path: dir, Type: "dir", Ignored: underIgnored(dir, ignored)}
 	}
-	if err := walkTree(root, dir, node, ignored, uncommittedChanges(r.Context(), root.Name())); err != nil {
+	changes, deleted := uncommittedChanges(r.Context(), root.Name())
+	if err := walkTree(root, dir, node, ignored, changes, deletedChildren(deleted)); err != nil {
 		if dir != "." {
 			return nil, fail(http.StatusBadRequest, "%s cannot be listed: %v", query, err)
 		}
@@ -163,9 +165,23 @@ func ignoredPaths(ctx context.Context, dir string) map[string]bool {
 	return ignored
 }
 
-func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool, changes map[string]string) error {
+func deletedChildren(deleted []string) map[string]map[string]bool {
+	children := map[string]map[string]bool{}
+	for _, rel := range deleted {
+		for p, isDir := rel, false; p != "."; p, isDir = path.Dir(p), true {
+			parent := path.Dir(p)
+			if children[parent] == nil {
+				children[parent] = map[string]bool{}
+			}
+			children[parent][path.Base(p)] = isDir
+		}
+	}
+	return children
+}
+
+func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool, changes map[string]string, gone map[string]map[string]bool) error {
 	entries, err := fs.ReadDir(root.FS(), dir)
-	if err != nil {
+	if err != nil && !node.Deleted {
 		return err
 	}
 	node.Children = []*treeNode{}
@@ -184,7 +200,7 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 			child.Type = "dir"
 			if child.Ignored {
 				child.Lazy, child.Children = true, []*treeNode{}
-			} else if walkTree(root, rel, child, ignored, changes) != nil {
+			} else if walkTree(root, rel, child, ignored, changes, gone) != nil {
 				child.Children = []*treeNode{}
 			}
 		case e.Type().IsRegular():
@@ -201,6 +217,19 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 			child.Size = new(info.Size())
 		default:
 			continue
+		}
+		node.Children = append(node.Children, child)
+	}
+	for name, isDir := range gone[dir] {
+		if slices.Contains(skippedDirs, name) || slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == name }) {
+			continue
+		}
+		child := &treeNode{Name: name, Path: path.Join(dir, name), Type: "file", Ignored: node.Ignored, Change: "D", Deleted: true}
+		if isDir {
+			child.Type = "dir"
+			walkTree(root, child.Path, child, ignored, changes, gone)
+		} else if kind, _ := classify(name, nil); kind != "binary" {
+			child.Kind = kind
 		}
 		node.Children = append(node.Children, child)
 	}

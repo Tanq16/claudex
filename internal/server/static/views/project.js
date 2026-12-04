@@ -187,19 +187,24 @@
         }
     };
 
+    const onDisk = (path, index = S.index) => {
+        const node = index.get(path);
+        return node && !node.deleted ? node : null;
+    };
+
     const findNode = async (path) => {
         const cur = S;
         for (const dir of ancestors(path)) {
             if (cur.index.get(dir)?.lazy) await loadDir(dir);
             if (S !== cur || cur.index.get(dir)?.type !== 'dir') return null;
         }
-        return cur.index.get(path) ?? null;
+        return onDisk(path, cur.index);
     };
 
     const defaultPath = () => {
-        for (const p of ['README.md', 'AGENTS.md']) if (S.index.get(p)?.type === 'file') return p;
+        for (const p of ['README.md', 'AGENTS.md']) if (onDisk(p)?.type === 'file') return p;
         const first = (n) => {
-            if (n.type !== 'dir') return n.path;
+            if (n.type !== 'dir') return n.deleted ? null : n.path;
             for (const c of n.children) {
                 const f = first(c);
                 if (f) return f;
@@ -332,7 +337,7 @@
                 </button>`;
         }
         const [icon, iconTone] = fileIcon(c);
-        return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} class="${base}" ${pad}>
+        return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} class="${base} ${c.deleted ? 'cursor-default' : ''}" ${pad}>
                 <span class="size-3.5 shrink-0"></span>
                 <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone} group-data-selected:text-mauve"></i>
                 ${name}
@@ -367,7 +372,7 @@
         ensureTabStop();
     };
 
-    const sameRow = (a, b) => ['kind', 'target', 'ignored', 'change'].every((k) => a[k] === b[k]);
+    const sameRow = (a, b) => ['kind', 'target', 'ignored', 'change', 'deleted'].every((k) => a[k] === b[k]);
 
     const patchGroup = (list, prev, next) => {
         const before = new Map(prev.children.map((c) => [c.path, c]));
@@ -704,7 +709,7 @@
             content.innerHTML = scroller(notice({ icon: 'file-x-2', tone: 'text-red', title: 'Could not open this file', detail: `<p class="text-sm text-overlay1">${ui.esc(f.error)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
         } else if (f.kind === 'symlink') {
             const resolved = resolvePath(dirname(f.path), f.target);
-            const node = S.index.get(resolved);
+            const node = onDisk(resolved);
             content.innerHTML = scroller(symlinkNotice(f, resolved, node, !node));
             if (!node) {
                 findNode(resolved).then((found) => {
@@ -1204,7 +1209,7 @@
             if (!name) return ui.invalid(nameInput, 'Enter a file name');
             if (name.includes('/')) return ui.invalid(nameInput, 'Pick the folder above; the name cannot contain a slash');
             const path = folder ? `${folder}/${name}` : name;
-            if (S.index.has(path)) return ui.invalid(nameInput, `${path} already exists`);
+            if (onDisk(path)) return ui.invalid(nameInput, `${path} already exists`);
             m.close();
             const r = await app.act('Create file', () => api.createFile(S.name, path, content), { success: `Created ${path}` });
             if (r.ok) openFile(path);
@@ -1212,7 +1217,7 @@
     };
 
     const openFind = () => {
-        const nodes = [...S.index.values()].filter((n) => n.path);
+        const nodes = [...S.index.values()].filter((n) => n.path && !n.deleted);
         let hits = [];
         let active = 0;
         const m = ui.modal.open({
@@ -1464,7 +1469,7 @@
         if (node.type === 'dir') {
             S.folder = path;
             setExpanded(path, !S.expanded.has(path));
-        } else openFile(path);
+        } else if (!node.deleted) openFile(path);
     });
     ui.on('project-collapse', () => {
         S.expanded.clear();
