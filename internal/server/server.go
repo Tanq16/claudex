@@ -24,7 +24,6 @@ import (
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/plugins"
-	"github.com/tanq16/claudex/internal/session"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
 )
@@ -46,23 +45,24 @@ type Config struct {
 }
 
 type Server struct {
-	cfg         Config
-	ctx         context.Context
-	cancel      context.CancelFunc
-	ln          net.Listener
-	home        string
-	config      string
-	root        string
-	launcher    session.Launcher
-	host        *attached.Host
-	images      *images.Store
-	assets      map[string]func() (*asset, error)
-	mu          sync.Mutex
-	mux         *http.ServeMux
-	schemaTried atomic.Bool
-	agyMu       sync.Mutex
-	agyModels   []agy.Model
-	agyFetched  time.Time
+	cfg            Config
+	ctx            context.Context
+	cancel         context.CancelFunc
+	ln             net.Listener
+	home           string
+	config         string
+	root           string
+	defaultAccount string
+	pluginDir      string
+	host           *attached.Host
+	images         *images.Store
+	assets         map[string]func() (*asset, error)
+	mu             sync.Mutex
+	mux            *http.ServeMux
+	schemaTried    atomic.Bool
+	agyMu          sync.Mutex
+	agyModels      []agy.Model
+	agyFetched     time.Time
 }
 
 func New(cfg Config) *Server {
@@ -121,12 +121,12 @@ func (s *Server) Setup() (err error) {
 		return err
 	}
 
-	s.launcher = session.Launcher{DefaultAccount: paths.DefaultAccount(home)}
+	s.defaultAccount = paths.DefaultAccount(home)
 	pluginDir := paths.GlobalPluginDir(s.config)
 	if err := plugins.BuildGlobalPlugin(pluginDir); err != nil {
 		slog.Warn("could not prepare the global plugin; sessions start without it", "err", err)
 	} else {
-		s.launcher.PluginDir = pluginDir
+		s.pluginDir = pluginDir
 	}
 
 	if s.images, err = images.New(paths.ImagesDir(s.config), "/api/images/"); err != nil {
@@ -264,7 +264,7 @@ func statusOf(err error) int {
 	if _, ok := errors.AsType[*attached.RefusedError](err); ok {
 		return http.StatusBadGateway
 	}
-	for _, target := range []error{session.ErrRunning, session.ErrNotRunning, workspace.ErrNoStash, workspace.ErrResumeExists, attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing} {
+	for _, target := range []error{workspace.ErrNoStash, workspace.ErrResumeExists, attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing} {
 		if errors.Is(err, target) {
 			return http.StatusConflict
 		}

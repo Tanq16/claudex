@@ -172,7 +172,6 @@ views.dashboard = {
     card(p) {
         const busy = this.local.busy.get(p.name);
         const name = ui.esc(p.name);
-        const attached = p.mode === 'attached';
         const agy = p.agent === 'antigravity';
         const run = live.summary[p.name];
         const meta = [
@@ -184,12 +183,12 @@ views.dashboard = {
         return `<li>
             <article data-action="dash-open" data-name="${name}" class="flex h-full cursor-pointer flex-col gap-3 rounded-3xl bg-mantle p-4 transition-colors hover:bg-base ${busy ? 'opacity-70' : ''}">
                 <header class="flex items-center gap-3">
-                    ${ui.tile(agy ? 'orbit' : attached ? 'messages-square' : 'folder-git-2')}
+                    ${ui.tile(agy ? 'orbit' : 'messages-square')}
                     <div class="min-w-0 flex-1">
                         <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="${ui.cls.focus}">${name}</a></h3>
                         <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</p>
                     </div>
-                    ${attached && run ? `<span class="flex shrink-0 flex-col items-end gap-1">${live.stateChip(run.state)}${run.pending ? ui.chip(`${run.pending} pending`, { tone: 'yellow', icon: 'shield-question' }) : ''}</span>` : ''}
+                    ${run ? `<span class="flex shrink-0 flex-col items-end gap-1">${live.stateChip(run.state)}${run.pending ? ui.chip(`${run.pending} pending`, { tone: 'yellow', icon: 'shield-question' }) : ''}</span>` : ''}
                 </header>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
                     ${meta.map((m) => `<div class="min-w-0">
@@ -244,7 +243,7 @@ views.dashboard = {
 
     row(p) {
         const name = ui.esc(p.name);
-        const exited = p.mode === 'attached' && live.summary[p.name]?.state === 'exited';
+        const exited = live.summary[p.name]?.state === 'exited';
         return `<li class="flex items-center gap-3 ${ui.cls.row} py-2.5 pr-2 pl-3">
             <span class="min-w-0 flex-1">
                 <span class="flex items-baseline gap-2">
@@ -298,13 +297,10 @@ ui.on('dash-restart', (el) => {
 ui.on('dash-stop', async (el) => {
     const { name } = el.dataset;
     const p = store.state.projects.find((x) => x.name === name);
-    const attached = p?.mode === 'attached';
     const ok = await ui.confirm({
         title: `Stop ${name}?`,
         icon: 'square',
-        message: attached
-            ? `This stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up.`
-            : `This closes the tmux window <span class="font-mono text-text">claudex:${ui.esc(name)}</span> and ends its Remote Control session. The conversation stays on disk, so Continue picks it up.`,
+        message: `This stops the ${p?.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up.`,
         confirmLabel: 'Stop session',
         danger: true,
     });

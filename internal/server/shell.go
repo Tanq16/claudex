@@ -33,7 +33,7 @@ func (s *Server) handleShell(r *http.Request) (any, error) {
 	return shell.Run(r.Context(), shell.Config{
 		Shell:   s.cfg.Shell,
 		Dir:     dir,
-		Env:     accounts.Env(p.Account, s.launcher.DefaultAccount),
+		Env:     accounts.Env(p.Account, s.defaultAccount),
 		Command: req.Command,
 	})
 }

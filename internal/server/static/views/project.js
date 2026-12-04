@@ -5,8 +5,7 @@
 
     const tierOf = () => (ui.media.mobile() ? 'mobile' : ui.media.wide() ? 'wide' : 'laptop');
     const project = () => store.state?.projects.find((p) => p.name === S.name);
-    const isAttached = (p) => p?.mode === 'attached';
-    const running = (p) => p.active || (isAttached(p) && views.chat.state(p.name) === 'exited');
+    const running = (p) => p.active || views.chat.state(p.name) === 'exited';
     const accountOf = (dir) => store.state?.accounts.find((a) => a.dir === dir);
     const dirname = (path) => path.split('/').slice(0, -1).join('/');
     const folderLabel = (folder) => (folder ? `${folder}/` : 'project root');
@@ -269,19 +268,18 @@
                 <i data-lucide="${icon}" class="size-4 shrink-0"></i>
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
-        const state = isAttached(p) ? views.chat.state(p.name) : null;
+        const state = views.chat.state(p.name);
         return `
             <section>
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 px-2 pt-1 text-sm">
                     ${row('activity', 'Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
                     ${row('clock', 'Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
                     ${row('history', 'Last active', ui.timeAgo(p.lastActive))}
-                    ${p.mode === 'attached' ? '' : row('radio-tower', 'Remote Control', p.rcName ? `<span class="wrap-anywhere">${ui.esc(p.rcName)}</span>` : '<span class="text-overlay1">Off</span>')}
                     ${agy ? row('bot', 'Agent', 'Antigravity') : row('user-round', 'Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
                     ${row('folder', 'Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
                 </dl>
             </section>
-            ${isAttached(p) ? '<div data-p-live class="flex flex-col gap-6 empty:hidden"></div>' : ''}
+            <div data-p-live class="flex flex-col gap-6 empty:hidden"></div>
             ${p.stash ? ui.banner({ tone: 'peach', icon: 'archive-restore', body: 'A resume file is stashed from the last clean.', actions: ui.button('Restore', { size: 'sm', action: 'project-restore', disabled: busy }) }) : ''}
             <section>
                 ${sectionHead('MCP servers', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-mcp-edit', disabled: busy }))}
@@ -316,7 +314,7 @@
         paint($('[data-p-bar-actions]'), `${primary(p, 'md')}${ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' })}`);
         paint($('[data-p-details-body]'), detailsHtml(p));
         if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
-        if (isAttached(p)) views.chat.paintLive();
+        views.chat.paintLive();
     };
 
     const treeRow = (c) => {
@@ -871,26 +869,23 @@
         <header data-p-viewer-header class="flex min-h-14 shrink-0 flex-wrap items-center gap-2 px-3 py-2 md:min-h-16 md:px-4 3xl:px-6"></header>
         <div data-p-content class="relative flex min-h-0 flex-1 flex-col"></div>`;
 
-    const centerHtml = () => (S.centerMode === 'attached'
-        ? `<div data-p-pane="chat" class="flex min-h-0 flex-1 flex-col">${views.chat.html()}</div>
-            <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`
-        : viewerHtml());
+    const centerHtml = () => `
+        <div data-p-pane="chat" class="flex min-h-0 flex-1 flex-col">${views.chat.html()}</div>
+        <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`;
 
     const renderPaneSwitch = () => {
-        const attached = S.centerMode === 'attached';
         const options = [
             { value: 'chat', label: 'Chat', icon: 'message-square' },
             { value: 'file', label: 'Preview', icon: S.selected ? fileIcon(S.index.get(S.selected) || { name: S.selected })[0] : 'file', disabled: !S.selected },
         ];
         S.el.querySelectorAll('[data-p-pane-switch]').forEach((host) => {
             const kind = host.dataset.pPaneSwitch;
-            host.innerHTML = attached ? ui.segmented({ name: 'project-pane', value: S.pane, full: kind === 'side', vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options }) : '';
+            host.innerHTML = ui.segmented({ name: 'project-pane', value: S.pane, full: kind === 'side', vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options });
             ui.icons(host);
         });
     };
 
     const showPane = (which) => {
-        if (S.centerMode !== 'attached') return;
         if (S.pane === 'chat' && which !== 'chat') views.chat.saveScroll();
         S.pane = which;
         S.el.querySelectorAll('[data-p-pane]').forEach((el) => { el.hidden = el.dataset.pPane !== which; });
@@ -899,7 +894,7 @@
     };
 
     const mountCenter = () => {
-        if (S.centerMode === 'attached') views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon });
+        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon });
         renderPaneSwitch();
         const content = $('[data-p-content]');
         content.addEventListener('click', markdownLinks);
@@ -981,8 +976,6 @@
         S.sheet?.close();
         reader.close();
         const p = project();
-        S.centerMode = p?.mode === 'attached' ? 'attached' : 'detached';
-        if (S.centerMode !== 'attached') S.pane = 'chat';
         if (!p) {
             S.el.innerHTML = `<section class="h-full rounded-3xl bg-mantle">${ui.empty({
                 icon: 'folder-x',
@@ -1037,9 +1030,7 @@
             showPane(S.pane);
         } else {
             renderViewer(true);
-            loadTree().then(() => {
-                if (S.centerMode !== 'attached') openFile(defaultPath());
-            });
+            loadTree();
         }
     };
 
@@ -1464,9 +1455,7 @@
     ui.on('project-restart', restart);
     ui.on('project-stop', async () => {
         const p = project();
-        const message = isAttached(p)
-            ? `Stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up later.`
-            : `Closes the <span class="font-mono text-text">claudex:${ui.esc(p.name)}</span> tmux window. The conversation stays on disk, so Continue picks it up later.`;
+        const message = `Stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up later.`;
         const yes = await ui.confirm({ title: `Stop ${p.name}?`, icon: 'square', danger: true, confirmLabel: 'Stop session', message });
         if (!yes) return;
         const r = await runBusy('stop', 'Stop', () => api.stop(p.name), { success: `Stopped ${p.name}` });
@@ -1559,7 +1548,6 @@
                 dragDepth: 0,
                 headings: [],
                 sheet: null,
-                centerMode: 'detached',
                 pane: 'chat',
                 git: null,
                 treeSeq: 0,
@@ -1568,7 +1556,6 @@
                 poll: setInterval(() => {
                     if (document.visibilityState !== 'visible') return;
                     loadGit();
-                    if (S.centerMode !== 'attached') loadTree();
                 }, 60000),
             };
             document.addEventListener('dragenter', onDragEnter);
@@ -1589,10 +1576,6 @@
                 render();
                 return;
             }
-            if ((p.mode === 'attached' ? 'attached' : 'detached') !== S.centerMode) {
-                render();
-                return;
-            }
             renderSession();
             loadGit();
             const cur = S;
@@ -1600,7 +1583,7 @@
             const shown = !!selected && !!rowOf(selected);
             await loadTree();
             if (S !== cur || !$('[data-project]')) return;
-            if (S.centerMode === 'attached' && !S.selected) return;
+            if (!S.selected) return;
             const node = await findNode(S.selected);
             if (S !== cur) return;
             if (!node || node.type === 'dir') return openFile(defaultPath());

@@ -1,6 +1,5 @@
 views.newSession = (() => {
     const slug = /^[a-z0-9][a-z0-9._-]*$/;
-    const quote = (v) => (/^[\w@%+=:,./~-]+$/.test(v) ? v : `'${v.replace(/'/g, `'\\''`)}'`);
 
     const well = ({ icon, title, aside = '', body, cls = '' }) => `
         <section class="flex flex-col gap-4 rounded-3xl bg-base p-4 md:p-5 ${cls}">
@@ -37,18 +36,13 @@ views.newSession = (() => {
             checking: false,
             checkSeq: 0,
             keepResume: true,
-            rcName: '',
-            rcTouched: false,
-            rc: true,
             account: '',
             agent: 'claude',
             agentTouched: false,
             agyModels: null,
             agyLoading: false,
             agyError: '',
-            sessionMode: 'attached',
-            modeTouched: false,
-            continue: prefill.continue === true || prefill.mode === 'continue',
+            continue: prefill.continue === true,
             model: '',
             effort: '',
             permissionMode: '',
@@ -73,7 +67,6 @@ views.newSession = (() => {
         const canContinue = () => Boolean(project() || untracked());
         const continuing = () => canContinue() && s.continue;
         const agy = () => s.agent === 'antigravity';
-        const attached = () => agy() || s.sessionMode === 'attached';
         const replacing = () => s.source === 'existing' && s.check?.dir === s.dir && s.check.old.length > 0;
         const multiAccount = () => state().accounts.length > 1;
         const defaultAccount = () => (state().accounts.find((a) => a.isDefault) || state().accounts[0])?.dir || '';
@@ -121,19 +114,6 @@ views.newSession = (() => {
             return '';
         };
 
-        const savedRc = () => {
-            const p = project();
-            return p?.rcName && p.rcName !== p.name ? p.rcName : '';
-        };
-
-        const syncRc = () => {
-            const input = el.querySelector('[data-name="ns-rc"]');
-            if (input) input.placeholder = target() || 'Defaults to the directory name';
-            if (s.rcTouched) return;
-            s.rcName = savedRc();
-            if (input) input.value = s.rcName;
-        };
-
         const applyDefaults = () => {
             const p = project();
             const u = untracked();
@@ -150,7 +130,6 @@ views.newSession = (() => {
             s.mcp = new Set(p ? p.mcp : (u?.mcp || []).filter((n) => lib.has(n)));
             s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
-            if (!s.modeTouched) s.sessionMode = p?.mode === 'detached' ? 'detached' : 'attached';
             if (!s.agentTouched) {
                 const agent = p?.agent === 'antigravity' ? 'antigravity' : 'claude';
                 if (agent !== s.agent) {
@@ -160,7 +139,6 @@ views.newSession = (() => {
                 s.agent = agent;
             }
             if (agy()) loadAgyModels();
-            s.rc = p?.mode === 'detached' ? Boolean(p.rcName) : true;
         };
 
         const directoryOptions = () => [
@@ -168,7 +146,7 @@ views.newSession = (() => {
                 value: p.name,
                 label: p.name,
                 icon: 'folder-git-2',
-                hint: [p.active ? 'Active' : 'Tracked', p.agent === 'antigravity' ? 'Antigravity' : p.mode === 'attached' ? 'Attached' : '', p.rcName && p.rcName !== p.name ? `RC ${p.rcName}` : '', multiAccount() ? state().accounts.find((a) => a.dir === p.account)?.label : ''].filter(Boolean).join(' · '),
+                hint: [p.active ? 'Active' : 'Tracked', p.agent === 'antigravity' ? 'Antigravity' : '', multiAccount() ? state().accounts.find((a) => a.dir === p.account)?.label : ''].filter(Boolean).join(' · '),
             })),
             ...(s.dirs || []).map((d) => ({
                 value: d.name,
@@ -294,17 +272,13 @@ views.newSession = (() => {
 
         const modeFieldsHtml = () => {
             if (agy()) return agyFieldsHtml();
-            if (attached()) {
-                const hint = "The project's last setting, or claude's default";
-                const modeHint = "The project's last setting, or Bypass";
-                return `<div class="grid gap-3 sm:grid-cols-3">
-                    ${ui.field('Model', ui.select({ name: 'ns-model', value: s.model, icon: 'sparkles', options: saved(['default', 'opus', 'fable', 'sonnet', 'haiku'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })), hint) }))}
-                    ${ui.field('Effort', ui.select({ name: 'ns-effort', value: s.effort, icon: 'gauge', options: saved(Object.entries(views.chat.efforts).map(([value, label]) => ({ value, label })), hint) }))}
-                    ${ui.field('Permissions', ui.select({ name: 'ns-permission', value: s.permissionMode, icon: 'shield', options: saved(views.chat.modes.map((m) => ({ value: m.value, label: m.label, icon: m.icon })), modeHint) }))}
-                </div>`;
-            }
-            return `<span class="-mx-3 block">${ui.switch({ name: 'ns-rc-on', label: 'Remote Control', hint: 'Reachable from claude.ai and the Claude app', checked: s.rc })}</span>
-                ${s.rc ? ui.input({ name: 'ns-rc', icon: 'radio-tower', value: s.rcName, placeholder: target() || 'Defaults to the directory name', attrs: 'aria-label="Remote Control name"' }) : ''}`;
+            const hint = "The project's last setting, or claude's default";
+            const modeHint = "The project's last setting, or Bypass";
+            return `<div class="grid gap-3 sm:grid-cols-3">
+                ${ui.field('Model', ui.select({ name: 'ns-model', value: s.model, icon: 'sparkles', options: saved(['default', 'opus', 'fable', 'sonnet', 'haiku'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })), hint) }))}
+                ${ui.field('Effort', ui.select({ name: 'ns-effort', value: s.effort, icon: 'gauge', options: saved(Object.entries(views.chat.efforts).map(([value, label]) => ({ value, label })), hint) }))}
+                ${ui.field('Permissions', ui.select({ name: 'ns-permission', value: s.permissionMode, icon: 'shield', options: saved(views.chat.modes.map((m) => ({ value: m.value, label: m.label, icon: m.icon })), modeHint) }))}
+            </div>`;
         };
 
         const sessionHtml = () => {
@@ -313,8 +287,8 @@ views.newSession = (() => {
                 value: s.agent,
                 columns: 2,
                 options: [
-                    { value: 'claude', label: 'Claude', icon: 'asterisk', hint: 'Claude Code, detached or attached' },
-                    { value: 'antigravity', label: 'Antigravity', icon: 'orbit', hint: 'agy, attached as a chat' },
+                    { value: 'claude', label: 'Claude', icon: 'asterisk' },
+                    { value: 'antigravity', label: 'Antigravity', icon: 'orbit' },
                 ],
             });
             if (agy()) {
@@ -329,15 +303,6 @@ views.newSession = (() => {
                 : '';
             return `
                 ${agentChoice}
-                ${ui.choices({
-                    name: 'ns-session-mode',
-                    value: s.sessionMode,
-                    columns: 2,
-                    options: [
-                        { value: 'detached', label: 'Detached', icon: 'square-terminal', hint: 'Terminal claude in tmux' },
-                        { value: 'attached', label: 'Attached', icon: 'messages-square', hint: 'A chat on the project page' },
-                    ],
-                })}
                 <div data-region="mode-fields" class="flex flex-col gap-3">${modeFieldsHtml()}</div>
                 ${accountField}
                 <span class="-mx-3 -my-2 flex flex-col">
@@ -377,17 +342,12 @@ views.newSession = (() => {
             const account = s.account || defaultAccount();
             if (multiAccount() && account !== defaultAccount()) parts.push(['env', `CLAUDE_CONFIG_DIR=${account}`]);
             if (s.connectors) parts.push(['env', 'ENABLE_CLAUDEAI_MCP_SERVERS=true']);
-            parts.push(['bin', 'claude']);
-            if (attached()) parts.push(['flag', '-p'], ['flag', '--input-format'], ['value', 'stream-json'], ['flag', '--output-format'], ['value', 'stream-json']);
+            parts.push(['bin', 'claude'], ['flag', '-p'], ['flag', '--input-format'], ['value', 'stream-json'], ['flag', '--output-format'], ['value', 'stream-json']);
             if (continuing()) parts.push(['flag', '--continue']);
-            if (attached()) {
-                if (s.model) parts.push(['flag', '--model'], ['value', s.model]);
-                if (s.effort) parts.push(['flag', '--effort'], ['value', s.effort]);
-                const mode = s.permissionMode || (project() ? '' : 'bypassPermissions');
-                if (mode && mode !== 'default') parts.push(['flag', '--permission-mode'], ['value', mode]);
-            } else if (s.rc) {
-                parts.push(['flag', '--remote-control'], ['value', quote(s.rcName.trim() || target() || '<name>')]);
-            }
+            if (s.model) parts.push(['flag', '--model'], ['value', s.model]);
+            if (s.effort) parts.push(['flag', '--effort'], ['value', s.effort]);
+            const mode = s.permissionMode || (project() ? '' : 'bypassPermissions');
+            if (mode && mode !== 'default') parts.push(['flag', '--permission-mode'], ['value', mode]);
             return parts;
         };
 
@@ -418,7 +378,6 @@ views.newSession = (() => {
         };
 
         applyDefaults();
-        s.rcName = savedRc();
 
         const m = ui.modal.open({
             title: 'New session',
@@ -499,7 +458,6 @@ views.newSession = (() => {
 
         const paintTargetDependents = () => {
             applyDefaults();
-            syncRc();
             paint('session', well({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
             paint('presets', presetsHtml());
             paint('mcp', mcpHtml());
@@ -606,7 +564,6 @@ views.newSession = (() => {
                 source: s.source,
                 agent: s.agent,
                 account: s.account || defaultAccount(),
-                mode: agy() ? 'attached' : s.sessionMode,
                 continue: continuing(),
                 presets: selectedPresets(),
                 mcp: [...s.mcp],
@@ -616,14 +573,9 @@ views.newSession = (() => {
                 keepResume: s.keepResume,
             };
             if (agy()) req.connectors = false;
-            if (attached()) {
-                if (s.model) req.model = s.model;
-                if (s.effort) req.effort = s.effort;
-                if (s.permissionMode) req.permissionMode = s.permissionMode;
-            } else {
-                req.remoteControl = s.rc;
-                if (s.rc) req.rcName = s.rcName.trim();
-            }
+            if (s.model) req.model = s.model;
+            if (s.effort) req.effort = s.effort;
+            if (s.permissionMode) req.permissionMode = s.permissionMode;
             if (s.source === 'clone') req.repo = s.repo;
             s.launching = true;
             body.inert = true;
@@ -667,13 +619,6 @@ views.newSession = (() => {
                 s.effort = '';
                 if (agy()) loadAgyModels();
                 paint('session', well({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
-            } else if (name === 'ns-session-mode') {
-                s.sessionMode = value;
-                s.modeTouched = true;
-                paint('mode-fields', modeFieldsHtml());
-            } else if (name === 'ns-rc-on') {
-                s.rc = value;
-                paint('mode-fields', modeFieldsHtml());
             } else if (name === 'ns-continue') {
                 s.continue = value;
             } else if (name === 'ns-model') {
@@ -708,19 +653,14 @@ views.newSession = (() => {
             const value = e.target.value;
             if (name === 'ns-empty-name') {
                 s.emptyName = value;
-                syncRc();
                 checkName();
             } else if (name === 'ns-clone-name') {
                 s.cloneName = value;
                 s.cloneTouched = true;
-                syncRc();
                 checkName();
             } else if (name === 'ns-repo-query') {
                 s.repoQuery = value;
                 paint('repos', reposHtml());
-            } else if (name === 'ns-rc') {
-                s.rcName = value;
-                s.rcTouched = value.trim() !== '';
             } else if (name === 'ns-preset-draft') {
                 s.presetDraft = value;
                 if (s.presetError) {
@@ -753,7 +693,6 @@ views.newSession = (() => {
                 const scroll = list.parentElement.scrollTop;
                 paintSourceBody();
                 el.querySelector('[data-region="repos"]').parentElement.scrollTop = scroll;
-                syncRc();
             } else if (action === 'retry-dirs') {
                 loadDirs();
             } else if (action === 'retry-repos') {

@@ -34,7 +34,7 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 	if p.Antigravity() {
 		return s.startAgy(name, dir, p, continueLast)
 	}
-	if err := accounts.Trust(p.Account, s.launcher.DefaultAccount, dir); err != nil {
+	if err := accounts.Trust(p.Account, s.defaultAccount, dir); err != nil {
 		return fmt.Errorf("trusting %s for the account: %w", dir, err)
 	}
 	if continueLast {
@@ -44,8 +44,8 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 	cfg := attached.Config{
 		Name:     name,
 		Dir:      dir,
-		Env:      accounts.Env(p.Account, s.launcher.DefaultAccount),
-		Args:     session.SharedArgs(p.Connectors, s.launcher.PluginDir),
+		Env:      accounts.Env(p.Account, s.defaultAccount),
+		Args:     session.SharedArgs(p.Connectors, s.pluginDir),
 		Continue: continueLast,
 	}
 	return s.startHosted(cfg, p.Attached)
@@ -114,13 +114,17 @@ func (s *Server) syncAttached() {
 	live := s.host.Settings()
 	changed := false
 	for dir, p := range st.Projects {
-		if p.SessionMode() != state.ModeAttached || filepath.Dir(dir) != s.root {
+		if filepath.Dir(dir) != s.root {
 			continue
 		}
-		next := state.Attached{}
-		if cur, ok := live[filepath.Base(dir)]; ok {
+		cur, running := live[filepath.Base(dir)]
+		if !running && p.Attached == nil {
+			continue
+		}
+		var next state.Attached
+		if running {
 			next = state.Attached{Model: cur.Model, Effort: cur.Effort, PermissionMode: cur.PermissionMode, PID: cur.PID, StartedAt: cur.StartedAt.UnixMilli()}
-		} else if p.Attached != nil {
+		} else {
 			next = state.Attached{Model: p.Attached.Model, Effort: p.Attached.Effort, PermissionMode: p.Attached.PermissionMode}
 		}
 		if p.Attached != nil && *p.Attached == next {
@@ -144,7 +148,7 @@ func (s *Server) resumeAttached() error {
 		return err
 	}
 	for dir, p := range st.Projects {
-		if p.SessionMode() != state.ModeAttached || p.Attached == nil || p.Attached.PID == 0 || filepath.Dir(dir) != s.root {
+		if p.Attached == nil || p.Attached.PID == 0 || filepath.Dir(dir) != s.root {
 			continue
 		}
 		name := filepath.Base(dir)

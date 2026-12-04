@@ -43,7 +43,7 @@ func (s *Server) handleTrack(r *http.Request) (any, error) {
 		return nil, err
 	}
 
-	st.Projects[dir] = state.Project{Account: account, Mode: state.ModeAttached}
+	st.Projects[dir] = state.Project{Account: account}
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (s *Server) storeConnectors(name string, on bool) error {
 	if p.Antigravity() {
 		return fail(http.StatusBadRequest, "%s runs Antigravity, which has no claude.ai connectors", name)
 	}
-	if !s.active(s.windows(), name) {
+	if !s.host.Live(name) {
 		return fail(http.StatusConflict, "%s is not running", name)
 	}
 	p.Connectors = on

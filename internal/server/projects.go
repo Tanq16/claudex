@@ -22,7 +22,6 @@ import (
 	"github.com/tanq16/claudex/internal/convo"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
-	"github.com/tanq16/claudex/internal/session"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
 )
@@ -35,9 +34,7 @@ var (
 type projectView struct {
 	Dir        string   `json:"dir"`
 	Name       string   `json:"name"`
-	Mode       string   `json:"mode"`
 	Agent      string   `json:"agent"`
-	RCName     string   `json:"rcName"`
 	Account    string   `json:"account"`
 	Active     bool     `json:"active"`
 	StartedAt  *int64   `json:"startedAt"`
@@ -82,23 +79,7 @@ func (s *Server) handleState(r *http.Request) (any, error) {
 	}, nil
 }
 
-func (s *Server) windows() map[string]session.Window {
-	windows, err := session.Windows()
-	if err != nil {
-		slog.Warn("could not list tmux windows; every project shows as inactive", "err", err)
-	}
-	return windows
-}
-
 func (s *Server) projects(st *state.State) []projectView {
-	windows := s.windows()
-	var pids []int
-	for _, w := range windows {
-		if !w.Dead {
-			pids = append(pids, w.PID)
-		}
-	}
-	started := session.StartTimes(pids)
 	live := s.host.Settings()
 
 	views := []projectView{}
@@ -107,25 +88,20 @@ func (s *Server) projects(st *state.State) []projectView {
 			continue
 		}
 		name := filepath.Base(dir)
-		attachedRun, attachedLive := live[name]
+		run, active := live[name]
 		v := projectView{
 			Dir:        s.abbrev(dir),
 			Name:       name,
-			Mode:       p.SessionMode(),
 			Agent:      p.Agent,
-			RCName:     p.RCName,
 			Account:    s.abbrev(p.Account),
-			Active:     session.Active(windows, name) || attachedLive,
+			Active:     active,
 			Presets:    workspace.AppliedPresets(dir),
 			MCP:        mcp.ProjectNames(dir),
 			Connectors: p.Connectors,
 			Stash:      fileExists(s.stashPath(dir)) && !fileExists(filepath.Join(dir, workspace.ResumeFile)),
 		}
-		switch {
-		case attachedLive:
-			v.StartedAt = millis(attachedRun.StartedAt)
-		case v.Active:
-			v.StartedAt = millis(started[windows[name].PID])
+		if active {
+			v.StartedAt = millis(run.StartedAt)
 		}
 		last := convo.LastActivity(p.Account, dir)
 		if stored := time.UnixMilli(p.LastActive); p.LastActive > 0 && stored.After(last) {
@@ -198,10 +174,7 @@ type startRequest struct {
 	Name           string   `json:"name"`
 	Agent          string   `json:"agent"`
 	Source         string   `json:"source"`
-	Mode           string   `json:"mode"`
 	Continue       bool     `json:"continue"`
-	RemoteControl  *bool    `json:"remoteControl"`
-	RCName         string   `json:"rcName"`
 	Model          string   `json:"model"`
 	Effort         string   `json:"effort"`
 	PermissionMode string   `json:"permissionMode"`
@@ -214,22 +187,6 @@ type startRequest struct {
 	oldChoice
 }
 
-func launchMode(mode string, continueLast bool) (string, bool, error) {
-	switch mode {
-	case state.ModeDetached, "new":
-		return state.ModeDetached, continueLast, nil
-	case "continue":
-		return state.ModeDetached, true, nil
-	case "", state.ModeAttached:
-		return state.ModeAttached, continueLast, nil
-	}
-	return "", false, fail(http.StatusBadRequest, "mode must be detached or attached")
-}
-
-func (s *Server) active(windows map[string]session.Window, name string) bool {
-	return session.Active(windows, name) || s.host.Live(name)
-}
-
 func (s *Server) handleStart(r *http.Request) (any, error) {
 	var req startRequest
 	if err := decode(r, &req); err != nil {
@@ -240,14 +197,7 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if agent == state.AgentAntigravity {
-		if req.Mode == state.ModeDetached || req.Mode == "new" || req.Mode == "continue" {
-			return nil, fail(http.StatusBadRequest, "Antigravity sessions run attached only")
-		}
-		req.Connectors, req.RemoteControl = false, nil
-	}
-	mode, continueLast, err := launchMode(req.Mode, req.Continue)
-	if err != nil {
-		return nil, err
+		req.Connectors = false
 	}
 	dir, err := s.dirOf(req.Name)
 	if err != nil {
@@ -265,7 +215,7 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		return nil, err
 	}
 	previous, tracked := st.Projects[dir]
-	if s.active(s.windows(), req.Name) {
+	if s.host.Live(req.Name) {
 		return nil, fail(http.StatusConflict, "%s already has a running session", req.Name)
 	}
 
@@ -300,36 +250,30 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		return nil, err
 	}
 
+	last := state.Attached{}
+	if previous.Attached != nil && previous.Agent == agent {
+		last = *previous.Attached
+	}
 	p := state.Project{
 		Account:    account,
 		Connectors: req.Connectors,
 		LastActive: time.Now().UnixMilli(),
-		Mode:       mode,
 		Agent:      agent,
-	}
-	if mode == state.ModeDetached && (req.RemoteControl == nil || *req.RemoteControl) {
-		p.RCName = cmp.Or(strings.TrimSpace(req.RCName), req.Name)
-	}
-	if mode == state.ModeAttached {
-		last := state.Attached{}
-		if previous.Attached != nil && previous.Agent == agent {
-			last = *previous.Attached
-		}
-		p.Attached = &state.Attached{
+		Attached: &state.Attached{
 			Model:          cmp.Or(strings.TrimSpace(req.Model), last.Model),
 			Effort:         cmp.Or(strings.TrimSpace(req.Effort), last.Effort),
 			PermissionMode: cmp.Or(strings.TrimSpace(req.PermissionMode), last.PermissionMode),
-		}
+		},
 	}
 	st.Projects[dir] = p
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	if err := s.startSession(req.Name, dir, p, continueLast); err != nil {
+	if err := s.startAttached(req.Name, dir, p, req.Continue); err != nil {
 		return nil, err
 	}
-	slog.Info("session started", "project", req.Name, "mode", mode, "agent", cmp.Or(agent, "claude"), "continue", continueLast)
-	return map[string]any{"name": req.Name, "mode": mode, "continue": continueLast}, nil
+	slog.Info("session started", "project", req.Name, "agent", cmp.Or(agent, "claude"), "continue", req.Continue)
+	return map[string]any{"name": req.Name, "continue": req.Continue}, nil
 }
 
 func agentOf(v string) (string, error) {
@@ -340,21 +284,6 @@ func agentOf(v string) (string, error) {
 		return state.AgentAntigravity, nil
 	}
 	return "", fail(http.StatusBadRequest, "agent must be claude or antigravity")
-}
-
-func (s *Server) startSession(name, dir string, p state.Project, continueLast bool) error {
-	if p.SessionMode() == state.ModeAttached {
-		return s.startAttached(name, dir, p, continueLast)
-	}
-	return s.launcher.Start(s.launch(name, dir, p, continueLast))
-}
-
-func (s *Server) stopSession(name string) error {
-	err := s.host.Stop(name)
-	if errors.Is(err, attached.ErrNotRunning) {
-		return session.Stop(name)
-	}
-	return err
 }
 
 func (s *Server) prepareSource(r *http.Request, req startRequest, dir string) error {
@@ -393,21 +322,6 @@ func (s *Server) prepareSource(r *http.Request, req startRequest, dir string) er
 	return nil
 }
 
-func (s *Server) launch(name, dir string, p state.Project, continueMode bool) session.Launch {
-	if continueMode {
-		ids, err := convo.SessionIDs(p.Account, dir)
-		continueMode = err == nil && len(ids) > 0
-	}
-	return session.Launch{
-		Name:       name,
-		Dir:        dir,
-		RCName:     p.RCName,
-		Account:    p.Account,
-		Connectors: p.Connectors,
-		Continue:   continueMode,
-	}
-}
-
 func (s *Server) handleStop(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
@@ -420,7 +334,7 @@ func (s *Server) handleStop(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.stopSession(name); errors.Is(err, session.ErrNotRunning) {
+	if err := s.host.Stop(name); errors.Is(err, attached.ErrNotRunning) {
 		return nil, fail(http.StatusConflict, "%s is not running", name)
 	} else if err != nil {
 		return nil, err
@@ -445,15 +359,10 @@ func (s *Server) handleRestart(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.SessionMode() == state.ModeAttached {
-		if err := s.host.Stop(name); err != nil && !errors.Is(err, attached.ErrNotRunning) {
-			return nil, err
-		}
-		err = s.startAttached(name, dir, p, true)
-	} else {
-		err = s.launcher.Restart(s.launch(name, dir, p, true))
+	if err := s.host.Stop(name); err != nil && !errors.Is(err, attached.ErrNotRunning) {
+		return nil, err
 	}
-	if err != nil {
+	if err := s.startAttached(name, dir, p, true); err != nil {
 		return nil, err
 	}
 	p.LastActive = time.Now().UnixMilli()
@@ -476,7 +385,7 @@ func (s *Server) handleUntrack(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.active(s.windows(), name) {
+	if s.host.Live(name) {
 		return nil, fail(http.StatusConflict, "stop the session before untracking %s", name)
 	}
 	if err := s.host.Stop(name); err != nil && !errors.Is(err, attached.ErrNotRunning) {
