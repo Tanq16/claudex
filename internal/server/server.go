@@ -164,6 +164,7 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("PUT /api/projects/{name}/connectors", s.api(s.handleSetConnectors))
 
 	s.mux.HandleFunc("POST /api/projects/{name}/clean", s.api(s.handleClean))
+	s.mux.HandleFunc("GET /api/projects/{name}/presets", s.api(s.handlePresetStatus))
 	s.mux.HandleFunc("PUT /api/projects/{name}/presets", s.api(s.handleApplyPresets))
 	s.mux.HandleFunc("PUT /api/projects/{name}/mcp", s.api(s.handleSetMCP))
 
@@ -254,6 +255,9 @@ func statusOf(err error) int {
 	}
 	if _, ok := errors.AsType[*attached.RefusedError](err); ok {
 		return http.StatusBadGateway
+	}
+	if _, ok := errors.AsType[*workspace.StopError](err); ok {
+		return http.StatusConflict
 	}
 	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing} {
 		if errors.Is(err, target) {

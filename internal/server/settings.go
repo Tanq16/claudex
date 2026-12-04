@@ -35,21 +35,11 @@ type accountSettings struct {
 	Projects      int                  `json:"projects"`
 }
 
-type localPreset struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-}
-
-type remotePreset struct {
+type presetView struct {
 	Name        string `json:"name"`
 	Repo        string `json:"repo"`
 	Description string `json:"description"`
 	UpdatedAt   *int64 `json:"updatedAt"`
-}
-
-type presetsView struct {
-	Local  []localPreset  `json:"local"`
-	Remote []remotePreset `json:"remote"`
 }
 
 func (s *Server) accounts() []accountView {
@@ -62,13 +52,9 @@ func (s *Server) accounts() []accountView {
 	return views
 }
 
-func (s *Server) presets(st *state.State) presetsView {
-	var view presetsView
-	for _, p := range workspace.ListPresets(paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config)) {
-		if !strings.Contains(p.Ref, "/") {
-			view.Local = append(view.Local, localPreset{Name: p.Ref, Description: p.Description})
-			continue
-		}
+func (s *Server) presets(st *state.State) []presetView {
+	views := []presetView{}
+	for _, p := range workspace.ListPresets(paths.RemotePresetsDir(s.config)) {
 		tracked := st.RemotePresets[p.Ref]
 		updated := time.UnixMilli(tracked.UpdatedAt)
 		if tracked.UpdatedAt == 0 {
@@ -77,9 +63,9 @@ func (s *Server) presets(st *state.State) presetsView {
 				updated = info.ModTime()
 			}
 		}
-		view.Remote = append(view.Remote, remotePreset{Name: p.Ref, Repo: tracked.Repo, Description: p.Description, UpdatedAt: millis(updated)})
+		views = append(views, presetView{Name: p.Ref, Repo: tracked.Repo, Description: p.Description, UpdatedAt: millis(updated)})
 	}
-	return view
+	return views
 }
 
 func (s *Server) handleSettings(r *http.Request) (any, error) {

@@ -38,8 +38,9 @@ const api = (() => {
         restart: (name) => post(`${project(name)}/restart`),
         setConnectors: (name, connectors) => put(`${project(name)}/connectors`, { connectors }),
 
-        cleanCwd: (name) => post(`${project(name)}/clean`),
-        applyPresets: (name, presets) => put(`${project(name)}/presets`, { presets }),
+        clean: (name) => post(`${project(name)}/clean`),
+        presetStatus: (name) => get(`${project(name)}/presets`),
+        applyPresets: (name, presets, existing) => put(`${project(name)}/presets`, { presets, existing }),
         setMcp: (name, servers) => put(`${project(name)}/mcp`, { servers }),
 
         history: (name) => get(`${project(name)}/history`),

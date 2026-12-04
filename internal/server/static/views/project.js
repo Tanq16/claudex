@@ -268,9 +268,9 @@
         const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-lucide="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
         const sectionHead = (label, action = '') => `<header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${label}</h3>${action}</header>`;
         const chips = (list, icon, none) => `<p class="flex flex-wrap gap-1.5 px-2">${list.length ? list.map((n) => ui.chip(n, { icon })).join('') : `<span class="text-sm text-overlay1">${none}</span>`}</p>`;
-        const dangerRow = (icon, label, action) => `
-            <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-red transition-colors hover:bg-red/10 disabled:opacity-40 ${ui.cls.focus}">
-                <i data-lucide="${icon}" class="size-4 shrink-0"></i>
+        const actionRow = (key, icon, label, action, danger = false) => `
+            <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40 ${danger ? 'text-red hover:bg-red/10' : 'text-subtext0 hover:bg-surface0/50 hover:text-text'} ${ui.cls.focus}">
+                <i data-lucide="${S.busy === key ? 'loader-circle' : icon}" class="size-4 shrink-0 ${S.busy === key ? 'animate-spin' : ''}"></i>
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
         const state = views.chat.state(p.name);
@@ -289,12 +289,9 @@
                 ${sectionHead('MCP servers', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-mcp-edit', disabled: busy }))}
                 ${chips(p.mcp, 'plug', 'No project MCP servers.')}
             </section>
-            <section>
-                ${sectionHead('Presets', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-presets', disabled: busy }))}
-                ${chips(p.presets, 'layers', 'None applied.')}
-            </section>
             <ul class="flex flex-col gap-0.5">
-                ${dangerRow('brush-cleaning', 'Run clean-cwd', 'project-clean')}
+                ${actionRow('presets', 'layers', 'Apply presets', 'project-presets')}
+                ${p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : ''}
             </ul>`;
     };
 
@@ -1392,38 +1389,99 @@
         });
     };
 
-    const openPresets = () => {
-        const p = project();
-        const { local, remote } = store.state.presets;
-        const group = (label, list) => (list.length ? `<h3 class="${ui.cls.label} mt-2 mb-1 px-3">${label}</h3>${list.map((x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: x.description, checked: p.presets.includes(x.name) })).join('')}` : '');
-        const groups = local.length || remote.length ? `${group('Local', local)}${group('Tracked remote', remote)}` : ui.empty({ icon: 'package-open', title: 'No presets', hint: 'Track a preset in Settings.', fill: false });
+    const openPresets = async () => {
+        const name = S.name;
+        let status;
+        try {
+            status = await api.presetStatus(name);
+        } catch (err) {
+            ui.toast(`Apply presets failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            return;
+        }
+        if (S?.name !== name) return;
+        const presets = store.state.presets;
+        const order = [];
+        const code = (t) => `<span class="font-mono text-text">${ui.esc(t)}</span>`;
+        const presetRow = (x) => `<button type="button" role="checkbox" data-ui="checkbox" data-name="preset:${ui.esc(x.name)}" data-preset="${ui.esc(x.name)}" aria-checked="false" class="group flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
+                <span data-order class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 font-mono text-[11px] font-semibold text-crust tabular-nums transition-colors group-aria-checked:bg-mauve"></span>
+                <span class="min-w-0"><span class="block font-mono text-sm wrap-anywhere text-text">${ui.esc(x.name)}</span>${x.description ? `<span class="block text-xs text-overlay1">${ui.esc(x.description)}</span>` : ''}</span>
+            </button>`;
+        const exclude = !status.git
+            ? ['folder-x', 'Not a git repository, so there is no exclude file']
+            : status.excluded ? ['eye-off', `The claudex block is in ${code('.git/info/exclude')}`] : ['eye', `No claudex block in ${code('.git/info/exclude')}`];
+        const existing = status.existing;
         const m = ui.modal.open({
-            title: 'Presets',
+            title: 'Apply presets',
             icon: 'layers',
-            body: `<div class="flex flex-col pt-1">${groups}</div>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Apply presets', { icon: 'check', variant: 'primary', attrs: 'data-submit' })}`,
+            subtitle: ui.esc(name),
+            body: `<div class="flex flex-col gap-5 pt-1">
+                <section class="flex flex-col gap-2">
+                    <h3 class="${ui.cls.label} px-1">In the folder</h3>
+                    ${existing.length
+                        ? `<ul class="${ui.cls.well} flex flex-col gap-1 px-4 py-3 font-mono text-xs text-subtext1">${existing.map((e) => `<li class="flex min-w-0 items-center gap-1.5 wrap-anywhere">${ui.esc(e.path)}${e.target ? `<i data-lucide="arrow-right" class="size-3 shrink-0 text-overlay0"></i><span class="text-overlay1">${ui.esc(e.target)}</span>` : ''}</li>`).join('')}</ul>`
+                        : `<p class="px-1 text-sm text-overlay1">None of the paths presets write exist yet.</p>`}
+                    <p class="flex items-center gap-2 px-1 text-sm text-subtext0"><i data-lucide="${exclude[0]}" class="size-4 shrink-0 text-overlay1"></i><span class="min-w-0">${exclude[1]}</span></p>
+                    ${existing.length ? ui.choices({ name: 'apply-existing', value: 'preserve', columns: 2, options: [
+                        { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files-<time>.zip' },
+                        { value: 'discard', label: 'Discard', icon: 'trash-2', hint: 'Delete them' },
+                    ] }) : ''}
+                </section>
+                <section class="flex flex-col gap-1">
+                    <h3 class="${ui.cls.label} px-1">Presets</h3>
+                    ${presets.length
+                        ? `<p class="px-1 pb-1 text-xs text-overlay1">${code('AGENTS.md')} and ${code('CLAUDE.md')} take each preset's rules in the order picked.</p>${presets.map(presetRow).join('')}`
+                        : ui.empty({ icon: 'package-open', title: 'No presets', hint: 'Add a preset repository in Settings.', action: ui.button('Open Settings', { icon: 'settings-2', size: 'sm', attrs: 'data-open-settings' }), fill: false })}
+                </section>
+            </div>`,
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Apply presets', { icon: 'check', variant: 'primary', disabled: true, attrs: 'data-submit' })}`,
         });
-        m.el.querySelector('[data-modal-cancel]').addEventListener('click', () => m.close());
-        m.el.querySelector('[data-submit]').addEventListener('click', async () => {
-            const list = [...local, ...remote].map((x) => x.name).filter((n) => ui.value(m.el, `preset:${n}`));
+        const submit = m.el.querySelector('[data-submit]');
+        const paint = () => {
+            m.el.querySelectorAll('[data-preset]').forEach((b) => {
+                const i = order.indexOf(b.dataset.preset);
+                b.querySelector('[data-order]').textContent = i < 0 ? '' : String(i + 1);
+            });
+            submit.disabled = !order.length;
+        };
+        m.el.addEventListener('ui-change', (e) => {
+            const picked = e.detail.name?.match(/^preset:(.+)$/)?.[1];
+            if (!picked) return;
+            if (e.detail.value) order.push(picked);
+            else order.splice(order.indexOf(picked), 1);
+            paint();
+        });
+        m.el.addEventListener('click', async (e) => {
+            if (e.target.closest('[data-modal-cancel]')) return m.close();
+            if (e.target.closest('[data-open-settings]')) {
+                m.close();
+                return app.go('#/settings/presets');
+            }
+            if (!e.target.closest('[data-submit]') || !order.length) return;
+            const picked = [...order];
+            const choice = existing.length ? ui.value(m.el, 'apply-existing') : '';
             m.close();
-            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
-            if (r.ok) offerRestart('The instruction files and skills changed.');
+            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(name, picked, choice));
+            if (!r.ok) return;
+            const { renamed, archive } = r.result;
+            const parts = [`Applied ${picked.join(', ')}`];
+            if (archive) parts.push(`old files in ${archive}`);
+            if (renamed.length) parts.push(`renamed ${renamed.map((x) => `${x.skill} from ${x.preset} to ${x.as}`).join(', ')}`);
+            ui.toast(parts.join('; '), { tone: 'green', icon: 'circle-check', timeout: renamed.length || archive ? 9000 : 3500 });
+            offerRestart('The instruction files, skills, and .mcp.json changed.');
         });
     };
 
-    const cleanCwd = async () => {
+    const clean = async () => {
+        const code = (t) => `<span class="font-mono text-text">${t}</span>`;
         const yes = await ui.confirm({
-            title: 'Run clean-cwd?',
+            title: `Clean ${S.name}?`,
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
-            message: `Deletes <span class="font-mono text-text">.agents/</span>, <span class="font-mono text-text">AGENTS.md</span>, <span class="font-mono text-text">CLAUDE.md</span>, and <span class="font-mono text-text">.claude/skills</span> from ${ui.esc(S.name)}.`,
+            message: `Deletes ${['AGENTS.md', 'CLAUDE.md', '.agents/skills/', '.claude/skills/', '.mcp.json'].map(code).join(', ')}, and the claudex block in ${code('.git/info/exclude')}.`,
         });
-        if (yes) runBusy('clean', 'clean-cwd', () => api.cleanCwd(S.name), { success: 'Cleaned.' });
+        if (yes) runBusy('clean', 'Clean', () => api.clean(S.name), { success: `Cleaned ${S.name}` });
     };
-
-
 
     ui.on('project-back', () => app.go('#/'));
     ui.on('project-continue', () => views.newSession.open({ name: S.name, continue: true }));
@@ -1445,7 +1503,7 @@
     });
     ui.on('project-mcp-edit', openEditMcp);
     ui.on('project-presets', openPresets);
-    ui.on('project-clean', cleanCwd);
+    ui.on('project-clean', clean);
     ui.on('project-toggle-tree', () => {
         if (S.tier === 'mobile') return setDrawer(!S.drawer);
         S.panels.tree.toggle();

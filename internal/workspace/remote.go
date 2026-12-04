@@ -205,7 +205,7 @@ func parseRepo(repo string) (cloneURL, owner, name string, err error) {
 		}
 		path = afterHost
 	case strings.HasPrefix(path, "file://"), strings.HasPrefix(path, "/"), strings.HasPrefix(path, "."):
-		return "", "", "", fmt.Errorf("%q is a path on this machine rather than a remote repository; a preset already here belongs in the presets directory", repo)
+		return "", "", "", fmt.Errorf("%q is a path on this machine rather than a remote repository; presets come only from git repositories", repo)
 	case strings.Contains(path, "://"):
 		return "", "", "", fmt.Errorf("%q uses an unsupported scheme; pull over https or ssh, or give an <owner>/<repo> reference", repo)
 	default:

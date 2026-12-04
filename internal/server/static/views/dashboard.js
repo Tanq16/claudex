@@ -179,10 +179,6 @@ views.dashboard = {
                         <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="${m.icon}" class="size-3.5"></i>${m.label}</dt>
                         <dd class="mt-0.5 truncate text-sm text-subtext1">${m.value}</dd>
                     </div>`).join('')}
-                    ${p.presets.length ? `<div class="col-span-2 min-w-0">
-                        <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="layers" class="size-3.5"></i>Presets</dt>
-                        <dd class="mt-1 flex flex-wrap gap-1.5">${p.presets.map((x) => ui.chip(x)).join('')}</dd>
-                    </div>` : ''}
                 </dl>
                 <footer class="mt-auto flex items-center gap-2">
                     ${ui.button(busy === 'restart' ? 'Restarting' : 'Restart', { icon: busy === 'restart' ? 'loader-circle' : 'rotate-cw', spin: busy === 'restart', size: 'sm', action: 'dash-restart', disabled: !!busy, attrs: `data-name="${name}"` })}
@@ -231,7 +227,6 @@ views.dashboard = {
                     ? '<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="orbit" class="size-3 shrink-0"></i><span class="truncate">Antigravity</span></span>'
                     : this.multiAccount() ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="user-round" class="size-3 shrink-0"></i><span class="truncate">${ui.esc(this.accountLabel(p.account))}</span></span>` : ''}
             </span>
-            <span class="hidden max-w-1/2 flex-wrap justify-end gap-1.5 3xl:flex">${p.presets.map((x) => ui.chip(x)).join('')}</span>
             ${ui.iconButton('plus', { tip: 'New session', size: 'sm', variant: 'secondary', action: 'dash-new', attrs: `data-name="${name}"` })}
             ${ui.iconButton('folder-open', { tip: 'Browse files', size: 'sm', action: 'dash-open', attrs: `data-name="${name}"` })}
         </li>`;

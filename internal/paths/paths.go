@@ -71,10 +71,6 @@ func GlobalPluginDir(config string) string {
 	return filepath.Join(config, "global")
 }
 
-func PresetsDir(config string) string {
-	return filepath.Join(config, "presets")
-}
-
 func RemotePresetsDir(config string) string {
 	return filepath.Join(config, "remote-presets")
 }
@@ -85,6 +81,10 @@ func ImagesDir(config string) string {
 
 func StateFile(config string) string {
 	return filepath.Join(config, "state.json")
+}
+
+func VariablesFile(config string) string {
+	return filepath.Join(config, "variables.json")
 }
 
 func MCPLibraryFile(config string) string {

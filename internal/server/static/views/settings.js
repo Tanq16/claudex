@@ -49,7 +49,7 @@ views.settings = (() => {
     const agyAttention = () => Boolean(s.data?.antigravity?.installed && agyCompliance(s.data.antigravity).tone !== 'green');
 
     const counts = () => ({
-        ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.local.length + s.data.presets.remote.length, mcp: s.data.mcpLibrary.length } : {}),
+        ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.length, mcp: s.data.mcpLibrary.length } : {}),
         ...(s.defaults ? { defaults: s.defaults.rows.filter((r) => r.active).length } : {}),
     });
 
@@ -266,14 +266,6 @@ views.settings = (() => {
         ui.icons(host);
     };
 
-    const localCard = (p) => `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
-        <header class="flex items-center gap-3">
-            ${ui.tile('folder', 'neutral')}
-            <h4 class="min-w-0 flex-1 truncate font-display font-medium text-text">${esc(p.name)}</h4>
-        </header>
-        <p class="text-sm text-subtext0">${esc(p.description)}</p>
-    </li>`;
-
     const remoteCard = (p) => {
         const attrs = `data-name="${esc(p.name)}"`;
         const updating = busy(`update:${p.name}`);
@@ -314,16 +306,12 @@ views.settings = (() => {
     };
 
     const presetsBody = () => {
-        const { local, remote } = s.data.presets;
-        return `${local.length ? `<section class="flex flex-col gap-2">
-            ${groupHeader('Local', local.length)}
-            <ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${local.map(localCard).join('')}</ul>
-        </section>` : ''}
-        <section class="flex flex-col gap-2">
-            ${groupHeader('Tracked from GitHub', remote.length)}
+        const list = s.data.presets;
+        return `<section class="flex flex-col gap-2">
+            ${groupHeader('Tracked from GitHub', list.length)}
             ${trackForm()}
-            ${remote.length
-                ? `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${remote.map(remoteCard).join('')}</ul>`
+            ${list.length
+                ? `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${list.map(remoteCard).join('')}</ul>`
                 : ui.empty({ icon: 'package-open', title: 'No tracked presets', hint: 'Presets tracked from a GitHub repository show up here.', fill: false })}
         </section>`;
     };
@@ -999,13 +987,13 @@ views.settings = (() => {
 
     ui.on('settings-preset-remove', async (el) => {
         const name = el.dataset.name;
-        const preset = s.data.presets.remote.find((p) => p.name === name);
+        const preset = s.data.presets.find((p) => p.name === name);
         const ok = await ui.confirm({
             title: `Stop tracking ${name}?`,
             icon: 'trash-2',
             danger: true,
             confirmLabel: 'Remove',
-            message: `Applying presets no longer pulls <span class="font-mono text-text">${esc(name)}</span> from <span class="font-mono text-text">${esc(preset.repo)}</span>.`,
+            message: `Deletes the local copy of <span class="font-mono text-text">${esc(name)}</span>${preset.repo ? ` pulled from <span class="font-mono text-text">${esc(preset.repo)}</span>` : ''}. Projects keep the files already applied.`,
         });
         if (ok) await run(`remove:${name}`, 'Remove preset', () => api.removeRemotePreset(name), `Stopped tracking ${name}`);
     });

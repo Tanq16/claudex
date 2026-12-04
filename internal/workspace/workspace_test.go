@@ -8,56 +8,6 @@ import (
 	"testing"
 )
 
-func TestUpsert(t *testing.T) {
-	open, closing := markers("dev")
-
-	tests := []struct {
-		name    string
-		body    string
-		content string
-		want    string
-	}{
-		{"empty file", "", "rules", open + "\n\nrules\n\n" + closing + "\n"},
-		{"appends after existing prose", "intro\n", "rules", "intro\n\n" + open + "\n\nrules\n\n" + closing + "\n"},
-		{
-			"replaces in place, keeping both sides",
-			"intro\n\n" + open + "\n\nold\n\n" + closing + "\n\ntrailing\n",
-			"new",
-			"intro\n\n" + open + "\n\nnew\n\n" + closing + "\n\ntrailing\n",
-		},
-		{
-			"a block whose terminator was deleted is replaced to the end",
-			"intro\n\n" + open + "\n\nold\nstray\n",
-			"new",
-			"intro\n\n" + open + "\n\nnew\n\n" + closing + "\n",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := upsert(tt.body, open, closing, tt.content)
-			if got != tt.want {
-				t.Fatalf("upsert() = %q, want %q", got, tt.want)
-			}
-			if again := upsert(got, open, closing, tt.content); again != got {
-				t.Fatalf("upsert is not idempotent: %q then %q", got, again)
-			}
-		})
-	}
-}
-
-func TestStripSections(t *testing.T) {
-	goOpen, goClose := markers("go")
-	devOpen, devClose := markers("dev")
-
-	body := "mine\n\n" + goOpen + "\n\ngo\n\n" + goClose + "\n\n" + devOpen + "\n\ndev\n\n" + devClose + "\n\nalso mine\n"
-	if got := stripSections(body); got != "mine\n\nalso mine\n" {
-		t.Fatalf("stripSections() = %q, want the user's prose only", got)
-	}
-	if got := strings.TrimSpace(stripSections(goOpen + "\n\ngo\n\n" + goClose + "\n")); got != "" {
-		t.Fatalf("stripSections() left %q for a file claudex wrote entirely", got)
-	}
-}
-
 func TestGitExcludeIsAnchoredAtTheWorktreeRoot(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")

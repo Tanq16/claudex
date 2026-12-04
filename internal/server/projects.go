@@ -2,12 +2,10 @@ package server
 
 import (
 	"cmp"
-	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -39,9 +37,9 @@ type projectView struct {
 	Active     bool     `json:"active"`
 	StartedAt  *int64   `json:"startedAt"`
 	LastActive *int64   `json:"lastActive"`
-	Presets    []string `json:"presets"`
 	MCP        []string `json:"mcp"`
 	Connectors bool     `json:"connectors"`
+	Cleanable  bool     `json:"cleanable"`
 }
 
 type mcpSummary struct {
@@ -104,9 +102,9 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 			Agent:      p.Agent,
 			Account:    s.abbrev(p.Account),
 			Active:     active,
-			Presets:    workspace.AppliedPresets(dir),
 			MCP:        mcp.ProjectNames(dir),
 			Connectors: p.Connectors,
+			Cleanable:  workspace.Applied(dir),
 		}
 		if active {
 			v.StartedAt = millis(run.StartedAt)
@@ -367,10 +365,27 @@ func (s *Server) handleClean(r *http.Request) (any, error) {
 	return map[string]string{"name": name}, nil
 }
 
+func (s *Server) handlePresetStatus(r *http.Request) (any, error) {
+	dir, err := s.projectDir(r.PathValue("name"))
+	if err != nil {
+		return nil, err
+	}
+	existing, err := workspace.Existing(dir)
+	if err != nil {
+		return nil, err
+	}
+	inGit, excluded, err := workspace.ExcludeBlock(dir)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"existing": existing, "git": inGit, "excluded": excluded}, nil
+}
+
 func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	var req struct {
-		Presets []string `json:"presets"`
+		Presets  []string `json:"presets"`
+		Existing string   `json:"existing"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -381,36 +396,22 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.loadState()
+	vars, err := workspace.LoadVariables(paths.VariablesFile(s.config))
 	if err != nil {
 		return nil, err
 	}
-	if err := s.refreshRemotePresets(r.Context(), st, req.Presets); err != nil {
-		return nil, err
-	}
-	cfg, err := s.presetConfig(dir, req.Presets)
+	res, err := workspace.Apply(workspace.ApplyConfig{
+		Root:       dir,
+		PresetsDir: paths.RemotePresetsDir(s.config),
+		Presets:    req.Presets,
+		Variables:  vars,
+		Existing:   req.Existing,
+	})
 	if err != nil {
 		return nil, err
 	}
-	if err := workspace.Apply(cfg); err != nil {
-		return nil, err
-	}
-	if err := s.saveState(st); err != nil {
-		return nil, err
-	}
-	return map[string]any{"name": name, "presets": workspace.AppliedPresets(dir)}, nil
-}
-
-func (s *Server) presetConfig(dir string, refs []string) (workspace.ApplyConfig, error) {
-	local, remote := paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config)
-	for _, ref := range refs {
-		if _, err := workspace.FindPreset(local, remote, ref); errors.Is(err, fs.ErrNotExist) {
-			return workspace.ApplyConfig{}, fail(http.StatusBadRequest, "no preset named %s", ref)
-		} else if err != nil {
-			return workspace.ApplyConfig{}, fail(http.StatusBadRequest, "preset %s: %v", ref, err)
-		}
-	}
-	return workspace.ApplyConfig{Root: dir, LocalPresets: local, RemotePresets: remote, Presets: refs}, nil
+	slog.Info("presets applied", "project", name, "presets", req.Presets, "renamed", len(res.Renamed))
+	return res, nil
 }
 
 func (s *Server) requireDir(name, dir string) error {
@@ -418,25 +419,6 @@ func (s *Server) requireDir(name, dir string) error {
 		return fail(http.StatusNotFound, "%s is not a directory under %s", name, s.abbrev(s.root))
 	}
 	return nil
-}
-
-func (s *Server) refreshRemotePresets(ctx context.Context, st *state.State, refs []string) error {
-	pulled := map[state.RemotePreset]bool{}
-	for _, ref := range refs {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		tracked, ok := st.RemotePresets[ref]
-		source := state.RemotePreset{Repo: tracked.Repo, Path: tracked.Path}
-		if !ok || tracked.Repo == "" || pulled[source] {
-			continue
-		}
-		pulled[source] = true
-		if _, err := s.pullRemote(ctx, st, tracked.Repo, tracked.Path); err != nil && ctx.Err() == nil {
-			slog.Warn("could not update the remote preset; applying the local copy", "preset", ref, "err", err)
-		}
-	}
-	return ctx.Err()
 }
 
 func (s *Server) handleSetMCP(r *http.Request) (any, error) {
