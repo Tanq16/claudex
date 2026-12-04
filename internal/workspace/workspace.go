@@ -177,7 +177,7 @@ func gitExcludePath(root string) (path, prefix string, ok bool, err error) {
 		return "", "", false, nil
 	}
 	// git reports the worktree root with symlinks resolved and the working directory may not be.
-	rel, err := filepath.Rel(resolve(lines[1]), resolve(root))
+	rel, err := filepath.Rel(fsutil.Resolve(lines[1]), fsutil.Resolve(root))
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", "", false, nil
 	}
@@ -186,13 +186,6 @@ func gitExcludePath(root string) (path, prefix string, ok bool, err error) {
 		prefix += filepath.ToSlash(rel) + "/"
 	}
 	return filepath.Join(lines[0], "info", "exclude"), prefix, true, nil
-}
-
-func resolve(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return path
 }
 
 func readFile(path string) string {

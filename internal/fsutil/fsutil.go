@@ -5,10 +5,15 @@ import (
 	"path/filepath"
 )
 
-func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+func Resolve(path string) string {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
+		return resolved
 	}
+	return path
+}
+
+func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+	path = Resolve(path)
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err

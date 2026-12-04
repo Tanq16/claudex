@@ -12,7 +12,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tanq16/claudex/internal/agy"
+	"github.com/tanq16/claudex/internal/fsutil"
 )
 
 const (
@@ -329,7 +329,7 @@ func (s *Session) acpNewest(ctx context.Context) (string, error) {
 	dir := s.acp.cfg.Dir
 	id, newest := "", ""
 	for _, c := range r.Sessions {
-		if c.Cwd != dir && resolvePath(c.Cwd) != dir {
+		if c.Cwd != dir && fsutil.Resolve(c.Cwd) != dir {
 			continue
 		}
 		if id == "" || c.UpdatedAt > newest {
@@ -337,13 +337,6 @@ func (s *Session) acpNewest(ctx context.Context) (string, error) {
 		}
 	}
 	return id, nil
-}
-
-func resolvePath(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return path
 }
 
 func (s *Session) acpOpen(ctx context.Context, id, model, effort, mode string) error {
