@@ -158,7 +158,6 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("GET /api/state", s.api(s.handleState))
 	s.mux.HandleFunc("GET /api/directories", s.api(s.handleDirectories))
 	s.mux.HandleFunc("GET /api/repos", s.api(s.handleRepos))
-	s.mux.HandleFunc("GET /api/presets/validate", s.api(s.handleValidatePreset))
 
 	s.mux.HandleFunc("POST /api/sessions", s.api(s.handleStart))
 	s.mux.HandleFunc("POST /api/projects/{name}/stop", s.api(s.handleStop))

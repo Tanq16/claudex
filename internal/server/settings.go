@@ -4,9 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -178,25 +176,6 @@ func (s *Server) handleClearGlobals(r *http.Request) (any, error) {
 		return nil, fmt.Errorf("clearing globals in %s stopped after %d removed: %w", s.abbrev(dir), removed, err)
 	}
 	return map[string]any{"dir": s.abbrev(dir), "removed": removed}, nil
-}
-
-func (s *Server) handleValidatePreset(r *http.Request) (any, error) {
-	name := strings.TrimSpace(r.URL.Query().Get("name"))
-	if name == "" {
-		return map[string]any{"ok": false, "name": name, "error": "Enter a preset name"}, nil
-	}
-	p, err := workspace.FindPreset(paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config), name)
-	if err == nil {
-		_, err = p.MCPServers()
-	}
-	if err != nil {
-		msg := err.Error()
-		if errors.Is(err, fs.ErrNotExist) {
-			msg = "No preset.yaml for " + name + "; track its repository in Settings first"
-		}
-		return map[string]any{"ok": false, "name": name, "error": msg}, nil
-	}
-	return map[string]any{"ok": true, "name": name, "note": "Found, preset.yaml parsed"}, nil
 }
 
 func (s *Server) handleRepos(r *http.Request) (any, error) {

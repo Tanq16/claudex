@@ -324,7 +324,7 @@ views.settings = (() => {
             ${trackForm()}
             ${remote.length
                 ? `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${remote.map(remoteCard).join('')}</ul>`
-                : ui.empty({ icon: 'package-open', title: 'No tracked presets', hint: 'Presets tracked from a GitHub repository show up here and in the new-session modal.', fill: false })}
+                : ui.empty({ icon: 'package-open', title: 'No tracked presets', hint: 'Presets tracked from a GitHub repository show up here.', fill: false })}
         </section>`;
     };
 
@@ -1005,7 +1005,7 @@ views.settings = (() => {
             icon: 'trash-2',
             danger: true,
             confirmLabel: 'Remove',
-            message: `Applying presets no longer pulls <span class="font-mono text-text">${esc(name)}</span> from <span class="font-mono text-text">${esc(preset.repo)}</span>, and the new-session modal stops offering it.`,
+            message: `Applying presets no longer pulls <span class="font-mono text-text">${esc(name)}</span> from <span class="font-mono text-text">${esc(preset.repo)}</span>.`,
         });
         if (ok) await run(`remove:${name}`, 'Remove preset', () => api.removeRemotePreset(name), `Stopped tracking ${name}`);
     });

@@ -32,10 +32,6 @@ views.newSession = (() => {
             dirsError: '',
             repos: null,
             reposError: '',
-            check: null,
-            checking: false,
-            checkSeq: 0,
-            keepResume: true,
             account: '',
             agent: 'claude',
             agentTouched: false,
@@ -46,14 +42,8 @@ views.newSession = (() => {
             model: '',
             effort: '',
             permissionMode: '',
-            presets: new Set(),
-            extraPresets: [],
-            mcp: new Set(),
             connectors: false,
             prefilledFor: undefined,
-            presetDraft: '',
-            presetPending: false,
-            presetError: '',
             launching: false,
             closed: false,
         };
@@ -67,15 +57,8 @@ views.newSession = (() => {
         const canContinue = () => Boolean(project() || untracked());
         const continuing = () => canContinue() && s.continue;
         const agy = () => s.agent === 'antigravity';
-        const replacing = () => s.source === 'existing' && s.check?.dir === s.dir && s.check.old.length > 0;
         const multiAccount = () => state().accounts.length > 1;
         const defaultAccount = () => (state().accounts.find((a) => a.isDefault) || state().accounts[0])?.dir || '';
-        const selectedPresets = () => library().map((p) => p.name).filter((n) => s.presets.has(n));
-        const library = () => [
-            ...state().presets.local.map((p) => ({ name: p.name, hint: p.description })),
-            ...state().presets.remote.map((p) => ({ name: p.name, hint: p.description })),
-            ...s.extraPresets,
-        ];
 
         const loadAgyModels = async () => {
             if (s.agyModels || s.agyLoading) return;
@@ -108,7 +91,6 @@ views.newSession = (() => {
                 if (!s.dir) return 'Pick a directory';
                 if (!project() && !untracked()) return 'Pick a directory';
                 if (project()?.active) return 'A session already runs in this directory';
-                if (s.checking) return 'Checking the directory';
             }
             if (s.source === 'clone' && !s.repo) return 'Pick a repository';
             return '';
@@ -120,14 +102,6 @@ views.newSession = (() => {
             const key = p || u ? s.dir : null;
             if (s.prefilledFor === key) return;
             s.prefilledFor = key;
-            const known = new Set(library().map((x) => x.name));
-            const presets = (p || u)?.presets || [];
-            for (const name of presets) {
-                if (!known.has(name)) s.extraPresets.push({ name, hint: 'Applied to this project' });
-            }
-            s.presets = new Set(presets);
-            const lib = new Set(state().mcpLibrary.map((x) => x.name));
-            s.mcp = new Set(p ? p.mcp : (u?.mcp || []).filter((n) => lib.has(n)));
             s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
             if (!s.agentTouched) {
@@ -167,8 +141,6 @@ views.newSession = (() => {
             const u = untracked();
             if (!s.dir || (!p && !u)) return note('muted', 'info', 'Tracked projects and untracked directories under the root are listed. Type to filter.');
             const path = `<p class="truncate px-1 font-mono text-xs text-overlay1">${ui.esc(`${root()}/${s.dir}`)}</p>`;
-            const old = replacing() ? oldFiles.notice(s.check, 'Launching deletes these before the presets apply.', s.keepResume) : '';
-            const failed = s.check?.dir === s.dir && s.check.error ? note('red', 'circle-alert', `Checking for older AI files failed: ${ui.esc(s.check.error)}`) : '';
             if (p) {
                 const account = state().accounts.find((a) => a.dir === p.account);
                 const chips = [
@@ -180,10 +152,10 @@ views.newSession = (() => {
                 ].join('');
                 const blocked = p.active
                     ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
-                    : old || note('muted', 'info', 'Claudex manages this directory, so presets re-apply without asking.');
-                return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}${failed}`;
+                    : '';
+                return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
             }
-            return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>${old || note('muted', 'info', 'Claudex bootstraps it, then applies the presets you pick.')}${failed}`;
+            return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>`;
         };
 
         const reposHtml = () => {
@@ -311,28 +283,6 @@ views.newSession = (() => {
                 </span>`;
         };
 
-        const presetListHtml = () => (library().length
-            ? `<ul class="-mx-3 flex flex-col">${library().map((p) => `<li>${ui.checkbox({ name: `ns-preset:${p.name}`, label: p.name, hint: p.hint, checked: s.presets.has(p.name) })}</li>`).join('')}</ul>`
-            : note('muted', 'info', 'No presets yet. Track one in Settings.'));
-
-        const presetButton = () => ui.button(s.presetPending ? 'Checking' : 'Add', { icon: s.presetPending ? 'loader-circle' : 'plus', spin: s.presetPending, disabled: s.presetPending, attrs: 'data-ns="preset-add"' });
-
-        const presetsHtml = () => `
-            <div data-region="preset-list">${presetListHtml()}</div>
-            <div class="flex gap-2">
-                ${ui.input({ name: 'ns-preset-draft', value: s.presetDraft, placeholder: 'owner-repo/preset', mono: true, attrs: 'autocapitalize="off" aria-label="Add a preset by name"' })}
-                <span data-region="preset-button" class="contents">${presetButton()}</span>
-            </div>
-            <div data-region="preset-error">${s.presetError ? note('red', 'circle-alert', ui.esc(s.presetError)) : ''}</div>`;
-
-        const mcpHtml = () => {
-            const lib = state().mcpLibrary;
-            if (!lib.length) return note('muted', 'info', 'The MCP library in Settings is empty.');
-            return `<ul class="-mx-3 flex flex-col">${lib.map((m) => `<li>${ui.checkbox({ name: `ns-mcp:${m.name}`, label: m.name, hint: m.transport === 'stdio' ? 'stdio, runs locally' : m.transport, checked: s.mcp.has(m.name) })}</li>`).join('')}</ul>`;
-        };
-
-        const countChip = (n) => ui.chip(`${n} on`, { tone: n ? 'mauve' : 'neutral' });
-
         const command = () => {
             if (agy()) {
                 const mode = s.permissionMode || (project() ? '' : 'bypassPermissions');
@@ -383,15 +333,9 @@ views.newSession = (() => {
             title: 'New session',
             icon: 'square-terminal',
             size: 'xl',
-            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start 3xl:grid-cols-3">
-                <div class="flex flex-col gap-3 3xl:contents">
-                    <div data-region="source" class="contents">${sourceHtml()}</div>
-                    <div data-region="session" class="contents">${well({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
-                </div>
-                <div class="flex flex-col gap-3">
-                    ${well({ icon: 'layers', title: 'Presets', aside: `<span data-region="preset-count">${countChip(s.presets.size)}</span>`, body: `<div data-region="presets" class="flex flex-col gap-3">${presetsHtml()}</div>` })}
-                    ${well({ icon: 'plug', title: 'MCP servers', aside: `<span data-region="mcp-count">${countChip(s.mcp.size)}</span>`, body: `<div data-region="mcp">${mcpHtml()}</div>` })}
-                </div>
+            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
+                <div data-region="source" class="contents">${sourceHtml()}</div>
+                <div data-region="session" class="contents">${well({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
             </form>`,
             footer: footerHtml(),
             onClose: () => {
@@ -429,40 +373,9 @@ views.newSession = (() => {
             paint('footer-actions', actionsHtml());
         };
 
-        const paintCounts = () => {
-            paint('preset-count', countChip(s.presets.size));
-            paint('mcp-count', countChip(s.mcp.size));
-        };
-
-        const preflight = async () => {
-            const seq = ++s.checkSeq;
-            const dir = s.source === 'existing' && (project() || untracked()) && !project()?.active ? s.dir : '';
-            if (s.check?.dir !== dir) {
-                s.check = null;
-                s.keepResume = true;
-            }
-            s.checking = Boolean(dir);
-            if (!dir) return;
-            try {
-                const r = await api.preflight(dir, selectedPresets());
-                if (seq !== s.checkSeq || s.closed) return;
-                s.check = { dir, ...r };
-            } catch (err) {
-                if (seq !== s.checkSeq || s.closed) return;
-                s.check = { dir, old: [], resume: false, error: err.message };
-            }
-            s.checking = false;
-            paint('dir-info', dirInfoHtml());
-            paintFooter();
-        };
-
         const paintTargetDependents = () => {
             applyDefaults();
             paint('session', well({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
-            paint('presets', presetsHtml());
-            paint('mcp', mcpHtml());
-            paintCounts();
-            preflight();
         };
 
         const paintAll = () => {
@@ -509,48 +422,6 @@ views.newSession = (() => {
             }
         };
 
-        const addPreset = async () => {
-            const name = s.presetDraft.trim();
-            if (!name || s.presetPending) return;
-            const input = el.querySelector('[data-name="ns-preset-draft"]');
-            if (library().some((p) => p.name === name)) {
-                s.presets.add(name);
-                s.presetDraft = '';
-                input.value = '';
-                paint('preset-list', presetListHtml());
-                paintCounts();
-                preflight();
-                paintFooter();
-                return;
-            }
-            s.presetPending = true;
-            s.presetError = '';
-            input.readOnly = true;
-            paint('preset-button', presetButton());
-            paint('preset-error', '');
-            try {
-                const r = await api.validatePreset(name);
-                if (r.ok) {
-                    s.extraPresets.push({ name: r.name, hint: r.note || 'Validated' });
-                    s.presets.add(r.name);
-                    s.presetDraft = '';
-                    input.value = '';
-                } else {
-                    s.presetError = `${r.name}: ${r.error}`;
-                }
-            } catch (err) {
-                s.presetError = err.message;
-            }
-            s.presetPending = false;
-            input.readOnly = false;
-            paint('preset-list', presetListHtml());
-            paint('preset-button', presetButton());
-            paint('preset-error', s.presetError ? note('red', 'circle-alert', ui.esc(s.presetError)) : '');
-            paintCounts();
-            preflight();
-            paintFooter();
-        };
-
         const launch = async () => {
             if (validity() || s.launching) return;
             const error = s.source === 'existing' ? '' : nameError(target());
@@ -565,12 +436,8 @@ views.newSession = (() => {
                 agent: s.agent,
                 account: s.account || defaultAccount(),
                 continue: continuing(),
-                presets: selectedPresets(),
-                mcp: [...s.mcp],
                 connectors: s.connectors,
                 initGit: s.initGit,
-                replaceOld: replacing(),
-                keepResume: s.keepResume,
             };
             if (agy()) req.connectors = false;
             if (s.model) req.model = s.model;
@@ -606,8 +473,6 @@ views.newSession = (() => {
                 s.dir = value;
                 paint('dir-info', dirInfoHtml());
                 paintTargetDependents();
-            } else if (name === 'keep-resume') {
-                s.keepResume = value;
             } else if (name === 'ns-init-git') {
                 s.initGit = value;
             } else if (name === 'ns-account') {
@@ -633,17 +498,6 @@ views.newSession = (() => {
                 s.permissionMode = value;
             } else if (name === 'ns-connectors') {
                 s.connectors = value;
-            } else if (name.startsWith('ns-preset:')) {
-                const key = name.slice('ns-preset:'.length);
-                if (value) s.presets.add(key);
-                else s.presets.delete(key);
-                paintCounts();
-                preflight();
-            } else if (name.startsWith('ns-mcp:')) {
-                const key = name.slice('ns-mcp:'.length);
-                if (value) s.mcp.add(key);
-                else s.mcp.delete(key);
-                paintCounts();
             }
             paintFooter();
         });
@@ -661,12 +515,6 @@ views.newSession = (() => {
             } else if (name === 'ns-repo-query') {
                 s.repoQuery = value;
                 paint('repos', reposHtml());
-            } else if (name === 'ns-preset-draft') {
-                s.presetDraft = value;
-                if (s.presetError) {
-                    s.presetError = '';
-                    paint('preset-error', '');
-                }
             }
             paintFooter();
         });
@@ -677,9 +525,7 @@ views.newSession = (() => {
         });
 
         el.addEventListener('keydown', (e) => {
-            if (e.key !== 'Enter' || !e.target.matches('[data-name="ns-preset-draft"], [data-name="ns-repo-query"]')) return;
-            e.preventDefault();
-            if (e.target.dataset.name === 'ns-preset-draft') addPreset();
+            if (e.key === 'Enter' && e.target.matches('[data-name="ns-repo-query"]')) e.preventDefault();
         });
 
         el.addEventListener('click', (e) => {
@@ -705,15 +551,12 @@ views.newSession = (() => {
                 const name = s.dir;
                 m.close();
                 app.go(`#/project/${encodeURIComponent(name)}`);
-            } else if (action === 'preset-add') {
-                addPreset();
             } else {
                 return;
             }
             paintFooter();
         });
 
-        preflight();
         loadDirs();
         return m;
     }

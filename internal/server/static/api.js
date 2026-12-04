@@ -33,7 +33,6 @@ const api = (() => {
         state: () => get('/api/state'),
         directories: () => get('/api/directories'),
         repos: () => get('/api/repos'),
-        validatePreset: (name) => get(`/api/presets/validate?name=${enc(name)}`),
 
         start: (req) => post('/api/sessions', req),
         stop: (name) => post(`${project(name)}/stop`),

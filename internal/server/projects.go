@@ -171,20 +171,17 @@ func (s *Server) handleDirectories(r *http.Request) (any, error) {
 }
 
 type startRequest struct {
-	Name           string   `json:"name"`
-	Agent          string   `json:"agent"`
-	Source         string   `json:"source"`
-	Continue       bool     `json:"continue"`
-	Model          string   `json:"model"`
-	Effort         string   `json:"effort"`
-	PermissionMode string   `json:"permissionMode"`
-	Account        string   `json:"account"`
-	Presets        []string `json:"presets"`
-	MCP            []string `json:"mcp"`
-	Connectors     bool     `json:"connectors"`
-	Repo           string   `json:"repo"`
-	InitGit        bool     `json:"initGit"`
-	oldChoice
+	Name           string `json:"name"`
+	Agent          string `json:"agent"`
+	Source         string `json:"source"`
+	Continue       bool   `json:"continue"`
+	Model          string `json:"model"`
+	Effort         string `json:"effort"`
+	PermissionMode string `json:"permissionMode"`
+	Account        string `json:"account"`
+	Connectors     bool   `json:"connectors"`
+	Repo           string `json:"repo"`
+	InitGit        bool   `json:"initGit"`
 }
 
 func (s *Server) handleStart(r *http.Request) (any, error) {
@@ -214,39 +211,12 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	previous, tracked := st.Projects[dir]
+	previous := st.Projects[dir]
 	if s.host.Live(req.Name) {
 		return nil, fail(http.StatusConflict, "%s already has a running session", req.Name)
 	}
 
 	if err := s.prepareSource(r, req, dir); err != nil {
-		return nil, err
-	}
-
-	if err := s.refreshRemotePresets(r.Context(), st, req.Presets); err != nil {
-		return nil, err
-	}
-	cfg, err := s.presetConfig(dir, req.Presets)
-	if err != nil {
-		return nil, err
-	}
-	old, err := launchOldFiles(cfg, tracked)
-	if err != nil {
-		return nil, err
-	}
-	choice := req.oldChoice
-	if req.Source == "clone" {
-		choice = oldChoice{ReplaceOld: true, KeepResume: true}
-	}
-	if err := s.replaceOld(dir, old, choice, func() error {
-		if err := s.selectLibraryMCP(dir, req.MCP); err != nil {
-			return err
-		}
-		if !applies(cfg) {
-			return nil
-		}
-		return workspace.Apply(cfg)
-	}); err != nil {
 		return nil, err
 	}
 
@@ -632,24 +602,6 @@ func (s *Server) handleSetMCP(r *http.Request) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"name": name, "mcp": mcp.ProjectNames(dir)}, nil
-}
-
-func (s *Server) selectLibraryMCP(dir string, selected []string) error {
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
-	if err != nil {
-		return err
-	}
-	names := slices.Clone(selected)
-	for _, n := range mcp.ProjectNames(dir) {
-		inLibrary := slices.ContainsFunc(lib, func(e mcp.Entry) bool { return e.Name == n })
-		if !inLibrary && !slices.Contains(names, n) {
-			names = append(names, n)
-		}
-	}
-	if len(names) == 0 && !fileExists(filepath.Join(dir, workspace.MCPFile)) {
-		return nil
-	}
-	return s.writeProjectMCP(dir, names, nil)
 }
 
 func (s *Server) writeProjectMCP(dir string, names []string, custom []mcp.Entry) error {
