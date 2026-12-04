@@ -83,10 +83,13 @@ func Apply(cfg ApplyConfig) (ApplyResult, error) {
 			}
 		}
 	}
+	if err := WriteGitExclude(cfg.Root); err != nil {
+		return ApplyResult{}, err
+	}
 	if err := p.write(cfg.Root); err != nil {
 		return ApplyResult{}, err
 	}
-	return res, WriteGitExclude(cfg.Root)
+	return res, nil
 }
 
 func planApply(cfg ApplyConfig) (*plan, error) {
