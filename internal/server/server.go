@@ -161,11 +161,9 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/sessions", s.api(s.handleStart))
 	s.mux.HandleFunc("POST /api/projects/{name}/stop", s.api(s.handleStop))
 	s.mux.HandleFunc("POST /api/projects/{name}/restart", s.api(s.handleRestart))
-	s.mux.HandleFunc("POST /api/projects/{name}/preflight", s.api(s.handlePreflight))
 	s.mux.HandleFunc("PUT /api/projects/{name}/connectors", s.api(s.handleSetConnectors))
 
 	s.mux.HandleFunc("POST /api/projects/{name}/clean", s.api(s.handleClean))
-	s.mux.HandleFunc("POST /api/projects/{name}/restore-resume", s.api(s.handleRestoreResume))
 	s.mux.HandleFunc("PUT /api/projects/{name}/presets", s.api(s.handleApplyPresets))
 	s.mux.HandleFunc("PUT /api/projects/{name}/mcp", s.api(s.handleSetMCP))
 
@@ -254,13 +252,10 @@ func statusOf(err error) int {
 	if e, ok := errors.AsType[*apiError](err); ok {
 		return e.status
 	}
-	if _, ok := errors.AsType[*workspace.ConflictError](err); ok {
-		return http.StatusConflict
-	}
 	if _, ok := errors.AsType[*attached.RefusedError](err); ok {
 		return http.StatusBadGateway
 	}
-	for _, target := range []error{workspace.ErrNoStash, workspace.ErrResumeExists, attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing} {
+	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing} {
 		if errors.Is(err, target) {
 			return http.StatusConflict
 		}

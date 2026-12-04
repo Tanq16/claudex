@@ -14,18 +14,6 @@ type ApplyConfig struct {
 	Presets       []string
 }
 
-type ConflictError struct {
-	Conflicts []Conflict
-}
-
-func (e *ConflictError) Error() string {
-	parts := make([]string, len(e.Conflicts))
-	for i, c := range e.Conflicts {
-		parts[i] = c.Path + " " + c.Why
-	}
-	return strings.Join(parts, "; ")
-}
-
 type PresetError struct {
 	Ref string
 	Err error
@@ -44,10 +32,6 @@ func Apply(cfg ApplyConfig) error {
 	if err != nil {
 		return err
 	}
-	if conflicts := preflight(cfg.Root, selected); len(conflicts) > 0 {
-		return &ConflictError{Conflicts: conflicts}
-	}
-
 	if err := ApplyLayout(cfg.Root); err != nil {
 		return err
 	}
@@ -94,18 +78,6 @@ func selectPresets(cfg ApplyConfig) ([]*Preset, error) {
 		selected = append(selected, p)
 	}
 	return selected, nil
-}
-
-func preflight(root string, selected []*Preset) []Conflict {
-	conflicts := PreflightLayout(root)
-	for _, p := range selected {
-		for _, c := range PreflightPresetSkills(root, p.Skills) {
-			if !slices.Contains(conflicts, c) {
-				conflicts = append(conflicts, c)
-			}
-		}
-	}
-	return conflicts
 }
 
 func AppliedPresets(root string) []string {

@@ -30,11 +30,6 @@ const (
 
 func SkillsPath(root string) string { return filepath.Join(root, AgentsDir, SkillsDir) }
 
-func Applied(root string) bool {
-	info, err := os.Stat(SkillsPath(root))
-	return err == nil && info.IsDir()
-}
-
 func ApplyLayout(root string) error {
 	if err := os.MkdirAll(SkillsPath(root), projectModes.dir); err != nil {
 		return err

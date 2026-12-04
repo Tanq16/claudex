@@ -127,35 +127,6 @@ const column = {
 };
 ui.on('column-toggle', () => column.toggle());
 
-const oldFiles = {
-    notice({ old, resume }, text, keep = true) {
-        return `${ui.banner({ tone: 'peach', icon: 'file-warning', title: 'Older AI files', body: `${text}<span class="mt-3 flex flex-wrap gap-1.5">${old.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</span>` })}
-            ${resume ? `<span class="-mx-3 block">${ui.switch({ name: 'keep-resume', label: 'Keep the resume file', hint: 'Puts .agents/session-resume/resume.md back afterwards', checked: keep })}</span>` : ''}`;
-    },
-
-    ask({ title, text, confirmLabel, confirmIcon, check }) {
-        return new Promise((resolve) => {
-            let answered = false;
-            const m = ui.modal.open({
-                title,
-                icon: 'file-warning',
-                size: 'sm',
-                body: `<div class="flex flex-col gap-3 pt-1">${oldFiles.notice(check, text)}</div>`,
-                footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-confirm="no"' })}${ui.button(confirmLabel, { icon: confirmIcon, variant: 'primary', attrs: 'data-confirm="yes"' })}`,
-                onClose: () => { if (!answered) resolve(null); },
-            });
-            m.el.addEventListener('click', (e) => {
-                const b = e.target.closest('[data-confirm]');
-                if (!b) return;
-                answered = true;
-                const keepResume = ui.value(m.el, 'keep-resume') !== false;
-                m.close();
-                resolve(b.dataset.confirm === 'yes' ? { replaceOld: true, keepResume } : null);
-            });
-        });
-    },
-};
-
 const fmt = {
     tokens(n) {
         if (n < 1000) return String(n);

@@ -36,12 +36,10 @@ const api = (() => {
         start: (req) => post('/api/sessions', req),
         stop: (name) => post(`${project(name)}/stop`),
         restart: (name) => post(`${project(name)}/restart`),
-        preflight: (name, presets) => post(`${project(name)}/preflight`, { presets }),
         setConnectors: (name, connectors) => put(`${project(name)}/connectors`, { connectors }),
 
         cleanCwd: (name) => post(`${project(name)}/clean`),
-        restoreResume: (name) => post(`${project(name)}/restore-resume`),
-        applyPresets: (name, presets, choice) => put(`${project(name)}/presets`, { presets, ...choice }),
+        applyPresets: (name, presets) => put(`${project(name)}/presets`, { presets }),
         setMcp: (name, servers) => put(`${project(name)}/mcp`, { servers }),
 
         history: (name) => get(`${project(name)}/history`),

@@ -280,7 +280,6 @@
                 </dl>
             </section>
             <div data-p-live class="flex flex-col gap-6 empty:hidden"></div>
-            ${p.stash ? ui.banner({ tone: 'peach', icon: 'archive-restore', body: 'A resume file is stashed from the last clean.', actions: ui.button('Restore', { size: 'sm', action: 'project-restore', disabled: busy }) }) : ''}
             <section>
                 ${sectionHead('MCP servers', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-mcp-edit', disabled: busy }))}
                 ${chips(p.mcp, 'plug', 'No project MCP servers.')}
@@ -1403,15 +1402,7 @@
         m.el.querySelector('[data-submit]').addEventListener('click', async () => {
             const list = [...local, ...remote].map((x) => x.name).filter((n) => ui.value(m.el, `preset:${n}`));
             m.close();
-            const cur = S;
-            const check = await app.act('Apply presets', () => api.preflight(cur.name, list), { refresh: false });
-            if (!check.ok || S !== cur) return;
-            let choice = {};
-            if (check.result.old.length) {
-                choice = await oldFiles.ask({ title: `Apply presets to ${cur.name}?`, text: 'Applying deletes these before the presets apply.', confirmLabel: 'Apply presets', confirmIcon: 'check', check: check.result });
-                if (!choice || S !== cur) return;
-            }
-            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list, choice), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
+            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
             if (r.ok) offerRestart('The instruction files and skills changed.');
         });
     };
@@ -1422,14 +1413,9 @@
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
-            message: `Deletes <span class="font-mono text-text">.agents/</span>, <span class="font-mono text-text">AGENTS.md</span>, <span class="font-mono text-text">CLAUDE.md</span>, and <span class="font-mono text-text">.claude/skills</span> from ${ui.esc(S.name)}. A resume file, if there is one, is stashed under <span class="font-mono text-text">~/.config/claudex</span> first, so you can restore it.`,
+            message: `Deletes <span class="font-mono text-text">.agents/</span>, <span class="font-mono text-text">AGENTS.md</span>, <span class="font-mono text-text">CLAUDE.md</span>, and <span class="font-mono text-text">.claude/skills</span> from ${ui.esc(S.name)}.`,
         });
-        if (yes) runBusy('clean', 'clean-cwd', () => api.cleanCwd(S.name), { success: (r) => (r.stashed ? 'Cleaned. The resume file is stashed.' : 'Cleaned.') });
-    };
-
-    const restoreResume = async () => {
-        const r = await runBusy('restore', 'Restore resume file', () => api.restoreResume(S.name), { success: 'Restored .agents/session-resume/resume.md' });
-        if (r.ok) openFile('.agents/session-resume/resume.md');
+        if (yes) runBusy('clean', 'clean-cwd', () => api.cleanCwd(S.name), { success: 'Cleaned.' });
     };
 
 
@@ -1454,7 +1440,6 @@
     });
     ui.on('project-mcp-edit', openEditMcp);
     ui.on('project-presets', openPresets);
-    ui.on('project-restore', restoreResume);
     ui.on('project-clean', cleanCwd);
     ui.on('project-toggle-tree', () => {
         if (S.tier === 'mobile') return setDrawer(!S.drawer);

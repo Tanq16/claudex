@@ -1,8 +1,6 @@
 package paths
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
@@ -107,9 +105,4 @@ func AgyLogFile(config, project string) string {
 
 func ProjectsDir(config string) string {
 	return filepath.Join(config, "projects")
-}
-
-func ResumeStash(config, projectDir string) string {
-	sum := sha256.Sum256([]byte(projectDir))
-	return filepath.Join(config, "resume-stash", filepath.Base(projectDir)+"-"+hex.EncodeToString(sum[:6])+".md")
 }

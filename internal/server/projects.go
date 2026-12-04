@@ -42,7 +42,6 @@ type projectView struct {
 	Presets    []string `json:"presets"`
 	MCP        []string `json:"mcp"`
 	Connectors bool     `json:"connectors"`
-	Stash      bool     `json:"stash"`
 }
 
 type mcpSummary struct {
@@ -108,7 +107,6 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 			Presets:    workspace.AppliedPresets(dir),
 			MCP:        mcp.ProjectNames(dir),
 			Connectors: p.Connectors,
-			Stash:      fileExists(s.stashPath(dir)) && !fileExists(filepath.Join(dir, workspace.ResumeFile)),
 		}
 		if active {
 			v.StartedAt = millis(run.StartedAt)
@@ -145,10 +143,6 @@ func deref(p *int64) int64 {
 func fileExists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
-}
-
-func (s *Server) stashPath(dir string) string {
-	return paths.ResumeStash(s.config, dir)
 }
 
 type startRequest struct {
@@ -367,25 +361,7 @@ func (s *Server) handleClean(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	stashed, err := workspace.StashResume(dir, s.stashPath(dir))
-	if err != nil {
-		return nil, err
-	}
 	if err := workspace.Clean(dir); err != nil {
-		return nil, err
-	}
-	return map[string]any{"name": name, "stashed": stashed}, nil
-}
-
-func (s *Server) handleRestoreResume(r *http.Request) (any, error) {
-	name := r.PathValue("name")
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	dir, err := s.projectDir(name)
-	if err != nil {
-		return nil, err
-	}
-	if err := workspace.RestoreResume(dir, s.stashPath(dir)); err != nil {
 		return nil, err
 	}
 	return map[string]string{"name": name}, nil
@@ -395,7 +371,6 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	var req struct {
 		Presets []string `json:"presets"`
-		oldChoice
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -417,91 +392,13 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	old, err := launchOldFiles(cfg, true)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.replaceOld(dir, old, req.oldChoice, func() error {
-		if !applies(cfg) {
-			return nil
-		}
-		return workspace.Apply(cfg)
-	}); err != nil {
+	if err := workspace.Apply(cfg); err != nil {
 		return nil, err
 	}
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
 	return map[string]any{"name": name, "presets": workspace.AppliedPresets(dir)}, nil
-}
-
-func (s *Server) handlePreflight(r *http.Request) (any, error) {
-	name := r.PathValue("name")
-	var req struct {
-		Presets []string `json:"presets"`
-	}
-	if err := decode(r, &req); err != nil {
-		return nil, err
-	}
-	dir, err := s.dirOf(name)
-	if err != nil {
-		return nil, err
-	}
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	_, tracked := st.Projects[dir]
-	if err := s.requireDir(name, dir); err != nil {
-		return nil, err
-	}
-	cfg, err := s.presetConfig(dir, req.Presets)
-	if err != nil {
-		return nil, err
-	}
-	old, err := launchOldFiles(cfg, tracked)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"old": old.Paths, "resume": old.Resume}, nil
-}
-
-type oldChoice struct {
-	ReplaceOld bool `json:"replaceOld"`
-	KeepResume bool `json:"keepResume"`
-}
-
-func applies(cfg workspace.ApplyConfig) bool {
-	return len(cfg.Presets) > 0 || workspace.Applied(cfg.Root)
-}
-
-func launchOldFiles(cfg workspace.ApplyConfig, tracked bool) (workspace.OldFiles, error) {
-	return workspace.FindOldFiles(cfg, !tracked, applies(cfg))
-}
-
-func (s *Server) replaceOld(dir string, old workspace.OldFiles, choice oldChoice, apply func() error) error {
-	if len(old.Paths) > 0 {
-		if !choice.ReplaceOld {
-			return fail(http.StatusConflict, "%s holds older AI files that have to be replaced first: %s", filepath.Base(dir), strings.Join(old.Paths, ", "))
-		}
-		if old.Resume {
-			if _, err := workspace.StashResume(dir, s.stashPath(dir)); err != nil {
-				return err
-			}
-		}
-		if err := old.Remove(dir); err != nil {
-			return err
-		}
-	}
-	if apply != nil {
-		if err := apply(); err != nil {
-			return err
-		}
-	}
-	if old.Resume && choice.KeepResume {
-		return workspace.RestoreResume(dir, s.stashPath(dir))
-	}
-	return nil
 }
 
 func (s *Server) presetConfig(dir string, refs []string) (workspace.ApplyConfig, error) {
