@@ -194,6 +194,7 @@ func (s *Session) acpToolLocked(u acpUpdate) {
 	}
 	s.acpFlushLocked()
 	s.acpResultLocked(u, t)
+	t.input = nil
 	if t.agent && a.replaying {
 		s.acpEmitLocked("system/task_notification", map[string]any{"type": "system", "subtype": "task_notification", "task_id": u.ToolCallID, "tool_use_id": u.ToolCallID, "status": "completed"})
 	}
