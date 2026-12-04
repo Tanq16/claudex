@@ -2,9 +2,7 @@ package convo
 
 import (
 	"errors"
-	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"time"
 )
@@ -41,38 +39,4 @@ func LastActivity(configDir, projectPath string) time.Time {
 		}
 	}
 	return latest
-}
-
-func MoveProject(projectPath, srcConfigDir, dstConfigDir string) error {
-	ids, err := SessionIDs(srcConfigDir, projectPath)
-	if err != nil || len(ids) == 0 {
-		return err
-	}
-	srcDir := ProjectDir(srcConfigDir, projectPath)
-	dstDir := ProjectDir(dstConfigDir, projectPath)
-	for _, id := range ids {
-		if err := MoveSession(id, srcDir, dstDir); err != nil {
-			return err
-		}
-	}
-
-	entries, err := ReadRawHistory(srcConfigDir)
-	if err != nil {
-		return fmt.Errorf("reading source history: %w", err)
-	}
-	var moving, rest []RawHistoryEntry
-	for _, e := range entries {
-		if slices.Contains(ids, e.Parsed.SessionID) {
-			moving = append(moving, e)
-		} else {
-			rest = append(rest, e)
-		}
-	}
-	if len(moving) == 0 {
-		return nil
-	}
-	if err := AppendRawHistory(dstConfigDir, moving); err != nil {
-		return err
-	}
-	return WriteRawHistory(srcConfigDir, rest)
 }

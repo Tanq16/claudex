@@ -254,7 +254,6 @@
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, tone: 'green', pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
-            !agy && store.state.accounts.length > 1 ? act('switch', 'arrow-left-right', 'Switch account', 'project-switch') : '',
         ].join('');
     };
 
@@ -1427,27 +1426,6 @@
         });
     };
 
-    const openSwitch = () => {
-        const p = project();
-        const others = store.state.accounts.filter((a) => a.dir !== p.account);
-        const m = ui.modal.open({
-            title: 'Switch account',
-            icon: 'arrow-left-right',
-            subtitle: ui.esc(p.name),
-            body: `<div class="flex flex-col gap-4 pt-1">
-                <p class="px-1 text-sm leading-relaxed text-subtext0">${p.active ? 'Stops the session, moves' : 'Moves'} this project's conversations to the chosen account, then continues <span class="font-mono text-text">${ui.esc(p.name)}</span> under it.</p>
-                ${ui.choices({ name: 'switch-account', value: others[0]?.dir, options: store.state.accounts.map((a) => ({ value: a.dir, label: a.label, hint: a.dir === p.account ? `${a.dir} · current` : a.dir, icon: 'user-round', disabled: a.dir === p.account })) })}
-            </div>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Switch and continue', { icon: 'arrow-left-right', variant: 'primary', attrs: 'data-submit' })}`,
-        });
-        m.el.querySelector('[data-modal-cancel]').addEventListener('click', () => m.close());
-        m.el.querySelector('[data-submit]').addEventListener('click', () => {
-            const dir = ui.value(m.el, 'switch-account');
-            m.close();
-            runBusy('switch', 'Switch account', () => api.switchAccount(S.name, dir), { success: `Continuing under ${accountOf(dir)?.label || dir}` });
-        });
-    };
-
     const cleanCwd = async () => {
         const yes = await ui.confirm({
             title: 'Run clean-cwd?',
@@ -1497,7 +1475,6 @@
     ui.on('project-mcp-edit', openEditMcp);
     ui.on('project-presets', openPresets);
     ui.on('project-restore', restoreResume);
-    ui.on('project-switch', openSwitch);
     ui.on('project-clean', cleanCwd);
     ui.on('project-untrack', untrack);
     ui.on('project-toggle-tree', () => {

@@ -163,7 +163,6 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/sessions", s.api(s.handleStart))
 	s.mux.HandleFunc("POST /api/projects/{name}/stop", s.api(s.handleStop))
 	s.mux.HandleFunc("POST /api/projects/{name}/restart", s.api(s.handleRestart))
-	s.mux.HandleFunc("POST /api/projects/{name}/switch", s.api(s.handleSwitch))
 	s.mux.HandleFunc("DELETE /api/projects/{name}", s.api(s.handleUntrack))
 	s.mux.HandleFunc("POST /api/projects/{name}/track", s.api(s.handleTrack))
 	s.mux.HandleFunc("POST /api/projects/{name}/preflight", s.api(s.handlePreflight))

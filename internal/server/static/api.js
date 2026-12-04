@@ -38,7 +38,6 @@ const api = (() => {
         start: (req) => post('/api/sessions', req),
         stop: (name) => post(`${project(name)}/stop`),
         restart: (name) => post(`${project(name)}/restart`),
-        switchAccount: (name, account) => post(`${project(name)}/switch`, { account }),
         untrack: (name) => del(project(name)),
         track: (name, choice) => post(`${project(name)}/track`, choice),
         preflight: (name, presets) => post(`${project(name)}/preflight`, { presets }),

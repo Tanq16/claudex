@@ -464,53 +464,6 @@ func (s *Server) handleRestart(r *http.Request) (any, error) {
 	return map[string]string{"name": name}, nil
 }
 
-func (s *Server) handleSwitch(r *http.Request) (any, error) {
-	name := r.PathValue("name")
-	var req struct {
-		Account string `json:"account"`
-	}
-	if err := decode(r, &req); err != nil {
-		return nil, err
-	}
-	target, err := s.resolveAccount(req.Account)
-	if err != nil {
-		return nil, err
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	dir, p, err := s.tracked(st, name)
-	if err != nil {
-		return nil, err
-	}
-	if p.Antigravity() {
-		return nil, fail(http.StatusBadRequest, "%s runs Antigravity, which has no Claude account to switch", name)
-	}
-	if target == p.Account {
-		return nil, fail(http.StatusBadRequest, "%s already runs under %s", name, s.abbrev(target))
-	}
-	if err := s.stopSession(name); err != nil && !errors.Is(err, session.ErrNotRunning) {
-		return nil, err
-	}
-	if err := convo.MoveProject(dir, p.Account, target); err != nil {
-		return nil, err
-	}
-	p.Account = target
-	p.LastActive = time.Now().UnixMilli()
-	st.Projects[dir] = p
-	if err := s.saveState(st); err != nil {
-		return nil, err
-	}
-	if err := s.startSession(name, dir, p, true); err != nil {
-		return nil, err
-	}
-	return map[string]string{"name": name, "account": s.abbrev(target)}, nil
-}
-
 func (s *Server) handleUntrack(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
