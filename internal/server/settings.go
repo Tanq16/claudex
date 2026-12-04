@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,7 +15,6 @@ import (
 	"time"
 
 	"github.com/tanq16/claudex/internal/accounts"
-	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
@@ -40,6 +40,11 @@ type presetView struct {
 	Repo        string `json:"repo"`
 	Description string `json:"description"`
 	UpdatedAt   *int64 `json:"updatedAt"`
+}
+
+type variableView struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 func (s *Server) accounts() []accountView {
@@ -68,12 +73,24 @@ func (s *Server) presets(st *state.State) []presetView {
 	return views
 }
 
+func (s *Server) variables() ([]variableView, error) {
+	vars, err := workspace.LoadVariables(paths.VariablesFile(s.config))
+	if err != nil {
+		return nil, err
+	}
+	views := []variableView{}
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		views = append(views, variableView{Name: name, Value: vars[name]})
+	}
+	return views, nil
+}
+
 func (s *Server) handleSettings(r *http.Request) (any, error) {
 	st, err := s.loadState()
 	if err != nil {
 		return nil, err
 	}
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
+	vars, err := s.variables()
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +128,7 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 		"accounts":      views,
 		"defaultsCount": len(defaults.Settings),
 		"presets":       s.presets(st),
-		"mcpLibrary":    lib,
+		"variables":     vars,
 		"antigravity":   s.agySettings(st),
 	}, nil
 }
@@ -290,54 +307,53 @@ func (s *Server) handleRemoveRemotePreset(r *http.Request) (any, error) {
 	return map[string]string{"name": req.Name}, nil
 }
 
-func (s *Server) handleSaveMCP(r *http.Request) (any, error) {
+func (s *Server) handleSaveVariable(r *http.Request) (any, error) {
 	var req struct {
-		Entry        mcp.Entry `json:"entry"`
-		PreviousName string    `json:"previousName"`
+		Name         string `json:"name"`
+		Value        string `json:"value"`
+		PreviousName string `json:"previousName"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	if err := req.Entry.Validate(); err != nil {
-		return nil, fail(http.StatusBadRequest, "%v", err)
+	name := strings.TrimSpace(req.Name)
+	if !workspace.ValidVariableName(name) {
+		return nil, fail(http.StatusBadRequest, "%q is not a valid variable name; use letters, digits, and underscores, starting with a letter or underscore", name)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	path := paths.MCPLibraryFile(s.config)
-	lib, err := mcp.LoadLibrary(path)
+	path := paths.VariablesFile(s.config)
+	vars, err := workspace.LoadVariables(path)
 	if err != nil {
 		return nil, err
 	}
-	index := func(name string) int { return slices.IndexFunc(lib, func(e mcp.Entry) bool { return e.Name == name }) }
-	key := cmp.Or(req.PreviousName, req.Entry.Name)
-	if req.Entry.Name != key && index(req.Entry.Name) >= 0 {
-		return nil, fail(http.StatusConflict, "%s already exists", req.Entry.Name)
+	if prev := req.PreviousName; prev != "" && prev != name {
+		if _, taken := vars[name]; taken {
+			return nil, fail(http.StatusConflict, "%s already exists", name)
+		}
+		delete(vars, prev)
 	}
-	if i := index(key); i >= 0 {
-		lib[i] = req.Entry
-	} else {
-		lib = append(lib, req.Entry)
-	}
-	if err := mcp.SaveLibrary(path, lib); err != nil {
+	vars[name] = req.Value
+	if err := workspace.SaveVariables(path, vars); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": req.Entry.Name}, nil
+	return map[string]string{"name": name}, nil
 }
 
-func (s *Server) handleDeleteMCP(r *http.Request) (any, error) {
+func (s *Server) handleDeleteVariable(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	path := paths.MCPLibraryFile(s.config)
-	lib, err := mcp.LoadLibrary(path)
+	path := paths.VariablesFile(s.config)
+	vars, err := workspace.LoadVariables(path)
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(lib, func(e mcp.Entry) bool { return e.Name == name })
-	if i < 0 {
-		return nil, fail(http.StatusNotFound, "%s is not in the MCP library", name)
+	if _, ok := vars[name]; !ok {
+		return nil, fail(http.StatusNotFound, "no variable named %s", name)
 	}
-	if err := mcp.SaveLibrary(path, slices.Delete(lib, i, i+1)); err != nil {
+	delete(vars, name)
+	if err := workspace.SaveVariables(path, vars); err != nil {
 		return nil, err
 	}
 	return map[string]string{"name": name}, nil

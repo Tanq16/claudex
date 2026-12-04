@@ -266,8 +266,6 @@
         const agy = p.agent === 'antigravity';
         const busy = !!S.busy;
         const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-lucide="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
-        const sectionHead = (label, action = '') => `<header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${label}</h3>${action}</header>`;
-        const chips = (list, icon, none) => `<p class="flex flex-wrap gap-1.5 px-2">${list.length ? list.map((n) => ui.chip(n, { icon })).join('') : `<span class="text-sm text-overlay1">${none}</span>`}</p>`;
         const actionRow = (key, icon, label, action, danger = false) => `
             <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40 ${danger ? 'text-red hover:bg-red/10' : 'text-subtext0 hover:bg-surface0/50 hover:text-text'} ${ui.cls.focus}">
                 <i data-lucide="${S.busy === key ? 'loader-circle' : icon}" class="size-4 shrink-0 ${S.busy === key ? 'animate-spin' : ''}"></i>
@@ -285,10 +283,6 @@
                 </dl>
             </section>
             <div data-p-live class="flex flex-col gap-6 empty:hidden"></div>
-            <section>
-                ${sectionHead('MCP servers', ui.button('Edit', { icon: 'square-pen', size: 'sm', variant: 'ghost', action: 'project-mcp-edit', disabled: busy }))}
-                ${chips(p.mcp, 'plug', 'No project MCP servers.')}
-            </section>
             <ul class="flex flex-col gap-0.5">
                 ${actionRow('presets', 'layers', 'Apply presets', 'project-presets')}
                 ${p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : ''}
@@ -1279,116 +1273,6 @@
         draw();
     };
 
-    const kvRow = (key = '', value = '', kp = 'Key') => `<li class="flex items-center gap-2"><input name="kv-key" data-kv-key class="${ui.cls.input} font-mono" placeholder="${kp}" value="${ui.esc(key)}" autocomplete="off" spellcheck="false"><input name="kv-value" data-kv-value class="${ui.cls.input} font-mono" placeholder="Value" value="${ui.esc(value)}" autocomplete="off" spellcheck="false">${ui.iconButton('x', { tip: 'Remove row', size: 'sm', attrs: 'data-kv-remove' })}</li>`;
-
-    const kvList = (name, label, kp) => `
-        <fieldset>
-            <legend class="${ui.cls.label} mb-1.5 flex w-full items-center px-1"><span class="flex-1">${label}</span></legend>
-            <ul data-kv="${name}" data-kp="${kp}" class="flex flex-col gap-2">${kvRow('', '', kp)}</ul>
-            ${ui.button(`Add ${kp.toLowerCase()}`, { icon: 'plus', size: 'sm', variant: 'ghost', attrs: `data-kv-add="${name}"` })}
-        </fieldset>`;
-
-    const readKv = (root, name) => Object.fromEntries([...root.querySelectorAll(`[data-kv="${name}"] li`)]
-        .map((li) => [li.querySelector('[data-kv-key]').value.trim(), li.querySelector('[data-kv-value]').value])
-        .filter(([k]) => k));
-
-    const openEditMcp = () => {
-        const p = project();
-        const lib = store.state.mcpLibrary;
-        const libNames = new Set(lib.map((m) => m.name));
-        const added = [];
-        const listHtml = () => {
-            const rows = [
-                ...lib.map((m) => ({ name: m.name, hint: `${m.transport} · library` })),
-                ...p.mcp.filter((n) => !libNames.has(n)).map((n) => ({ name: n, hint: 'custom entry' })),
-                ...added.map((e) => ({ name: e.name, hint: `${e.transport} · new custom entry` })),
-            ];
-            if (!rows.length) return ui.empty({ icon: 'library', title: 'No servers yet', hint: 'Add entries to the library in Settings, or add a custom entry.' });
-            return rows.map((r) => ui.checkbox({ name: `mcp:${r.name}`, label: r.name, hint: r.hint, checked: p.mcp.includes(r.name) || added.some((e) => e.name === r.name) })).join('');
-        };
-        const m = ui.modal.open({
-            title: 'MCP servers',
-            icon: 'plug',
-            subtitle: ui.esc(p.name),
-            body: `<div class="flex flex-col gap-4 pt-1">
-                ${ui.segmented({ name: 'mcp-source', value: 'list', full: true, options: [{ value: 'list', label: 'Servers', icon: 'list-checks' }, { value: 'custom', label: 'Custom entry', icon: 'square-pen' }] })}
-                <section data-pane="list" data-mcp-list>${listHtml()}</section>
-                <form data-pane="custom" novalidate hidden class="flex flex-col gap-4">
-                    ${ui.field('Name', ui.input({ name: 'mcp-name', placeholder: 'sentry', mono: true }))}
-                    ${ui.field('Transport', `<span>${ui.segmented({ name: 'mcp-transport', value: 'http', options: [{ value: 'http', label: 'HTTP', icon: 'globe' }, { value: 'stdio', label: 'stdio', icon: 'square-terminal' }] })}</span>`, { group: true })}
-                    <section data-transport="http" class="flex flex-col gap-4">
-                        ${ui.field('URL', ui.input({ name: 'mcp-url', placeholder: 'https://mcp.example.com/mcp', mono: true }))}
-                        ${kvList('headers', 'Headers', 'Header')}
-                    </section>
-                    <section data-transport="stdio" hidden class="flex flex-col gap-4">
-                        ${ui.field('Command', ui.input({ name: 'mcp-command', placeholder: 'npx', mono: true }))}
-                        ${ui.field('Arguments', ui.input({ name: 'mcp-args', placeholder: '-y @scope/server --flag value', mono: true }), { hint: 'Separated by spaces' })}
-                        ${kvList('env', 'Environment', 'Variable')}
-                    </section>
-                    <span>${ui.button('Add to servers', { icon: 'plus', type: 'submit' })}</span>
-                </form>
-            </div>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-modal-cancel' })}${ui.button('Apply', { icon: 'check', variant: 'primary', attrs: 'data-submit' })}`,
-        });
-        const showPane = (pane) => {
-            m.el.querySelectorAll('[data-pane]').forEach((s) => { s.hidden = s.dataset.pane !== pane; });
-            const group = m.el.querySelector('[data-name="mcp-source"]');
-            group.dataset.value = pane;
-            group.querySelectorAll('[role="radio"]').forEach((r) => r.setAttribute('aria-checked', String(r.dataset.value === pane)));
-        };
-        m.el.addEventListener('ui-change', (e) => {
-            if (e.detail.name === 'mcp-source') showPane(e.detail.value);
-            if (e.detail.name === 'mcp-transport') m.el.querySelectorAll('[data-transport]').forEach((s) => { s.hidden = s.dataset.transport !== e.detail.value; });
-        });
-        clearInvalid(m);
-        m.el.querySelector('form[data-pane="custom"]').addEventListener('submit', (e) => {
-            e.preventDefault();
-            const input = (n) => m.el.querySelector(`[data-name="${n}"]`);
-            const name = input('mcp-name').value.trim();
-            const transport = ui.value(m.el, 'mcp-transport');
-            if (!/^[\w.-]+$/.test(name)) return ui.invalid(input('mcp-name'), 'Use letters, digits, dots, dashes, or underscores');
-            if (libNames.has(name) || p.mcp.includes(name) || added.some((x) => x.name === name)) return ui.invalid(input('mcp-name'), `${name} is already in the list`);
-            const entry = { name, transport };
-            if (transport === 'http') {
-                entry.url = input('mcp-url').value.trim();
-                if (!/^https?:\/\//.test(entry.url)) return ui.invalid(input('mcp-url'), 'Enter an http or https URL');
-                entry.headers = readKv(m.el, 'headers');
-            } else {
-                entry.command = input('mcp-command').value.trim();
-                if (!entry.command) return ui.invalid(input('mcp-command'), 'Enter the command that starts the server');
-                entry.args = input('mcp-args').value.trim().split(/\s+/).filter(Boolean);
-                entry.env = readKv(m.el, 'env');
-            }
-            added.push(entry);
-            const list = m.el.querySelector('[data-mcp-list]');
-            list.innerHTML = listHtml();
-            ui.icons(list);
-            showPane('list');
-        });
-        m.el.addEventListener('click', async (e) => {
-            const add = e.target.closest('[data-kv-add]');
-            if (add) {
-                const list = m.el.querySelector(`[data-kv="${add.dataset.kvAdd}"]`);
-                list.insertAdjacentHTML('beforeend', kvRow('', '', list.dataset.kp));
-                ui.icons(list);
-                list.lastElementChild.querySelector('input').focus();
-                return;
-            }
-            const remove = e.target.closest('[data-kv-remove]');
-            if (remove) return remove.closest('li').remove();
-            if (e.target.closest('[data-modal-cancel]')) return m.close();
-            if (!e.target.closest('[data-submit]')) return;
-            const checked = (n) => ui.value(m.el, `mcp:${n}`);
-            const names = [...lib.map((x) => x.name), ...p.mcp.filter((n) => !libNames.has(n))].filter(checked);
-            const servers = [...names, ...added.filter((x) => checked(x.name))];
-            const next = servers.map((x) => (typeof x === 'string' ? x : x.name));
-            m.close();
-            if (next.length === p.mcp.length && next.every((n) => p.mcp.includes(n))) return;
-            const r = await runBusy('mcp', 'Update MCP servers', () => api.setMcp(S.name, servers), { success: next.length ? `.mcp.json now has ${next.join(', ')}` : '.mcp.json has no servers' });
-            if (r.ok) offerRestart('The MCP servers changed.');
-        });
-    };
-
     const openPresets = async () => {
         const name = S.name;
         let status;
@@ -1501,7 +1385,6 @@
         const r = await runBusy('stop', 'Stop', () => api.stop(p.name), { success: `Stopped ${p.name}` });
         if (r.ok) app.go('#/');
     });
-    ui.on('project-mcp-edit', openEditMcp);
     ui.on('project-presets', openPresets);
     ui.on('project-clean', clean);
     ui.on('project-toggle-tree', () => {

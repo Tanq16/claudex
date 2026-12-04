@@ -2,8 +2,6 @@ package server
 
 import (
 	"cmp"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -42,11 +40,6 @@ type projectView struct {
 	Cleanable  bool     `json:"cleanable"`
 }
 
-type mcpSummary struct {
-	Name      string `json:"name"`
-	Transport string `json:"transport"`
-}
-
 func millis(t time.Time) *int64 {
 	if t.IsZero() {
 		return nil
@@ -59,24 +52,15 @@ func (s *Server) handleState(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
-	if err != nil {
-		return nil, err
-	}
-	summaries := make([]mcpSummary, len(lib))
-	for i, e := range lib {
-		summaries[i] = mcpSummary{Name: e.Name, Transport: e.Transport}
-	}
 	projects, err := s.projects(st)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{
-		"root":       s.abbrev(s.root),
-		"accounts":   s.accounts(),
-		"projects":   projects,
-		"presets":    s.presets(st),
-		"mcpLibrary": summaries,
+		"root":     s.abbrev(s.root),
+		"accounts": s.accounts(),
+		"projects": projects,
+		"presets":  s.presets(st),
 	}, nil
 }
 
@@ -419,79 +403,4 @@ func (s *Server) requireDir(name, dir string) error {
 		return fail(http.StatusNotFound, "%s is not a directory under %s", name, s.abbrev(s.root))
 	}
 	return nil
-}
-
-func (s *Server) handleSetMCP(r *http.Request) (any, error) {
-	name := r.PathValue("name")
-	var req struct {
-		Servers []jsontext.Value `json:"servers"`
-	}
-	if err := decode(r, &req); err != nil {
-		return nil, err
-	}
-	var names []string
-	var custom []mcp.Entry
-	for _, raw := range req.Servers {
-		if raw.Kind() == '"' {
-			var n string
-			if err := json.Unmarshal(raw, &n); err != nil {
-				return nil, fail(http.StatusBadRequest, "invalid server name: %v", err)
-			}
-			names = append(names, n)
-			continue
-		}
-		var e mcp.Entry
-		if err := json.Unmarshal(raw, &e); err != nil {
-			return nil, fail(http.StatusBadRequest, "invalid server entry: %v", err)
-		}
-		if err := e.Validate(); err != nil {
-			return nil, fail(http.StatusBadRequest, "%v", err)
-		}
-		custom = append(custom, e)
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	dir, err := s.projectDir(name)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.writeProjectMCP(dir, names, custom); err != nil {
-		return nil, err
-	}
-	return map[string]any{"name": name, "mcp": mcp.ProjectNames(dir)}, nil
-}
-
-func (s *Server) writeProjectMCP(dir string, names []string, custom []mcp.Entry) error {
-	lib, err := mcp.LoadLibrary(paths.MCPLibraryFile(s.config))
-	if err != nil {
-		return err
-	}
-	existing, err := mcp.ProjectServers(dir)
-	if err != nil {
-		return fail(http.StatusConflict, "%v", err)
-	}
-	servers := map[string]jsontext.Value{}
-	for _, n := range names {
-		if i := slices.IndexFunc(lib, func(e mcp.Entry) bool { return e.Name == n }); i >= 0 {
-			if servers[n], err = lib[i].Config(); err != nil {
-				return err
-			}
-			continue
-		}
-		raw, ok := existing[n]
-		if !ok {
-			return fail(http.StatusBadRequest, "%s is neither in the MCP library nor in the project's %s", n, workspace.MCPFile)
-		}
-		servers[n] = raw
-	}
-	for _, e := range custom {
-		if servers[e.Name], err = e.Config(); err != nil {
-			return err
-		}
-	}
-	if err := mcp.WriteProject(dir, servers); err != nil {
-		return err
-	}
-	return workspace.WriteGitExclude(dir)
 }

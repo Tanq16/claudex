@@ -121,6 +121,13 @@ const ui = {
         } else if (kind === 'select') {
             e.preventDefault();
             ui.openSelect(control);
+        } else if (kind === 'reveal') {
+            const input = control.closest('.relative').querySelector('input');
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            control.innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}" class="size-4"></i>`;
+            control.dataset.tip = show ? 'Hide' : 'Show';
+            ui.icons(control);
         }
     },
 
@@ -219,9 +226,9 @@ const ui = {
     },
 
     input({ name, value = '', placeholder = '', type = 'text', icon, mono = false, attrs = '' }) {
-        const base = `<input type="${type}" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${ui.esc(value)}" placeholder="${ui.esc(placeholder)}" spellcheck="false" autocomplete="off" class="${ui.cls.input} ${icon ? 'pl-10' : ''} ${mono ? 'font-mono' : ''}" ${attrs}>`;
-        if (!icon) return base;
-        return `<span class="relative flex"><i data-lucide="${icon}" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i>${base}</span>`;
+        const base = `<input type="${type}" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${ui.esc(value)}" placeholder="${ui.esc(placeholder)}" spellcheck="false" autocomplete="off" class="${ui.cls.input} ${icon ? 'pl-10' : ''} ${type === 'password' ? 'pr-12' : ''} ${mono ? 'font-mono' : ''}" ${attrs}>`;
+        if (!icon && type !== 'password') return base;
+        return `<span class="relative flex">${icon ? `<i data-lucide="${icon}" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i>` : ''}${base}${type === 'password' ? `<span class="absolute inset-y-0 right-1 flex items-center">${ui.iconButton('eye', { tip: 'Show', size: 'sm', variant: 'inset', attrs: 'data-ui="reveal"' })}</span>` : ''}</span>`;
     },
 
     search({ name, placeholder = 'Search', value = '', shortcut, attrs = '' }) {

@@ -41,7 +41,6 @@ const api = (() => {
         clean: (name) => post(`${project(name)}/clean`),
         presetStatus: (name) => get(`${project(name)}/presets`),
         applyPresets: (name, presets, existing) => put(`${project(name)}/presets`, { presets, existing }),
-        setMcp: (name, servers) => put(`${project(name)}/mcp`, { servers }),
 
         history: (name) => get(`${project(name)}/history`),
         shell: (name, command) => post(`${project(name)}/shell`, { command }),
@@ -87,7 +86,7 @@ const api = (() => {
         addRemotePreset: (repo, path) => post('/api/presets/remote', { repo, path }),
         updateRemotePreset: (name) => post('/api/presets/remote/update', { name }),
         removeRemotePreset: (name) => post('/api/presets/remote/remove', { name }),
-        saveMcp: (entry, previousName) => put('/api/mcp', { entry, previousName }),
-        deleteMcp: (name) => del(`/api/mcp/${enc(name)}`),
+        saveVariable: (name, value, previousName) => put('/api/variables', { name, value, previousName }),
+        deleteVariable: (name) => del(`/api/variables/${enc(name)}`),
     };
 })();

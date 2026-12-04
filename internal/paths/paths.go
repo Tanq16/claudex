@@ -87,10 +87,6 @@ func VariablesFile(config string) string {
 	return filepath.Join(config, "variables.json")
 }
 
-func MCPLibraryFile(config string) string {
-	return filepath.Join(config, "mcp-library.json")
-}
-
 func DefaultsFile(config string) string {
 	return filepath.Join(config, "defaults.json")
 }

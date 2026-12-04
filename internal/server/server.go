@@ -166,7 +166,6 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/projects/{name}/clean", s.api(s.handleClean))
 	s.mux.HandleFunc("GET /api/projects/{name}/presets", s.api(s.handlePresetStatus))
 	s.mux.HandleFunc("PUT /api/projects/{name}/presets", s.api(s.handleApplyPresets))
-	s.mux.HandleFunc("PUT /api/projects/{name}/mcp", s.api(s.handleSetMCP))
 
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.HandleFunc("GET /api/images/{file}", s.handleImage)
@@ -204,8 +203,8 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/presets/remote", s.api(s.handleAddRemotePreset))
 	s.mux.HandleFunc("POST /api/presets/remote/update", s.api(s.handleUpdateRemotePreset))
 	s.mux.HandleFunc("POST /api/presets/remote/remove", s.api(s.handleRemoveRemotePreset))
-	s.mux.HandleFunc("PUT /api/mcp", s.api(s.handleSaveMCP))
-	s.mux.HandleFunc("DELETE /api/mcp/{name}", s.api(s.handleDeleteMCP))
+	s.mux.HandleFunc("PUT /api/variables", s.api(s.handleSaveVariable))
+	s.mux.HandleFunc("DELETE /api/variables/{name}", s.api(s.handleDeleteVariable))
 
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API route: "+r.Method+" "+r.URL.Path)
