@@ -531,7 +531,7 @@
                 ${ui.iconButton(width ? 'move-vertical' : 'move-horizontal', { tip: width ? 'Fit page' : 'Fit to width', size: 'sm', variant: 'inset', action: 'reader-fit' })}
                 ${ui.iconButton('zoom-in', { tip: 'Zoom in', size: 'sm', variant: 'inset', action: 'reader-zoom-in' })}
             </span>
-            <span class="max-md:hidden">${ui.iconButton('external-link', { tip: "Open in the browser's viewer", size: 'sm', action: 'reader-open' })}</span>`;
+            ${ui.iconButton('external-link', { tip: "Open in the browser's viewer", size: 'sm', action: 'reader-open' })}`;
     };
 
     const renderViewerHeader = () => {
