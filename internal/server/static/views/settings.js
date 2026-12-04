@@ -879,7 +879,7 @@ views.settings = (() => {
 
     ui.on('settings-preset-update', (el) => {
         const name = el.dataset.name;
-        run(`update:${name}`, 'Update preset', () => api.updateRemotePreset(name), `${name} is up to date`);
+        run(`update:${name}`, 'Update preset', () => api.updateRemotePreset(name), (r) => `${r.name} is up to date`);
     });
 
     ui.on('settings-preset-remove', async (el) => {

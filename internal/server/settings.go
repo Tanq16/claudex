@@ -266,13 +266,20 @@ func (s *Server) handleUpdateRemotePreset(r *http.Request) (any, error) {
 	if !ok || tracked.Repo == "" {
 		return nil, fail(http.StatusNotFound, "%s has no tracked repository; track it again from its repository", req.Name)
 	}
-	if _, err := s.pullRemote(r.Context(), st, tracked.Repo, tracked.Path); err != nil {
+	ref, err := s.pullRemote(r.Context(), st, tracked.Repo, tracked.Path)
+	if err != nil {
 		return nil, fail(http.StatusBadGateway, "updating %s failed: %v", req.Name, err)
+	}
+	if ref != req.Name {
+		if err := workspace.RemoveRemotePreset(paths.RemotePresetsDir(s.config), req.Name); err != nil {
+			return nil, err
+		}
+		delete(st.RemotePresets, req.Name)
 	}
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": req.Name}, nil
+	return map[string]string{"name": ref}, nil
 }
 
 func (s *Server) handleRemoveRemotePreset(r *http.Request) (any, error) {

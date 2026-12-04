@@ -95,7 +95,7 @@ func loadPreset(dir string) (*Preset, error) {
 	}
 	var m manifest
 	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("%s is not valid YAML: %w", filepath.Join(dir, ManifestName), err)
+		return nil, fmt.Errorf("%s is not valid YAML: %w", ManifestName, err)
 	}
 	name := m.Name
 	if name == "" {

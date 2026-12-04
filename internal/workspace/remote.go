@@ -87,6 +87,9 @@ func resolveInRepo(clone, path string) (string, error) {
 	}
 	dir := filepath.Join(clone, filepath.Clean("/"+path))
 	info, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("%s does not exist in the repository", path)
+	}
 	if err != nil {
 		return "", err
 	}
