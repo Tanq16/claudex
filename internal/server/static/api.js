@@ -13,14 +13,14 @@ const api = (() => {
         try {
             res = await fetch(url, init);
         } catch {
-            throw new Error('claudex serve is not reachable');
+            throw new Error('claudex is not reachable');
         }
         const text = await res.text();
         let data = null;
         try {
             data = text ? JSON.parse(text) : null;
         } catch {}
-        if (!res.ok) throw new Error(data?.error || text.trim() || `${res.status} ${res.statusText}`);
+        if (!res.ok) throw Object.assign(new Error(data?.error || text.trim() || `${res.status} ${res.statusText}`), { status: res.status });
         return data;
     };
 
@@ -40,12 +40,13 @@ const api = (() => {
         restart: (name) => post(`${project(name)}/restart`),
         switchAccount: (name, account) => post(`${project(name)}/switch`, { account }),
         untrack: (name) => del(project(name)),
-        track: (name, foreignChoice) => post(`${project(name)}/track`, { foreignChoice }),
+        track: (name, choice) => post(`${project(name)}/track`, choice),
+        preflight: (name, presets) => post(`${project(name)}/preflight`, { presets }),
         setConnectors: (name, connectors) => put(`${project(name)}/connectors`, { connectors }),
 
         cleanCwd: (name) => post(`${project(name)}/clean`),
         restoreResume: (name) => post(`${project(name)}/restore-resume`),
-        applyPresets: (name, presets) => put(`${project(name)}/presets`, { presets }),
+        applyPresets: (name, presets, choice) => put(`${project(name)}/presets`, { presets, ...choice }),
         setMcp: (name, servers) => put(`${project(name)}/mcp`, { servers }),
 
         history: (name) => get(`${project(name)}/history`),
@@ -69,11 +70,11 @@ const api = (() => {
         file: (name, path) => get(`${project(name)}/file?path=${enc(path)}`),
         rawUrl: (name, path) => `${project(name)}/raw?path=${enc(path)}`,
         createFile: (name, path, content) => post(`${project(name)}/files`, { path, content }),
-        upload: (name, folder, files) => {
+        upload: (name, folder, files, overwrite = false) => {
             const form = new FormData();
             form.append('folder', folder || '');
             for (const f of files) form.append('files', f);
-            return post(`${project(name)}/upload`, form);
+            return post(`${project(name)}/upload${overwrite ? '?overwrite=1' : ''}`, form);
         },
 
         agyModels: () => get('/api/agy/models'),

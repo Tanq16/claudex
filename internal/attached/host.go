@@ -305,10 +305,7 @@ func (sub *Subscription) Close() {
 	s := sub.session
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.subs[sub]; ok {
-		delete(s.subs, sub)
-		close(sub.ch)
-	}
+	delete(s.subs, sub)
 }
 
 func (sub *Subscription) Snapshot() ([]byte, bool) {

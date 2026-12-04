@@ -1,16 +1,11 @@
 package workspace
 
 import (
-	"archive/zip"
-	"bytes"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
-
-const OldFilesZip = "old-ai-files.zip"
 
 var foreignCandidates = []string{MCPFile, ClaudeDir, AgentsDir, ClaudeFile, AgentsFile}
 
@@ -43,31 +38,6 @@ func Foreign(root string) []string {
 	return found
 }
 
-func ClearForeign(root string, found []string, preserve bool) (string, error) {
-	if !preserve {
-		return "", removeForeign(root, found)
-	}
-	zipped, err := zipPaths(root, found)
-	if err != nil {
-		return "", err
-	}
-	staged := "." + OldFilesZip
-	if err := writeFileAtomic(filepath.Join(root, staged), zipped, projectModes.file); err != nil {
-		return "", err
-	}
-	if err := removeForeign(root, found); err != nil {
-		return staged, err
-	}
-	final := filepath.Join(AgentsDir, OldFilesZip)
-	if err := os.MkdirAll(filepath.Join(root, AgentsDir), projectModes.dir); err != nil {
-		return staged, err
-	}
-	if err := os.Rename(filepath.Join(root, staged), filepath.Join(root, final)); err != nil {
-		return staged, err
-	}
-	return final, nil
-}
-
 func removeForeign(root string, found []string) error {
 	if err := removePaths(root, found); err != nil {
 		return err
@@ -84,71 +54,48 @@ func removePaths(root string, rels []string) error {
 	return nil
 }
 
-func zipPaths(root string, rels []string) ([]byte, error) {
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for _, rel := range rels {
-		start := filepath.Join(root, strings.TrimSuffix(rel, "/"))
-		if err := filepath.WalkDir(start, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			return addToZip(zw, root, path, d)
-		}); err != nil {
-			return nil, err
-		}
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+type OldFiles struct {
+	Paths   []string
+	Resume  bool
+	foreign bool
 }
 
-func addToZip(zw *zip.Writer, root, path string, d fs.DirEntry) error {
-	info, err := d.Info()
-	if err != nil {
-		return err
+func FindOldFiles(cfg ApplyConfig, adopt, apply bool) (OldFiles, error) {
+	var old OldFiles
+	if adopt {
+		old.Paths = Foreign(cfg.Root)
+		old.foreign = len(old.Paths) > 0
 	}
-	name, err := filepath.Rel(root, path)
-	if err != nil {
-		return err
-	}
-	hdr, err := zip.FileInfoHeader(info)
-	if err != nil {
-		return err
-	}
-	hdr.Name = filepath.ToSlash(name)
-
-	switch {
-	case d.IsDir():
-		hdr.Name += "/"
-		_, err := zw.CreateHeader(hdr)
-		return err
-	case d.Type()&fs.ModeSymlink != 0:
-		target, err := os.Readlink(path)
+	if apply && !old.foreign {
+		selected, err := selectPresets(cfg)
 		if err != nil {
-			return err
+			return OldFiles{}, err
 		}
-		w, err := zw.CreateHeader(hdr)
-		if err != nil {
-			return err
+		for _, c := range preflight(cfg.Root, selected) {
+			old.Paths = append(old.Paths, listed(cfg.Root, c.Path))
 		}
-		_, err = io.WriteString(w, target)
-		return err
-	case !d.Type().IsRegular():
-		return nil
 	}
+	if _, err := os.Stat(filepath.Join(cfg.Root, ResumeFile)); err == nil {
+		old.Resume = slices.ContainsFunc(old.Paths, func(p string) bool { return covers(p, ResumeFile) })
+	}
+	return old, nil
+}
 
-	hdr.Method = zip.Deflate
-	w, err := zw.CreateHeader(hdr)
-	if err != nil {
-		return err
+func (o OldFiles) Remove(root string) error {
+	if o.foreign {
+		return removeForeign(root, o.Paths)
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return err
+	return removePaths(root, o.Paths)
+}
+
+func listed(root, rel string) string {
+	if info, err := os.Lstat(filepath.Join(root, rel)); err == nil && info.IsDir() {
+		return filepath.ToSlash(rel) + "/"
 	}
-	defer f.Close()
-	_, err = io.Copy(w, f)
-	return err
+	return filepath.ToSlash(rel)
+}
+
+func covers(path, rel string) bool {
+	dir, rel := strings.TrimSuffix(path, "/"), filepath.ToSlash(rel)
+	return rel == dir || strings.HasPrefix(rel, dir+"/")
 }

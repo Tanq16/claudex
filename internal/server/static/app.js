@@ -98,7 +98,7 @@ const app = {
             const on = p.name === here;
             const wide = i >= 4 ? 'max-xl:hidden' : '';
             const sep = i ? `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1 ${wide}"></span>` : '';
-            return `${sep}<a href="#/project/${ui.esc(encodeURIComponent(p.name))}" class="min-w-0 max-w-48 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${wide} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
+            return `${sep}<a href="#/project/${ui.esc(encodeURIComponent(p.name))}" data-tip="${ui.esc(p.name)}" data-tip-overflow class="min-w-0 max-w-48 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${wide} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
         }).join('');
     },
 };
@@ -126,6 +126,35 @@ const column = {
     },
 };
 ui.on('column-toggle', () => column.toggle());
+
+const oldFiles = {
+    notice({ old, resume }, text, keep = true) {
+        return `${ui.banner({ tone: 'peach', icon: 'file-warning', title: 'Older AI files', body: `${text}<span class="mt-3 flex flex-wrap gap-1.5">${old.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</span>` })}
+            ${resume ? `<span class="-mx-3 block">${ui.switch({ name: 'keep-resume', label: 'Keep the resume file', hint: 'Puts .agents/session-resume/resume.md back afterwards', checked: keep })}</span>` : ''}`;
+    },
+
+    ask({ title, text, confirmLabel, confirmIcon, check }) {
+        return new Promise((resolve) => {
+            let answered = false;
+            const m = ui.modal.open({
+                title,
+                icon: 'file-warning',
+                size: 'sm',
+                body: `<div class="flex flex-col gap-3 pt-1">${oldFiles.notice(check, text)}</div>`,
+                footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-confirm="no"' })}${ui.button(confirmLabel, { icon: confirmIcon, variant: 'primary', attrs: 'data-confirm="yes"' })}`,
+                onClose: () => { if (!answered) resolve(null); },
+            });
+            m.el.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-confirm]');
+                if (!b) return;
+                answered = true;
+                const keepResume = ui.value(m.el, 'keep-resume') !== false;
+                m.close();
+                resolve(b.dataset.confirm === 'yes' ? { replaceOld: true, keepResume } : null);
+            });
+        });
+    },
+};
 
 const fmt = {
     tokens(n) {

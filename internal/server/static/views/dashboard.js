@@ -186,7 +186,7 @@ views.dashboard = {
                 <header class="flex items-center gap-3">
                     ${ui.tile(agy ? 'orbit' : attached ? 'messages-square' : 'folder-git-2')}
                     <div class="min-w-0 flex-1">
-                        <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="outline-none focus-visible:underline">${name}</a></h3>
+                        <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="${ui.cls.focus}">${name}</a></h3>
                         <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-overflow>${ui.esc(p.dir)}</p>
                     </div>
                     ${attached && run ? `<span class="flex shrink-0 flex-col items-end gap-1">${live.stateChip(run.state)}${run.pending ? ui.chip(`${run.pending} pending`, { tone: 'yellow', icon: 'shield-question' }) : ''}</span>` : ''}
@@ -279,39 +279,6 @@ views.dashboard = {
         </li>`;
     },
 
-    askForeign(d) {
-        return new Promise((resolve) => {
-            let answered = false;
-            const m = ui.modal.open({
-                title: `Start tracking ${d.name}?`,
-                icon: 'file-warning',
-                size: 'sm',
-                body: `<div class="flex flex-col gap-4 pt-1">
-                    <p class="text-sm leading-relaxed text-subtext0">It holds files claudex did not create. Claudex moves them aside before tracking it.</p>
-                    <p class="flex flex-wrap gap-1.5">${d.foreign.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</p>
-                    ${ui.choices({
-                        name: 'dash-foreign',
-                        value: 'preserve',
-                        options: [
-                            { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files.zip' },
-                            { value: 'clean', label: 'Clean', icon: 'eraser', hint: 'Delete them without a backup' },
-                        ],
-                    })}
-                </div>`,
-                footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-confirm="no"' })}${ui.button('Start tracking', { icon: 'folder-plus', variant: 'primary', attrs: 'data-confirm="yes"' })}`,
-                onClose: () => { if (!answered) resolve(null); },
-            });
-            m.el.addEventListener('click', (e) => {
-                const b = e.target.closest('[data-confirm]');
-                if (!b) return;
-                answered = true;
-                const choice = ui.value(m.el, 'dash-foreign');
-                m.close();
-                resolve(b.dataset.confirm === 'yes' ? choice : null);
-            });
-        });
-    },
-
     async run(name, kind, label, fn, success) {
         this.local.busy.set(name, kind);
         this.paint();
@@ -350,10 +317,11 @@ ui.on('dash-new-untracked', (el) => views.newSession.open({ name: el.dataset.nam
 
 ui.on('dash-track', async (el) => {
     const { name } = el.dataset;
-    const dir = views.dashboard.local.dirs?.find((d) => d.name === name);
-    let choice;
-    if (dir?.foreign.length) {
-        choice = await views.dashboard.askForeign(dir);
+    const check = await app.act('Start tracking', () => api.preflight(name, []), { refresh: false });
+    if (!check.ok) return;
+    let choice = {};
+    if (check.result.old.length) {
+        choice = await oldFiles.ask({ title: `Start tracking ${name}?`, text: 'Tracking deletes these.', confirmLabel: 'Start tracking', confirmIcon: 'folder-plus', check: check.result });
         if (!choice) return;
     }
     views.dashboard.run(name, 'track', 'Start tracking', () => api.track(name, choice), `${name} is tracked`);

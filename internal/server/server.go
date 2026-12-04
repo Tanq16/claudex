@@ -8,18 +8,17 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/images"
@@ -39,11 +38,11 @@ const (
 )
 
 type Config struct {
-	Host      string
-	Port      int
+	Listen    string
 	ConfigDir string
 	Root      string
 	Version   string
+	Shell     string
 }
 
 type Server struct {
@@ -72,7 +71,14 @@ func New(cfg Config) *Server {
 }
 
 func (s *Server) Setup() (err error) {
-	if s.ln, err = net.Listen("tcp", net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))); err != nil {
+	staticFS, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		return err
+	}
+	if s.assets, err = loadAssets(staticFS); err != nil {
+		return fmt.Errorf("indexing the static assets: %w", err)
+	}
+	if s.ln, err = net.Listen("tcp", s.cfg.Listen); err != nil {
 		return err
 	}
 	defer func() {
@@ -118,7 +124,7 @@ func (s *Server) Setup() (err error) {
 	s.launcher = session.Launcher{DefaultAccount: paths.DefaultAccount(home)}
 	pluginDir := paths.GlobalPluginDir(s.config)
 	if err := plugins.BuildGlobalPlugin(pluginDir); err != nil {
-		log.Warn().Err(err).Msg("could not prepare the global plugin; sessions start without it")
+		slog.Warn("could not prepare the global plugin; sessions start without it", "err", err)
 	} else {
 		s.launcher.PluginDir = pluginDir
 	}
@@ -138,7 +144,7 @@ func (s *Server) Setup() (err error) {
 				return
 			case <-prune:
 				if err := s.images.Prune(); err != nil {
-					log.Warn().Err(err).Msg("could not prune the image store")
+					slog.Warn("could not prune the image store", "err", err)
 				}
 			case <-s.host.Changed():
 				s.syncAttached()
@@ -146,13 +152,6 @@ func (s *Server) Setup() (err error) {
 		}
 	}()
 
-	staticFS, err := fs.Sub(staticFiles, "static")
-	if err != nil {
-		return err
-	}
-	if s.assets, err = loadAssets(staticFS); err != nil {
-		return fmt.Errorf("indexing the static assets: %w", err)
-	}
 	s.mux.HandleFunc("GET /static/", s.handleStatic)
 	s.mux.HandleFunc("GET /sw.js", s.handleServiceWorker)
 
@@ -167,6 +166,7 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/projects/{name}/switch", s.api(s.handleSwitch))
 	s.mux.HandleFunc("DELETE /api/projects/{name}", s.api(s.handleUntrack))
 	s.mux.HandleFunc("POST /api/projects/{name}/track", s.api(s.handleTrack))
+	s.mux.HandleFunc("POST /api/projects/{name}/preflight", s.api(s.handlePreflight))
 	s.mux.HandleFunc("PUT /api/projects/{name}/connectors", s.api(s.handleSetConnectors))
 
 	s.mux.HandleFunc("POST /api/projects/{name}/clean", s.api(s.handleClean))
@@ -221,7 +221,7 @@ func (s *Server) Setup() (err error) {
 }
 
 func (s *Server) Run() error {
-	log.Info().Str("addr", s.ln.Addr().String()).Str("root", s.root).Msg("starting")
+	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
 		Handler:     http.NewCrossOriginProtection().Handler(s.mux),
 		BaseContext: func(net.Listener) context.Context { return s.ctx },
@@ -287,33 +287,36 @@ func (s *Server) api(fn func(r *http.Request) (any, error)) http.HandlerFunc {
 		if err != nil {
 			status := statusOf(err)
 			if status >= http.StatusInternalServerError {
-				log.Error().Err(err).Str("method", r.Method).Str("path", r.URL.Path).Msg("request failed")
+				slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 			}
 			writeError(w, status, err.Error())
 			return
 		}
 		data, err := json.Marshal(v, json.Deterministic(true))
 		if err != nil {
-			log.Error().Err(err).Str("method", r.Method).Str("path", r.URL.Path).Msg("failed to encode a response")
+			slog.Error("failed to encode a response", "method", r.Method, "path", r.URL.Path, "err", err)
 			writeError(w, http.StatusInternalServerError, "the response could not be encoded")
 			return
 		}
-		h := w.Header()
-		h.Set("Content-Type", "application/json")
-		h.Add("Vary", "Accept-Encoding")
+		jsonHeaders(w.Header())
 		if len(data) >= gzipMin && acceptsGzip(r) {
-			h.Set("Content-Encoding", "gzip")
+			w.Header().Set("Content-Encoding", "gzip")
 			data = gzipped(data)
 		}
 		w.Write(data)
 	}
 }
 
+func jsonHeaders(h http.Header) {
+	h.Set("Content-Type", "application/json")
+	h.Add("Vary", "Accept-Encoding")
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
+	jsonHeaders(w.Header())
 	w.WriteHeader(status)
 	if err := json.MarshalWrite(w, v, json.Deterministic(true)); err != nil {
-		log.Error().Err(err).Msg("failed to encode a response")
+		slog.Error("failed to encode a response", "err", err)
 	}
 }
 

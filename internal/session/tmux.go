@@ -16,6 +16,7 @@ const Name = "claudex"
 var ErrNotRunning = errors.New("no session is running")
 
 type Window struct {
+	ID   string
 	PID  int
 	Dead bool
 }
@@ -45,27 +46,23 @@ func hasSession() (bool, error) {
 	return false, err
 }
 
-func target(window string) string {
-	return "=" + Name + ":=" + window
-}
-
 func Windows() (map[string]Window, error) {
 	windows := map[string]Window{}
 	ok, err := hasSession()
 	if err != nil || !ok {
 		return windows, err
 	}
-	out, err := tmux("list-windows", "-t", "="+Name, "-F", "#{window_name}\t#{pane_pid}\t#{pane_dead}")
+	out, err := tmux("list-windows", "-t", "="+Name, "-F", "#{window_name}\t#{window_id}\t#{pane_pid}\t#{pane_dead}")
 	if err != nil {
 		return windows, err
 	}
 	for line := range strings.Lines(out) {
 		fields := strings.Split(strings.TrimRight(line, "\n"), "\t")
-		if len(fields) != 3 {
+		if len(fields) != 4 {
 			continue
 		}
-		pid, _ := strconv.Atoi(fields[1])
-		windows[fields[0]] = Window{PID: pid, Dead: fields[2] == "1"}
+		pid, _ := strconv.Atoi(fields[2])
+		windows[fields[0]] = Window{ID: fields[1], PID: pid, Dead: fields[3] == "1"}
 	}
 	return windows, nil
 }
@@ -88,13 +85,13 @@ func newWindow(name, dir string, argv []string) error {
 	return err
 }
 
-func respawn(name, dir string, argv []string) error {
-	_, err := tmux(append([]string{"respawn-pane", "-k", "-t", target(name), "-c", dir, "--"}, argv...)...)
+func respawn(w Window, dir string, argv []string) error {
+	_, err := tmux(append([]string{"respawn-pane", "-k", "-t", w.ID, "-c", dir, "--"}, argv...)...)
 	return err
 }
 
-func kill(name string) error {
-	_, err := tmux("kill-window", "-t", target(name))
+func kill(w Window) error {
+	_, err := tmux("kill-window", "-t", w.ID)
 	return err
 }
 
@@ -107,7 +104,7 @@ func Stop(name string) error {
 	if !ok {
 		return ErrNotRunning
 	}
-	if err := kill(name); err != nil {
+	if err := kill(w); err != nil {
 		return err
 	}
 	waitExit(w.PID)

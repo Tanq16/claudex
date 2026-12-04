@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/schema"
@@ -36,7 +36,7 @@ func (s *Server) catalog(ctx context.Context) (schema.Catalog, error) {
 		ctx, cancel := context.WithTimeout(ctx, schemaTimeout)
 		defer cancel()
 		if c, err = schema.Refresh(ctx, path); err != nil {
-			log.Warn().Err(err).Msg("could not fetch the Claude Code settings schema")
+			slog.Warn("could not fetch the Claude Code settings schema", "err", err)
 		}
 	}
 	return c, err

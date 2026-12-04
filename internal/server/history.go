@@ -1,9 +1,9 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 
-	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/convo"
 )
 
@@ -31,11 +31,11 @@ func (s *Server) handleHistory(r *http.Request) (any, error) {
 	for i := range conv.Messages {
 		m := &conv.Messages[i]
 		if m.Message, err = s.images.Rewrite(m.Message); err != nil {
-			log.Warn().Err(err).Str("project", name).Msg("could not store an image from the transcript")
+			slog.Warn("could not store an image from the transcript", "project", name, "err", err)
 		}
 		if len(m.ToolUseResult) > 0 {
 			if m.ToolUseResult, err = s.images.Rewrite(m.ToolUseResult); err != nil {
-				log.Warn().Err(err).Str("project", name).Msg("could not store an image from the transcript")
+				slog.Warn("could not store an image from the transcript", "project", name, "err", err)
 			}
 		}
 	}

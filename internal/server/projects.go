@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/convo"
 	"github.com/tanq16/claudex/internal/mcp"
@@ -85,7 +85,7 @@ func (s *Server) handleState(r *http.Request) (any, error) {
 func (s *Server) windows() map[string]session.Window {
 	windows, err := session.Windows()
 	if err != nil {
-		log.Warn().Err(err).Msg("could not list tmux windows; every project shows as inactive")
+		slog.Warn("could not list tmux windows; every project shows as inactive", "err", err)
 	}
 	return windows
 }
@@ -177,6 +177,8 @@ func (s *Server) handleDirectories(r *http.Request) (any, error) {
 	type directory struct {
 		Name    string   `json:"name"`
 		Foreign []string `json:"foreign"`
+		Presets []string `json:"presets"`
+		MCP     []string `json:"mcp"`
 	}
 	dirs := []directory{}
 	for _, e := range entries {
@@ -187,7 +189,7 @@ func (s *Server) handleDirectories(r *http.Request) (any, error) {
 		if _, tracked := st.Projects[dir]; tracked {
 			continue
 		}
-		dirs = append(dirs, directory{Name: e.Name(), Foreign: workspace.Foreign(dir)})
+		dirs = append(dirs, directory{Name: e.Name(), Foreign: workspace.Foreign(dir), Presets: workspace.AppliedPresets(dir), MCP: mcp.ProjectNames(dir)})
 	}
 	return dirs, nil
 }
@@ -208,8 +210,8 @@ type startRequest struct {
 	MCP            []string `json:"mcp"`
 	Connectors     bool     `json:"connectors"`
 	Repo           string   `json:"repo"`
-	ForeignChoice  string   `json:"foreignChoice"`
 	InitGit        bool     `json:"initGit"`
+	oldChoice
 }
 
 func launchMode(mode string, continueLast bool) (string, bool, error) {
@@ -271,33 +273,31 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		return nil, err
 	}
 
-	var foreign []string
-	if !tracked {
-		foreign = workspace.Foreign(dir)
-	}
-	if len(foreign) > 0 {
-		choice := req.ForeignChoice
-		if choice == "" && req.Source == "clone" {
-			choice = "preserve"
-		}
-		if choice != "preserve" && choice != "clean" {
-			return nil, fail(http.StatusConflict, "%s holds files claudex did not create (%s); choose preserve or clean", req.Name, strings.Join(foreign, ", "))
-		}
-		if zipped, err := workspace.ClearForeign(dir, foreign, choice == "preserve"); err != nil {
-			if zipped != "" {
-				return nil, fmt.Errorf("the old files are zipped in %s: %w", zipped, err)
-			}
-			return nil, err
-		}
-	}
-
-	if err := s.selectLibraryMCP(dir, req.MCP); err != nil {
+	if err := s.refreshRemotePresets(r.Context(), st, req.Presets); err != nil {
 		return nil, err
 	}
-	if len(req.Presets) > 0 || workspace.Applied(dir) {
-		if err := s.applyPresets(r.Context(), st, dir, req.Presets); err != nil {
-			return nil, err
+	cfg, err := s.presetConfig(dir, req.Presets)
+	if err != nil {
+		return nil, err
+	}
+	old, err := launchOldFiles(cfg, tracked)
+	if err != nil {
+		return nil, err
+	}
+	choice := req.oldChoice
+	if req.Source == "clone" {
+		choice = oldChoice{ReplaceOld: true, KeepResume: true}
+	}
+	if err := s.replaceOld(dir, old, choice, func() error {
+		if err := s.selectLibraryMCP(dir, req.MCP); err != nil {
+			return err
 		}
+		if !applies(cfg) {
+			return nil
+		}
+		return workspace.Apply(cfg)
+	}); err != nil {
+		return nil, err
 	}
 
 	p := state.Project{
@@ -328,7 +328,7 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 	if err := s.startSession(req.Name, dir, p, continueLast); err != nil {
 		return nil, err
 	}
-	log.Info().Str("project", req.Name).Str("mode", mode).Str("agent", cmp.Or(agent, "claude")).Bool("continue", continueLast).Msg("session started")
+	slog.Info("session started", "project", req.Name, "mode", mode, "agent", cmp.Or(agent, "claude"), "continue", continueLast)
 	return map[string]any{"name": req.Name, "mode": mode, "continue": continueLast}, nil
 }
 
@@ -359,10 +359,7 @@ func (s *Server) stopSession(name string) error {
 
 func (s *Server) prepareSource(r *http.Request, req startRequest, dir string) error {
 	if req.Source == "existing" {
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-			return fail(http.StatusNotFound, "%s is not a directory under %s", req.Name, s.abbrev(s.root))
-		}
-		return nil
+		return s.requireDir(req.Name, dir)
 	}
 	if req.Source != "empty" && req.Source != "clone" {
 		return fail(http.StatusBadRequest, "source must be existing, empty, or clone")
@@ -499,7 +496,7 @@ func (s *Server) handleSwitch(r *http.Request) (any, error) {
 	if err := s.stopSession(name); err != nil && !errors.Is(err, session.ErrNotRunning) {
 		return nil, err
 	}
-	if _, err := convo.MoveProject(dir, p.Account, target); err != nil {
+	if err := convo.MoveProject(dir, p.Account, target); err != nil {
 		return nil, err
 	}
 	p.Account = target
@@ -583,6 +580,7 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	var req struct {
 		Presets []string `json:"presets"`
+		oldChoice
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -597,7 +595,23 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.applyPresets(r.Context(), st, dir, req.Presets); err != nil {
+	if err := s.refreshRemotePresets(r.Context(), st, req.Presets); err != nil {
+		return nil, err
+	}
+	cfg, err := s.presetConfig(dir, req.Presets)
+	if err != nil {
+		return nil, err
+	}
+	old, err := launchOldFiles(cfg, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.replaceOld(dir, old, req.oldChoice, func() error {
+		if !applies(cfg) {
+			return nil
+		}
+		return workspace.Apply(cfg)
+	}); err != nil {
 		return nil, err
 	}
 	if err := s.saveState(st); err != nil {
@@ -606,24 +620,92 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	return map[string]any{"name": name, "presets": workspace.AppliedPresets(dir)}, nil
 }
 
-func (s *Server) applyPresets(ctx context.Context, st *state.State, dir string, refs []string) error {
-	if err := s.refreshRemotePresets(ctx, st, refs); err != nil {
-		return err
+func (s *Server) handlePreflight(r *http.Request) (any, error) {
+	name := r.PathValue("name")
+	var req struct {
+		Presets []string `json:"presets"`
 	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	dir, err := s.dirOf(name)
+	if err != nil {
+		return nil, err
+	}
+	st, err := s.loadState()
+	if err != nil {
+		return nil, err
+	}
+	_, tracked := st.Projects[dir]
+	if err := s.requireDir(name, dir); err != nil {
+		return nil, err
+	}
+	cfg, err := s.presetConfig(dir, req.Presets)
+	if err != nil {
+		return nil, err
+	}
+	old, err := launchOldFiles(cfg, tracked)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"old": old.Paths, "resume": old.Resume}, nil
+}
+
+type oldChoice struct {
+	ReplaceOld bool `json:"replaceOld"`
+	KeepResume bool `json:"keepResume"`
+}
+
+func applies(cfg workspace.ApplyConfig) bool {
+	return len(cfg.Presets) > 0 || workspace.Applied(cfg.Root)
+}
+
+func launchOldFiles(cfg workspace.ApplyConfig, tracked bool) (workspace.OldFiles, error) {
+	return workspace.FindOldFiles(cfg, !tracked, applies(cfg))
+}
+
+func (s *Server) replaceOld(dir string, old workspace.OldFiles, choice oldChoice, apply func() error) error {
+	if len(old.Paths) > 0 {
+		if !choice.ReplaceOld {
+			return fail(http.StatusConflict, "%s holds older AI files that have to be replaced first: %s", filepath.Base(dir), strings.Join(old.Paths, ", "))
+		}
+		if old.Resume {
+			if _, err := workspace.StashResume(dir, s.stashPath(dir)); err != nil {
+				return err
+			}
+		}
+		if err := old.Remove(dir); err != nil {
+			return err
+		}
+	}
+	if apply != nil {
+		if err := apply(); err != nil {
+			return err
+		}
+	}
+	if old.Resume && choice.KeepResume {
+		return workspace.RestoreResume(dir, s.stashPath(dir))
+	}
+	return nil
+}
+
+func (s *Server) presetConfig(dir string, refs []string) (workspace.ApplyConfig, error) {
 	local, remote := paths.PresetsDir(s.config), paths.RemotePresetsDir(s.config)
 	for _, ref := range refs {
 		if _, err := workspace.FindPreset(local, remote, ref); errors.Is(err, fs.ErrNotExist) {
-			return fail(http.StatusBadRequest, "no preset named %s", ref)
+			return workspace.ApplyConfig{}, fail(http.StatusBadRequest, "no preset named %s", ref)
 		} else if err != nil {
-			return fail(http.StatusBadRequest, "preset %s: %v", ref, err)
+			return workspace.ApplyConfig{}, fail(http.StatusBadRequest, "preset %s: %v", ref, err)
 		}
 	}
-	return workspace.Apply(workspace.ApplyConfig{
-		Root:          dir,
-		LocalPresets:  local,
-		RemotePresets: remote,
-		Presets:       refs,
-	})
+	return workspace.ApplyConfig{Root: dir, LocalPresets: local, RemotePresets: remote, Presets: refs}, nil
+}
+
+func (s *Server) requireDir(name, dir string) error {
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return fail(http.StatusNotFound, "%s is not a directory under %s", name, s.abbrev(s.root))
+	}
+	return nil
 }
 
 func (s *Server) refreshRemotePresets(ctx context.Context, st *state.State, refs []string) error {
@@ -639,7 +721,7 @@ func (s *Server) refreshRemotePresets(ctx context.Context, st *state.State, refs
 		}
 		pulled[source] = true
 		if _, err := s.pullRemote(ctx, st, tracked.Repo, tracked.Path); err != nil && ctx.Err() == nil {
-			log.Warn().Err(err).Str("preset", ref).Msg("could not update the remote preset; applying the local copy")
+			slog.Warn("could not update the remote preset; applying the local copy", "preset", ref, "err", err)
 		}
 	}
 	return ctx.Err()

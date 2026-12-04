@@ -161,8 +161,13 @@
         node.children.forEach((c) => indexTree(c, index));
     };
 
+    const ancestors = (path) => {
+        const parts = path ? path.split('/') : [];
+        return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
+    };
+
     const fillLazy = async (cur, index) => {
-        const open = () => [...cur.expanded].filter((p) => index.get(p)?.lazy);
+        const open = () => [...new Set([...cur.expanded, ...ancestors(cur.selected)])].filter((p) => index.get(p)?.lazy);
         for (let paths = open(); paths.length; paths = open()) {
             const subs = await Promise.all(paths.map((p) => api.tree(cur.name, p).catch(() => ({ children: [] }))));
             paths.forEach((p, i) => graft(index, index.get(p), subs[i]));
@@ -177,9 +182,19 @@
             if (S !== cur || !node?.lazy) return;
             graft(cur.index, node, sub);
             if (cur.expanded.has(path)) setExpanded(path, true);
+            [...cur.expanded].filter((p) => p.startsWith(`${path}/`) && cur.index.get(p)?.lazy).forEach(loadDir);
         } catch (err) {
             ui.toast(`Loading ${path} failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
         }
+    };
+
+    const findNode = async (path) => {
+        const cur = S;
+        for (const dir of ancestors(path)) {
+            if (cur.index.get(dir)?.lazy) await loadDir(dir);
+            if (S !== cur || cur.index.get(dir)?.type !== 'dir') return null;
+        }
+        return cur.index.get(path) ?? null;
     };
 
     const defaultPath = () => {
@@ -251,7 +266,7 @@
         const sectionHead = (label, action = '') => `<header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${label}</h3>${action}</header>`;
         const chips = (list, icon, none) => `<p class="flex flex-wrap gap-1.5 px-2">${list.length ? list.map((n) => ui.chip(n, { icon })).join('') : `<span class="text-sm text-overlay1">${none}</span>`}</p>`;
         const dangerRow = (icon, label, action, tip = '') => `
-            <li ${tip ? `data-tip="${tip}"` : ''}><button type="button" data-action="${action}" ${tip || busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-red transition-colors hover:bg-red/10 disabled:opacity-40">
+            <li ${tip ? `data-tip="${tip}"` : ''}><button type="button" data-action="${action}" ${tip || busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-red transition-colors hover:bg-red/10 disabled:opacity-40 ${ui.cls.focus}">
                 <i data-lucide="${icon}" class="size-4 shrink-0"></i>
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
@@ -484,11 +499,11 @@
         if (!path) return '';
         const parts = path.split('/');
         const name = parts.pop();
-        const pill = 'flex h-6 shrink-0 items-center rounded-full bg-surface0/40 px-3 text-xs font-medium text-overlay1 transition-colors hover:bg-surface0 hover:text-text';
+        const pill = 'flex h-6 shrink-0 items-center rounded-full px-3 text-xs font-medium text-overlay1 transition-colors hover:bg-surface0 hover:text-text';
         const sep = '<i data-lucide="chevron-right" class="size-3 shrink-0 text-overlay0"></i>';
         return `<span data-crumbs-more hidden class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumbs-more" aria-label="Show folders" aria-haspopup="menu" aria-expanded="false" class="${pill} ${ui.cls.focus}"><i data-lucide="ellipsis" class="size-3.5"></i></button>${sep}</span>
             ${parts.map((part, i) => `<span data-crumb class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumb" data-path="${ui.esc(parts.slice(0, i + 1).join('/'))}" class="${pill} ${ui.cls.focus}">${ui.esc(part)}</button>${sep}</span>`).join('')}
-            <span aria-current="page" class="flex h-6 min-w-0 items-center rounded-full bg-surface0 px-3 text-xs font-medium text-text"><span class="truncate">${ui.esc(name)}</span></span>`;
+            <span aria-current="page" class="min-w-0 truncate px-1 text-sm text-text">${ui.esc(name)}</span>`;
     };
 
     const fitCrumbs = () => {
@@ -588,6 +603,16 @@
             </section>
         </div>`;
 
+    const symlinkNotice = (f, resolved, node, pending) => notice({
+        icon: 'link-2',
+        tone: 'text-teal',
+        title: `${ui.esc(f.path.split('/').pop())} is a symlink`,
+        detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-surface0 px-4 py-1.5 font-mono text-sm text-subtext1"><i data-lucide="arrow-right" class="size-4 shrink-0 text-overlay1"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
+        action: node
+            ? ui.button(node.type === 'dir' ? `Reveal ${resolved}/` : `Open ${resolved}`, { icon: node.type === 'dir' ? 'folder-open' : 'file-text', variant: 'primary', action: 'project-open-target', attrs: `data-path="${ui.esc(resolved)}"` })
+            : pending ? ui.spinner('size-5 text-overlay1') : '<p class="text-sm text-overlay1">The target is outside the project or missing.</p>',
+    });
+
     const scroller = (inner) => `<div data-p-scroller data-scroll class="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-b-3xl">${inner}</div>`;
 
     const renderMarkdown = (content, f) => {
@@ -629,7 +654,7 @@
         nav.innerHTML = `
             <h3 class="${ui.cls.label} mb-2 flex shrink-0 items-center gap-2 px-3"><i data-lucide="list-tree" class="size-3.5"></i>On this page</h3>
             <ul data-scroll class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-3 pb-3">${S.headings.map((h, i) => `
-                <li><button type="button" data-action="project-outline" data-index="${i}" data-tip="${ui.esc(h.textContent)}" data-tip-overflow style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0"><span class="truncate">${ui.esc(h.textContent)}</span></button></li>`).join('')}
+                <li><button type="button" data-action="project-outline" data-index="${i}" data-tip="${ui.esc(h.textContent)}" data-tip-overflow style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0 ${ui.cls.focus}"><span class="${ui.cls.rowText}">${ui.esc(h.textContent)}</span></button></li>`).join('')}
             </ul>`;
         const ctx = document.createElement('canvas').getContext('2d');
         ctx.font = '14px Inter';
@@ -685,14 +710,14 @@
         } else if (f.kind === 'symlink') {
             const resolved = resolvePath(dirname(f.path), f.target);
             const node = S.index.get(resolved);
-            const label = node?.type === 'dir' ? `Reveal ${resolved}/` : `Open ${resolved}`;
-            content.innerHTML = scroller(notice({
-                icon: 'link-2',
-                tone: 'text-teal',
-                title: `${ui.esc(f.path.split('/').pop())} is a symlink`,
-                detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-surface0 px-4 py-1.5 font-mono text-sm text-subtext1"><i data-lucide="arrow-right" class="size-4 shrink-0 text-overlay1"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
-                action: node ? ui.button(label, { icon: node.type === 'dir' ? 'folder-open' : 'file-text', variant: 'primary', action: 'project-open-target', attrs: `data-path="${ui.esc(resolved)}"` }) : '<p class="text-sm text-overlay1">The target is outside the project or missing.</p>',
-            }));
+            content.innerHTML = scroller(symlinkNotice(f, resolved, node, !node));
+            if (!node) {
+                findNode(resolved).then((found) => {
+                    if (S?.file !== f || !content.isConnected) return;
+                    content.innerHTML = scroller(symlinkNotice(f, resolved, found, false));
+                    ui.icons(content);
+                });
+            }
         } else if (f.kind === 'image') {
             content.innerHTML = scroller(`
                 <figure class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4 md:p-8">
@@ -798,7 +823,7 @@
         const [icon, label, tone] = pr ? PR_STATES[pr.draft && pr.state === 'OPEN' ? 'DRAFT' : pr.state] || PR_STATES.OPEN : [];
         host.innerHTML = `
             <p data-tip="${g.detached ? 'Detached HEAD' : ui.esc(g.branch)}" ${g.detached ? '' : 'data-tip-overflow'} class="flex h-8 items-center gap-2 px-3"><i data-lucide="${g.detached ? 'git-commit-horizontal' : 'git-branch'}" class="size-4 shrink-0 text-overlay1"></i><span class="truncate font-mono text-xs text-subtext1">${ui.esc(g.branch)}</span></p>
-            ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" data-tip="${ui.esc(pr.title)}" class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
+            ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" data-tip="${ui.esc(pr.title)}" data-tip-overflow class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
                 <i data-lucide="${icon}" class="size-4 shrink-0 text-overlay1"></i>
                 <span class="shrink-0 font-mono text-xs text-text">#${pr.number}</span>
                 <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(pr.title)}</span>
@@ -931,7 +956,7 @@
                     ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
-                <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/15 pb-10 [animation:fade-in_.12s_ease-out]">
+                <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/10 pb-10 [animation:fade-in_.12s_ease-out]">
                     <p class="flex items-center gap-3 rounded-full bg-mauve py-3 pl-5 pr-6 text-sm font-medium text-crust"><i data-lucide="cloud-upload" class="size-5"></i><span>Drop to upload into <span data-p-drop-target class="font-mono"></span></span></p>
                 </div>
             </section>`;
@@ -1043,7 +1068,7 @@
         e.preventDefault();
     };
 
-    const markdownLinks = (e) => {
+    const markdownLinks = async (e) => {
         const a = e.target.closest('.markdown-body a[href]');
         if (!a) return;
         const href = a.getAttribute('href');
@@ -1054,7 +1079,9 @@
             return;
         }
         const target = resolvePath(dirname(S.selected), href.split('#')[0]);
-        const node = S.index.get(target);
+        const cur = S;
+        const node = await findNode(target);
+        if (S !== cur) return;
         if (!node) return ui.toast(`${target} is not in this project`, { icon: 'file-x-2' });
         if (node.type === 'dir') revealDir(target);
         else openFile(target);
@@ -1117,8 +1144,19 @@
 
     const upload = async (folder, files) => {
         const n = files.length;
-        const r = await app.act('Upload', () => api.upload(S.name, folder, files), { success: `Uploaded ${n} file${n === 1 ? '' : 's'} to ${folderLabel(folder)}` });
-        if (r.ok) openFile(folder ? `${folder}/${files[0].name}` : files[0].name);
+        const name = S.name;
+        const r = await app.act('Upload', async () => {
+            try {
+                return await api.upload(name, folder, files);
+            } catch (err) {
+                if (err.status !== 409) throw err;
+                const yes = await ui.confirm({ title: 'Overwrite files?', icon: 'file-warning', danger: true, confirmLabel: 'Overwrite', message: ui.esc(`${err.message.charAt(0).toUpperCase()}${err.message.slice(1)}.`) });
+                return yes ? api.upload(name, folder, files, true) : null;
+            }
+        });
+        if (!r.ok || !r.result) return;
+        ui.toast(`Uploaded ${n} file${n === 1 ? '' : 's'} to ${folderLabel(folder)}`, { tone: 'green', icon: 'circle-check' });
+        openFile(folder ? `${folder}/${files[0].name}` : files[0].name);
     };
 
     const runBusy = async (key, label, fn, opts) => {
@@ -1376,7 +1414,15 @@
         m.el.querySelector('[data-submit]').addEventListener('click', async () => {
             const list = [...local, ...remote].map((x) => x.name).filter((n) => ui.value(m.el, `preset:${n}`));
             m.close();
-            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
+            const cur = S;
+            const check = await app.act('Apply presets', () => api.preflight(cur.name, list), { refresh: false });
+            if (!check.ok || S !== cur) return;
+            let choice = {};
+            if (check.result.old.length) {
+                choice = await oldFiles.ask({ title: `Apply presets to ${cur.name}?`, text: 'Applying deletes these before the presets apply.', confirmLabel: 'Apply presets', confirmIcon: 'check', check: check.result });
+                if (!choice || S !== cur) return;
+            }
+            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(S.name, list, choice), { success: list.length ? `Applied ${list.join(', ')}` : 'Removed every preset' });
             if (r.ok) offerRestart('The instruction files and skills changed.');
         });
     };
@@ -1578,7 +1624,8 @@
             await loadTree();
             if (S !== cur || !$('[data-project]')) return;
             if (S.centerMode === 'attached' && !S.selected) return;
-            const node = S.index.get(S.selected);
+            const node = await findNode(S.selected);
+            if (S !== cur) return;
             if (!node || node.type === 'dir') return openFile(defaultPath());
             if (!shown || S.selected !== selected) markSelected();
             try {

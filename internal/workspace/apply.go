@@ -40,27 +40,11 @@ func (e *PresetError) Unwrap() error {
 }
 
 func Apply(cfg ApplyConfig) error {
-	var selected []*Preset
-	for _, ref := range cfg.Presets {
-		if slices.ContainsFunc(selected, func(p *Preset) bool { return p.Ref == ref }) {
-			continue
-		}
-		p, err := FindPreset(cfg.LocalPresets, cfg.RemotePresets, ref)
-		if err != nil {
-			return &PresetError{Ref: ref, Err: err}
-		}
-		selected = append(selected, p)
+	selected, err := selectPresets(cfg)
+	if err != nil {
+		return err
 	}
-
-	conflicts := PreflightLayout(cfg.Root)
-	for _, p := range selected {
-		for _, c := range PreflightPresetSkills(cfg.Root, p.Skills) {
-			if !slices.Contains(conflicts, c) {
-				conflicts = append(conflicts, c)
-			}
-		}
-	}
-	if len(conflicts) > 0 {
+	if conflicts := preflight(cfg.Root, selected); len(conflicts) > 0 {
 		return &ConflictError{Conflicts: conflicts}
 	}
 
@@ -95,6 +79,33 @@ func Apply(cfg ApplyConfig) error {
 		}
 	}
 	return nil
+}
+
+func selectPresets(cfg ApplyConfig) ([]*Preset, error) {
+	var selected []*Preset
+	for _, ref := range cfg.Presets {
+		if slices.ContainsFunc(selected, func(p *Preset) bool { return p.Ref == ref }) {
+			continue
+		}
+		p, err := FindPreset(cfg.LocalPresets, cfg.RemotePresets, ref)
+		if err != nil {
+			return nil, &PresetError{Ref: ref, Err: err}
+		}
+		selected = append(selected, p)
+	}
+	return selected, nil
+}
+
+func preflight(root string, selected []*Preset) []Conflict {
+	conflicts := PreflightLayout(root)
+	for _, p := range selected {
+		for _, c := range PreflightPresetSkills(root, p.Skills) {
+			if !slices.Contains(conflicts, c) {
+				conflicts = append(conflicts, c)
+			}
+		}
+	}
+	return conflicts
 }
 
 func AppliedPresets(root string) []string {

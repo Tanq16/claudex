@@ -110,7 +110,7 @@ func LoadLibrary(path string) ([]Entry, error) {
 }
 
 func SaveLibrary(path string, entries []Entry) error {
-	data, err := json.Marshal(library{Servers: entries}, jsontext.WithIndent("  "))
+	data, err := json.Marshal(library{Servers: entries}, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}

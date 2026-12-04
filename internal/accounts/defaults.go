@@ -232,7 +232,7 @@ func RemoveKey(dir, key string) error {
 		return fmt.Errorf("%s is not set in %s", key, filepath.Join(dir, "settings.json"))
 	}
 	deletePath(settings, key)
-	out, err := json.Marshal(settings, jsontext.WithIndent("  "))
+	out, err := json.Marshal(settings, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}

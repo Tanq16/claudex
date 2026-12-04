@@ -520,7 +520,7 @@ views.chat = (() => {
         append(`<li class="flex items-center gap-3 text-xs text-${tone} ${rise()}"><span class="h-px flex-1 bg-surface0"></span><i data-lucide="${icon}" class="size-3.5 shrink-0"></i><span class="max-w-4/5 text-center wrap-anywhere">${ui.esc(text)}</span><span class="h-px flex-1 bg-surface0"></span></li>`);
     };
 
-    const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-base ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain transition-transform duration-300 group-hover:scale-105"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-crust/70 text-text opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100"><i data-lucide="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
+    const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-base ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain transition-transform duration-300 group-hover:scale-105"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-crust/70 text-text backdrop-blur-sm ${ui.cls.reveal}"><i data-lucide="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
 
     const sourceUrls = (content, type) => (Array.isArray(content) ? content.filter((b) => b.type === type && b.source?.type === 'url' && b.source.url).map((b) => b.source.url) : []);
     const imageUrls = (content) => sourceUrls(content, 'image');
@@ -609,7 +609,7 @@ views.chat = (() => {
         const has = block.thinking?.trim();
         const label = m.thinking_duration_ms ? `Thought for ${secs}s` : 'Thought';
         append(`<li class="${rise()}">
-            <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors enabled:hover:text-text">
+            <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors enabled:hover:text-text ${ui.cls.focus}">
                 <i data-lucide="brain" class="size-3.5"></i>${label}${has ? '<i data-lucide="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i>' : ''}
             </button>
             ${has ? `<p data-detail class="mt-1 hidden border-l-2 border-surface0 pl-4 text-sm leading-relaxed whitespace-pre-wrap text-overlay1 italic">${ui.esc(block.thinking)}</p>` : ''}
@@ -646,7 +646,7 @@ views.chat = (() => {
         if (HIDDEN.has(block.name)) return;
         if (!C.group) {
             C.group = append(`<li class="${rise()}">
-                <button type="button" data-group-head data-action="chat-group" class="group mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text"><i data-lucide="wrench" class="size-3.5"></i><span data-group-count></span><i data-lucide="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
+                <button type="button" data-group-head data-action="chat-group" class="group mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-lucide="wrench" class="size-3.5"></i><span data-group-count></span><i data-lucide="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
                 <ul data-group-body class="flex flex-col"></ul>
             </li>`);
         }
@@ -1153,12 +1153,13 @@ views.chat = (() => {
     };
 
     const requestWell = (tool, input) => {
-        if (tool === 'Bash') return well(`<span class="text-mauve">$</span> <span class="text-text">${ui.esc(input.command)}</span>`, 'max-h-56');
+        const wrapped = (content) => well(content, 'max-h-56 whitespace-pre-wrap wrap-anywhere');
+        if (tool === 'Bash') return wrapped(`<span class="text-mauve">$</span> <span class="text-text">${ui.esc(input.command)}</span>`);
         if (tool === 'Write') return `<p class="mb-2 truncate px-1 font-mono text-xs text-subtext1">${ui.esc(shortPath(input.file_path))}</p>${diff([{ newStart: 1, lines: String(input.content || '').replace(/\n$/, '').split('\n').map((l) => `+${l}`) }])}`;
         if (tool === 'Edit') return `<p class="mb-2 truncate px-1 font-mono text-xs text-subtext1">${ui.esc(shortPath(input.file_path))}</p>${diff([{ newStart: 1, lines: [...String(input.old_string || '').split('\n').map((l) => `-${l}`), ...String(input.new_string || '').split('\n').map((l) => `+${l}`)] }])}`;
-        if (tool === 'WebFetch') return well(`<span class="text-blue">${ui.esc(input.url)}</span>${input.prompt ? `\n${ui.esc(input.prompt)}` : ''}`, 'max-h-56');
-        if (tool === 'Read') return well(ui.esc(shortPath(input.file_path)), 'max-h-56');
-        return well(ui.esc(JSON.stringify(input, null, 2)), 'max-h-56');
+        if (tool === 'WebFetch') return wrapped(`<span class="text-blue">${ui.esc(input.url)}</span>${input.prompt ? `\n${ui.esc(input.prompt)}` : ''}`);
+        if (tool === 'Read') return wrapped(ui.esc(shortPath(input.file_path)));
+        return wrapped(ui.esc(JSON.stringify(input, null, 2)));
     };
 
     const suggestion = (r) => {
@@ -1250,9 +1251,10 @@ views.chat = (() => {
     const questionCard = (m) => {
         const qs = m.request.input?.questions || [];
         const li = append(cardFrame(m.request_id, 'message-circle-question', ui.esc(qs[0]?.question || 'Question'), '', '<div data-q></div>', ''));
-        li._q = { step: 0, focus: null, answers: qs.map(() => ({ picked: [], other: '', otherOn: false })) };
+        li._q = { step: 0, focus: null, clicked: false, answers: qs.map(() => ({ picked: [], other: '', otherOn: false })) };
         drawQuestion(li, m);
         li.addEventListener('click', (e) => onQuestion(li, m, e));
+        li.addEventListener('ui-change', (e) => onPick(li, m, e.detail));
         li.addEventListener('input', (e) => {
             if (!e.target.matches('[data-q-other-text]')) return;
             li._q.answers[li._q.step].other = e.target.value;
@@ -1265,9 +1267,9 @@ views.chat = (() => {
             }
         });
         const preview = (e) => {
-            const opt = e.target.closest?.('[data-q-opt]');
-            if (!opt || li._q.focus === opt.dataset.qOpt) return;
-            li._q.focus = opt.dataset.qOpt;
+            const opt = e.target.closest?.('[data-q] [role="radio"], [data-q] [role="checkbox"]');
+            if (!opt || opt.dataset.value === 'other' || li._q.focus === opt.dataset.value) return;
+            li._q.focus = opt.dataset.value;
             drawPreview(li, m);
         };
         li.addEventListener('mouseover', preview);
@@ -1278,35 +1280,50 @@ views.chat = (() => {
     const answered = (a) => a.picked.length > 0 || (a.otherOn && a.other.trim() !== '');
     const answerText = (a) => [...a.picked, ...(a.otherOn && a.other.trim() ? [a.other.trim()] : [])].join(', ');
 
+    const checkTile = (o) => `<button type="button" role="checkbox" data-ui="checkbox" data-name="q-pick:${o.value}" data-value="${o.value}" aria-checked="${o.on}" class="group flex items-start gap-3 ${ui.cls.tile} p-3 text-left transition-colors hover:bg-surface0 aria-checked:bg-mauve/10 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
+        <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 text-crust transition-colors group-aria-checked:bg-mauve"><i data-lucide="check" class="size-3.5 scale-50 opacity-0 transition-all group-aria-checked:scale-100 group-aria-checked:opacity-100" stroke-width="3"></i></span>
+        <span class="min-w-0"><span class="block text-sm font-medium text-text">${ui.esc(o.label)}</span>${o.hint ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
+    </button>`;
+
     const drawQuestion = (li, m) => {
         const qs = m.request.input.questions;
         const st = li._q;
         const q = qs[st.step];
         const a = st.answers[st.step];
-        const multi = !!q.multiSelect;
+        const options = (q.options || []).map((o, i) => ({ value: String(i), label: o.label, hint: o.description, on: a.picked.includes(o.label) }));
+        const other = { value: 'other', label: 'Other', hint: 'Type your own answer', on: a.otherOn };
         li.querySelector('[data-card-title]').textContent = q.question;
-        const mark = (on) => (multi
-            ? `<span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg text-crust transition-colors ${on ? 'bg-mauve' : 'bg-surface1'}"><i data-lucide="check" class="size-3.5 ${on ? '' : 'opacity-0'}" stroke-width="3"></i></span>`
-            : `<span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full transition-colors ${on ? 'bg-mauve' : 'bg-surface1'}"><span class="size-2 rounded-full bg-crust ${on ? '' : 'scale-0'}"></span></span>`);
-        const tile = (attrs, on, label, desc) => `<button type="button" ${attrs} aria-pressed="${on}" class="flex items-start gap-3 rounded-2xl p-3 text-left transition-colors ${on ? 'bg-mauve/10' : 'bg-surface0/50 hover:bg-surface0'} ${ui.cls.focus}">${mark(on)}<span class="min-w-0"><span class="block text-sm font-medium text-text">${ui.esc(label)}</span>${desc ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(desc)}</span>` : ''}</span></button>`;
-        const chips = qs.length > 1 ? `<div class="mb-3 flex flex-wrap gap-1.5">${qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('')}</div>` : '';
-        const opts = (q.options || []).map((o, i) => tile(`data-q-opt="${ui.esc(o.label)}" ${i === 0 ? 'data-focus' : ''}`, a.picked.includes(o.label), o.label, o.description)).join('');
-        li.querySelector('[data-q]').innerHTML = `${chips}${multi ? '<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p>' : ''}
-            <div class="grid gap-2 sm:grid-cols-2">${opts}${tile('data-q-other', a.otherOn, 'Other', 'Type your own answer')}</div>
-            ${a.otherOn ? `<input name="question-other" data-q-other-text class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off" spellcheck="false">` : ''}
-            <div data-q-preview></div>`;
+        const choices = q.multiSelect
+            ? `<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p><div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${[...options, other].map(checkTile).join('')}</div>`
+            : ui.choices({ name: 'q-answer', value: [...options, other].find((o) => o.on)?.value, columns: 2, options: [...options, other] });
+        li.querySelector('[data-q]').innerHTML = `<div data-q-steps></div>${choices}<div data-q-other></div><div data-q-preview></div>`;
+        const radios = [...li.querySelectorAll('[data-q] [role="radio"]')];
+        if (radios.length && !radios.some((r) => r.tabIndex === 0)) radios[0].tabIndex = 0;
+        li.querySelector('[data-q] [role="radio"][tabindex="0"], [data-q] [role="checkbox"]')?.setAttribute('data-focus', '');
+        drawAnswer(li, m);
+        ui.icons(li);
+    };
+
+    const drawAnswer = (li, m) => {
+        const qs = m.request.input.questions;
+        const st = li._q;
+        const a = st.answers[st.step];
+        const steps = li.querySelector('[data-q-steps]');
+        steps.innerHTML = qs.length > 1 ? `<div class="mb-3 flex flex-wrap gap-1.5">${qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('')}</div>` : '';
+        ui.icons(steps);
+        const other = li.querySelector('[data-q-other]');
+        if (a.otherOn !== Boolean(other.firstElementChild)) other.innerHTML = a.otherOn ? `<input name="question-other" data-q-other-text class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off" spellcheck="false">` : '';
         drawPreview(li, m);
         drawQuestionFooter(li, m);
-        ui.icons(li);
     };
 
     const drawPreview = (li, m) => {
         const q = m.request.input.questions[li._q.step];
         const a = li._q.answers[li._q.step];
-        const label = li._q.focus || a.picked[0];
-        const p = (q.options || []).find((o) => o.label === label)?.preview;
+        const options = q.options || [];
+        const o = li._q.focus === null ? options.find((x) => x.label === a.picked[0]) : options[Number(li._q.focus)];
         const host = li.querySelector('[data-q-preview]');
-        if (host) host.innerHTML = p ? `<div class="mt-3">${well(ui.esc(p), 'max-h-64')}</div>` : '';
+        if (host) host.innerHTML = o?.preview ? `<div class="mt-3">${well(ui.esc(o.preview), 'max-h-64')}</div>` : '';
     };
 
     const drawQuestionFooter = (li, m) => {
@@ -1322,30 +1339,43 @@ views.chat = (() => {
         ui.icons(footer);
     };
 
+    const onPick = (li, m, { name, value }) => {
+        const a = C.approvals.get(m.request_id);
+        if (!a || a.resolved || a.busy) return;
+        const qs = m.request.input.questions;
+        const st = li._q;
+        const options = qs[st.step].options || [];
+        const ans = st.answers[st.step];
+        const clicked = st.clicked;
+        st.clicked = false;
+        st.focus = null;
+        if (name === 'q-answer') {
+            ans.otherOn = value === 'other';
+            ans.picked = ans.otherOn ? [] : [options[Number(value)].label];
+            if (clicked && !ans.otherOn && st.step < qs.length - 1) {
+                st.step += 1;
+                return drawQuestion(li, m);
+            }
+        } else if (name?.startsWith('q-pick:')) {
+            const key = name.slice('q-pick:'.length);
+            const label = options[Number(key)]?.label;
+            if (key === 'other') ans.otherOn = value;
+            else ans.picked = value ? [...ans.picked, label] : ans.picked.filter((x) => x !== label);
+        } else return;
+        drawAnswer(li, m);
+        if (clicked && ans.otherOn) li.querySelector('[data-q-other-text]')?.focus();
+    };
+
     const onQuestion = (li, m, e) => {
         const a = C.approvals.get(m.request_id);
         if (!a || a.resolved || a.busy) return;
         const qs = m.request.input.questions;
         const st = li._q;
-        const q = qs[st.step];
-        const ans = st.answers[st.step];
+        st.clicked = Boolean(e.target.closest('[data-q] [role="radio"], [data-q] [role="checkbox"]'));
         const step = e.target.closest('[data-q-step]');
-        const opt = e.target.closest('[data-q-opt]');
-        const other = e.target.closest('[data-q-other]');
         const act = e.target.closest('[data-q-act]');
         if (step) st.step = Number(step.dataset.qStep);
-        else if (opt) {
-            const label = opt.dataset.qOpt;
-            if (q.multiSelect) ans.picked = ans.picked.includes(label) ? ans.picked.filter((x) => x !== label) : [...ans.picked, label];
-            else {
-                ans.picked = [label];
-                ans.otherOn = false;
-                if (st.step < qs.length - 1) st.step += 1;
-            }
-        } else if (other) {
-            ans.otherOn = q.multiSelect ? !ans.otherOn : true;
-            if (!q.multiSelect) ans.picked = [];
-        } else if (act?.dataset.qAct === 'back') st.step -= 1;
+        else if (act?.dataset.qAct === 'back') st.step -= 1;
         else if (act?.dataset.qAct === 'next') st.step += 1;
         else if (act?.dataset.qAct === 'dismiss') return decide(m.request_id, { behavior: 'deny', message: 'The user dismissed the question.' });
         else if (act?.dataset.qAct === 'submit') {
@@ -1366,7 +1396,7 @@ views.chat = (() => {
         let body = message;
         let footer;
         if (r.mode === 'url') {
-            body += r.url ? `<a href="${ui.esc(r.url)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline">${ui.esc(r.url)}</a>` : '';
+            body += r.url ? `<a href="${ui.esc(r.url)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline ${ui.cls.focus}">${ui.esc(r.url)}</a>` : '';
             footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${r.url ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
         } else {
             const schema = r.requested_schema || {};
@@ -1502,7 +1532,7 @@ views.chat = (() => {
 
     const renderFiles = () => {
         const files = draftOf(C.name).files;
-        const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${cls}"><i data-lucide="x" class="size-3"></i></button>`;
+        const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${ui.cls.focus} ${cls}"><i data-lucide="x" class="size-3"></i></button>`;
         const el = paint('[data-chat-files]', files.map((f, i) => (f.url
             ? `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-surface1 object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-surface1')}</span>`
             : `<span class="inline-flex h-8 max-w-60 items-center gap-1.5 rounded-full bg-surface1 pr-1 pl-3 text-xs text-text"><i data-lucide="${f.file.type === 'application/pdf' ? 'file-text' : 'file'}" class="size-3.5 shrink-0 text-overlay1"></i><span data-tip="${ui.esc(f.file.name)}" data-tip-overflow class="truncate">${ui.esc(f.file.name)}</span>${remove(f, i, 'size-6')}</span>`)).join(''));
@@ -1686,7 +1716,7 @@ views.chat = (() => {
         const tasks = (snap?.tasks || []).filter((t) => !t.ambient);
         const pills = Object.entries(TASK_KINDS).map(([kind, [icon]]) => {
             const n = tasks.filter((t) => t.task_type === kind).length;
-            return n ? `<button type="button" data-action="chat-tasks" aria-expanded="false" data-tip="${fmt.plural(n, TASK_KINDS[kind][1].toLowerCase())}" class="flex h-7 items-center gap-1.5 rounded-full bg-surface0 px-2.5 text-text transition-colors hover:bg-surface1">${kind === 'local_bash' ? ui.dot('green', { pulse: true }) : ''}<i data-lucide="${icon}" class="size-3.5 text-overlay1"></i>${n}</button>` : '';
+            return n ? `<button type="button" data-action="chat-tasks" aria-expanded="false" data-tip="${fmt.plural(n, TASK_KINDS[kind][1].toLowerCase())}" class="flex h-7 items-center gap-1.5 rounded-full bg-surface0 px-2.5 text-text transition-colors hover:bg-surface1 ${ui.cls.focus}">${kind === 'local_bash' ? ui.dot('green', { pulse: true }) : ''}<i data-lucide="${icon}" class="size-3.5 text-overlay1"></i>${n}</button>` : '';
         }).join('');
         const status = left ? `<span class="flex h-7 min-w-0 items-center gap-2 rounded-full bg-surface0 px-3">${left}</span>` : '';
         const html = status + (pills ? `<span class="ml-auto flex shrink-0 items-center gap-1.5">${pills}</span>` : '');
@@ -1790,7 +1820,7 @@ views.chat = (() => {
         draw() {
             const { items, active } = slash;
             const markup = items.length
-                ? items.map((c, i) => `<li role="option" data-cmd="${ui.esc(c.name)}" aria-selected="${i === active}" class="flex cursor-pointer items-baseline gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}"><span class="shrink-0 font-mono text-text">/${ui.esc(c.name)}</span>${c.argumentHint ? `<span class="shrink-0 font-mono text-xs text-overlay0 max-sm:hidden">${ui.esc(c.argumentHint)}</span>` : ''}<span class="min-w-0 flex-1 truncate text-xs text-overlay1">${ui.esc(c.description)}</span></li>`).join('')
+                ? items.map((c, i) => `<li role="option" data-cmd="${ui.esc(c.name)}" data-index="${i}" aria-selected="${i === active}" class="flex cursor-pointer items-baseline gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}"><span class="shrink-0 font-mono text-text">/${ui.esc(c.name)}</span>${c.argumentHint ? `<span class="shrink-0 font-mono text-xs text-overlay0 max-sm:hidden">${ui.esc(c.argumentHint)}</span>` : ''}<span class="min-w-0 flex-1 truncate text-xs text-overlay1">${ui.esc(c.description)}</span></li>`).join('')
                 : '<li class="px-3 py-6 text-center text-sm text-overlay1">No matches</li>';
             const anchor = $('[data-chat-composer]');
             if (!slash.open) {
@@ -1802,6 +1832,13 @@ views.chat = (() => {
                     if (!li) return;
                     e.preventDefault();
                     slash.choose(li.dataset.cmd);
+                });
+                pop.addEventListener('mousemove', (e) => {
+                    const li = e.target.closest('[data-index]');
+                    if (li && Number(li.dataset.index) !== slash.active) {
+                        slash.active = Number(li.dataset.index);
+                        slash.draw();
+                    }
                 });
             }
             slash.pop.querySelector('[data-slash]').innerHTML = markup;
@@ -1998,20 +2035,12 @@ views.chat = (() => {
         interrupt();
     }, true);
 
-    const modelLabel = (s) => {
-        const model = (s.model && C?.init?.models?.find((m) => m.value === s.model)) || null;
-        const effort = s.appliedEffort || s.effort;
-        return `<span class="block truncate">${ui.esc(model?.displayName || s.resolvedModel || s.model || 'Default')}${effort ? `<span class="text-xs text-overlay1"> · ${ui.esc(EFFORTS[effort] || effort)}</span>` : ''}</span>`;
-    };
-
     return {
         html,
         mount,
         unmount,
         paintLive,
         copySession,
-        modelLabel,
-        modeLabel,
         modes: MODES,
         efforts: EFFORTS,
         snapshot: (name) => (C?.name === name && C.loaded ? C.snap : null),

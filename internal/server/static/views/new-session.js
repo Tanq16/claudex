@@ -33,7 +33,10 @@ views.newSession = (() => {
             dirsError: '',
             repos: null,
             reposError: '',
-            foreignChoice: 'preserve',
+            check: null,
+            checking: false,
+            checkSeq: 0,
+            keepResume: true,
             rcName: '',
             rcTouched: false,
             rc: true,
@@ -71,8 +74,10 @@ views.newSession = (() => {
         const continuing = () => canContinue() && s.continue;
         const agy = () => s.agent === 'antigravity';
         const attached = () => agy() || s.sessionMode === 'attached';
+        const replacing = () => s.source === 'existing' && s.check?.dir === s.dir && s.check.old.length > 0;
         const multiAccount = () => state().accounts.length > 1;
         const defaultAccount = () => (state().accounts.find((a) => a.isDefault) || state().accounts[0])?.dir || '';
+        const selectedPresets = () => library().map((p) => p.name).filter((n) => s.presets.has(n));
         const library = () => [
             ...state().presets.local.map((p) => ({ name: p.name, hint: p.description })),
             ...state().presets.remote.map((p) => ({ name: p.name, hint: p.description })),
@@ -92,11 +97,17 @@ views.newSession = (() => {
             if (agy() && !s.closed) paint('mode-fields', modeFieldsHtml());
         };
 
-        const nameCheck = (name, verb) => {
-            if (!name) return { ok: false, html: note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.') };
-            if (!slug.test(name)) return { ok: false, html: note('red', 'circle-alert', 'Use lowercase letters, digits, dots, dashes, and underscores, starting with a letter or digit.') };
-            if (taken(name)) return { ok: false, html: note('red', 'circle-alert', `<span class="font-mono">${ui.esc(`${root()}/${name}`)}</span> already exists. Pick it under Existing instead.`) };
-            return { ok: true, html: note('green', 'circle-check', `${verb} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`) };
+        const nameError = (name) => {
+            if (!name) return 'Enter a directory name';
+            if (!slug.test(name)) return 'Use lowercase letters, digits, dots, dashes, and underscores, starting with a letter or digit.';
+            if (taken(name)) return `${root()}/${name} already exists. Pick it under Existing instead.`;
+            return '';
+        };
+
+        const nameNote = (name) => {
+            if (!name) return note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.');
+            if (nameError(name)) return '';
+            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`);
         };
 
         const validity = () => {
@@ -104,12 +115,9 @@ views.newSession = (() => {
                 if (!s.dir) return 'Pick a directory';
                 if (!project() && !untracked()) return 'Pick a directory';
                 if (project()?.active) return 'A session already runs in this directory';
+                if (s.checking) return 'Checking the directory';
             }
-            if (s.source === 'empty' && !nameCheck(target()).ok) return 'Enter a valid directory name';
-            if (s.source === 'clone') {
-                if (!s.repo) return 'Pick a repository';
-                if (!nameCheck(target()).ok) return 'Enter a valid directory name';
-            }
+            if (s.source === 'clone' && !s.repo) return 'Pick a repository';
             return '';
         };
 
@@ -128,15 +136,18 @@ views.newSession = (() => {
 
         const applyDefaults = () => {
             const p = project();
-            const key = p?.name ?? null;
+            const u = untracked();
+            const key = p || u ? s.dir : null;
             if (s.prefilledFor === key) return;
             s.prefilledFor = key;
             const known = new Set(library().map((x) => x.name));
-            for (const name of p?.presets || []) {
+            const presets = (p || u)?.presets || [];
+            for (const name of presets) {
                 if (!known.has(name)) s.extraPresets.push({ name, hint: 'Applied to this project' });
             }
-            s.presets = new Set(p ? p.presets : []);
-            s.mcp = new Set(p ? p.mcp : []);
+            s.presets = new Set(presets);
+            const lib = new Set(state().mcpLibrary.map((x) => x.name));
+            s.mcp = new Set(p ? p.mcp : (u?.mcp || []).filter((n) => lib.has(n)));
             s.connectors = p ? p.connectors : false;
             s.account = p?.account || defaultAccount();
             if (!s.modeTouched) s.sessionMode = p?.mode === 'detached' ? 'detached' : 'attached';
@@ -178,6 +189,8 @@ views.newSession = (() => {
             const u = untracked();
             if (!s.dir || (!p && !u)) return note('muted', 'info', 'Tracked projects and untracked directories under the root are listed. Type to filter.');
             const path = `<p class="truncate px-1 font-mono text-xs text-overlay1">${ui.esc(`${root()}/${s.dir}`)}</p>`;
+            const old = replacing() ? oldFiles.notice(s.check, 'Launching deletes these before the presets apply.', s.keepResume) : '';
+            const failed = s.check?.dir === s.dir && s.check.error ? note('red', 'circle-alert', `Checking for older AI files failed: ${ui.esc(s.check.error)}`) : '';
             if (p) {
                 const account = state().accounts.find((a) => a.dir === p.account);
                 const chips = [
@@ -189,21 +202,10 @@ views.newSession = (() => {
                 ].join('');
                 const blocked = p.active
                     ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
-                    : note('muted', 'info', 'Claudex manages this directory, so presets re-apply without asking.');
-                return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
+                    : old || note('muted', 'info', 'Claudex manages this directory, so presets re-apply without asking.');
+                return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}${failed}`;
             }
-            if (!u.foreign.length) return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>${note('muted', 'info', 'Claudex bootstraps it, then applies the presets you pick.')}`;
-            return `${path}
-                ${ui.banner({ tone: 'peach', icon: 'file-warning', title: 'Found files claudex did not create', body: `Both choices end in a fresh apply.<span class="mt-3 flex flex-wrap gap-1.5">${u.foreign.map((f) => ui.chip(f, { tone: 'peach', mono: true })).join('')}</span>` })}
-                ${ui.choices({
-                    name: 'ns-foreign',
-                    value: s.foreignChoice,
-                    columns: 2,
-                    options: [
-                        { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files.zip' },
-                        { value: 'clean', label: 'Clean', icon: 'eraser', hint: 'Delete them without a backup' },
-                    ],
-                })}`;
+            return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>${old || note('muted', 'info', 'Claudex bootstraps it, then applies the presets you pick.')}${failed}`;
         };
 
         const reposHtml = () => {
@@ -229,9 +231,9 @@ views.newSession = (() => {
             }).join('');
         };
 
-        const nameField = (field, value, placeholder, verb) => `
+        const nameField = (field, value, placeholder) => `
             ${ui.field('Directory name', ui.input({ name: `ns-${field}`, value, placeholder, mono: true, attrs: 'autocapitalize="off"' }))}
-            <div data-region="${field}-check">${nameCheck(value.trim(), verb).html}</div>`;
+            <div data-region="name-check">${nameNote(value.trim())}</div>`;
 
         const sourceBodyHtml = () => {
             if (s.source === 'existing') {
@@ -239,7 +241,7 @@ views.newSession = (() => {
                     <div data-region="dir-info" class="flex flex-col gap-3">${dirInfoHtml()}</div>`;
             }
             if (s.source === 'empty') {
-                return `${nameField('empty-name', s.emptyName, 'my-new-project', 'Creates')}
+                return `${nameField('empty-name', s.emptyName, 'my-new-project')}
                     <span class="-mx-3 block">${ui.switch({ name: 'ns-init-git', label: 'Initialize git', hint: 'Runs git init -b main in the new directory', checked: s.initGit })}</span>`;
             }
             return `
@@ -250,7 +252,7 @@ views.newSession = (() => {
                 </p>
                 ${ui.search({ name: 'ns-repo-query', value: s.repoQuery, placeholder: 'Filter by owner or name', attrs: `aria-label="Filter repositories" ${s.repos ? '' : 'disabled'}` })}
                 <div data-scroll="lane" class="-mx-1 h-72 overflow-y-auto lg:h-80"><ul role="listbox" data-region="repos" class="flex flex-col gap-0.5 px-1">${reposHtml()}</ul></div>
-                ${s.repo ? nameField('clone-name', s.cloneName, 'directory-name', 'Clones into') : note('muted', 'info', 'Pick a repository. The directory name defaults to its name.')}`;
+                ${s.repo ? nameField('clone-name', s.cloneName, 'directory-name') : note('muted', 'info', 'Pick a repository. The directory name defaults to its name.')}`;
         };
 
         const sourceHtml = () => well({
@@ -448,6 +450,21 @@ views.newSession = (() => {
             ui.icons(r);
         };
 
+        const nameInput = () => (s.source === 'existing' ? null : el.querySelector(`[data-name="ns-${s.source}-name"]`));
+
+        const checkName = () => {
+            const input = nameInput();
+            if (!input) return;
+            const error = target() ? nameError(target()) : '';
+            if (error || input.getAttribute('aria-invalid') === 'true') ui.invalid(input, error);
+            paint('name-check', nameNote(target()));
+        };
+
+        const paintSourceBody = () => {
+            paint('source-body', sourceBodyHtml());
+            checkName();
+        };
+
         const paintFooter = () => {
             paint('command', commandHtml());
             paint('footer-actions', actionsHtml());
@@ -458,6 +475,28 @@ views.newSession = (() => {
             paint('mcp-count', countChip(s.mcp.size));
         };
 
+        const preflight = async () => {
+            const seq = ++s.checkSeq;
+            const dir = s.source === 'existing' && (project() || untracked()) && !project()?.active ? s.dir : '';
+            if (s.check?.dir !== dir) {
+                s.check = null;
+                s.keepResume = true;
+            }
+            s.checking = Boolean(dir);
+            if (!dir) return;
+            try {
+                const r = await api.preflight(dir, selectedPresets());
+                if (seq !== s.checkSeq || s.closed) return;
+                s.check = { dir, ...r };
+            } catch (err) {
+                if (seq !== s.checkSeq || s.closed) return;
+                s.check = { dir, old: [], resume: false, error: err.message };
+            }
+            s.checking = false;
+            paint('dir-info', dirInfoHtml());
+            paintFooter();
+        };
+
         const paintTargetDependents = () => {
             applyDefaults();
             syncRc();
@@ -465,6 +504,7 @@ views.newSession = (() => {
             paint('presets', presetsHtml());
             paint('mcp', mcpHtml());
             paintCounts();
+            preflight();
         };
 
         const paintAll = () => {
@@ -491,8 +531,7 @@ views.newSession = (() => {
                 paint('select', selectHtml());
                 paint('dir-info', dirInfoHtml());
             }
-            if (s.source === 'empty') paint('empty-name-check', nameCheck(target(), 'Creates').html);
-            if (s.source === 'clone' && s.repo) paint('clone-name-check', nameCheck(target(), 'Clones into').html);
+            checkName();
             paintTargetDependents();
             paintFooter();
         };
@@ -500,14 +539,14 @@ views.newSession = (() => {
         const loadRepos = async () => {
             s.reposError = '';
             s.repos = null;
-            if (s.source === 'clone') paint('source-body', sourceBodyHtml());
+            if (s.source === 'clone') paintSourceBody();
             try {
                 s.repos = await api.repos();
             } catch (err) {
                 s.reposError = err.message;
             }
             if (s.source === 'clone') {
-                paint('source-body', sourceBodyHtml());
+                paintSourceBody();
                 el.querySelector('[data-name="ns-repo-query"]')?.focus();
             }
         };
@@ -522,6 +561,8 @@ views.newSession = (() => {
                 input.value = '';
                 paint('preset-list', presetListHtml());
                 paintCounts();
+                preflight();
+                paintFooter();
                 return;
             }
             s.presetPending = true;
@@ -548,10 +589,18 @@ views.newSession = (() => {
             paint('preset-button', presetButton());
             paint('preset-error', s.presetError ? note('red', 'circle-alert', ui.esc(s.presetError)) : '');
             paintCounts();
+            preflight();
+            paintFooter();
         };
 
         const launch = async () => {
             if (validity() || s.launching) return;
+            const error = s.source === 'existing' ? '' : nameError(target());
+            if (error) {
+                ui.invalid(nameInput(), error);
+                nameInput().focus();
+                return;
+            }
             const req = {
                 name: target(),
                 source: s.source,
@@ -559,10 +608,12 @@ views.newSession = (() => {
                 account: s.account || defaultAccount(),
                 mode: agy() ? 'attached' : s.sessionMode,
                 continue: continuing(),
-                presets: library().map((p) => p.name).filter((n) => s.presets.has(n)),
+                presets: selectedPresets(),
                 mcp: [...s.mcp],
                 connectors: s.connectors,
                 initGit: s.initGit,
+                replaceOld: replacing(),
+                keepResume: s.keepResume,
             };
             if (agy()) req.connectors = false;
             if (attached()) {
@@ -574,7 +625,6 @@ views.newSession = (() => {
                 if (s.rc) req.rcName = s.rcName.trim();
             }
             if (s.source === 'clone') req.repo = s.repo;
-            if (untracked()?.foreign.length) req.foreignChoice = s.foreignChoice;
             s.launching = true;
             body.inert = true;
             body.classList.add('opacity-60');
@@ -597,15 +647,15 @@ views.newSession = (() => {
             const { name, value } = e.detail;
             if (name === 'ns-source') {
                 s.source = value;
-                paint('source-body', sourceBodyHtml());
+                paintSourceBody();
                 paintTargetDependents();
                 if (value === 'clone' && !s.repos && !s.reposError) loadRepos();
             } else if (name === 'ns-directory') {
                 s.dir = value;
                 paint('dir-info', dirInfoHtml());
                 paintTargetDependents();
-            } else if (name === 'ns-foreign') {
-                s.foreignChoice = value;
+            } else if (name === 'keep-resume') {
+                s.keepResume = value;
             } else if (name === 'ns-init-git') {
                 s.initGit = value;
             } else if (name === 'ns-account') {
@@ -643,6 +693,7 @@ views.newSession = (() => {
                 if (value) s.presets.add(key);
                 else s.presets.delete(key);
                 paintCounts();
+                preflight();
             } else if (name.startsWith('ns-mcp:')) {
                 const key = name.slice('ns-mcp:'.length);
                 if (value) s.mcp.add(key);
@@ -658,12 +709,12 @@ views.newSession = (() => {
             if (name === 'ns-empty-name') {
                 s.emptyName = value;
                 syncRc();
-                paint('empty-name-check', nameCheck(target(), 'Creates').html);
+                checkName();
             } else if (name === 'ns-clone-name') {
                 s.cloneName = value;
                 s.cloneTouched = true;
                 syncRc();
-                paint('clone-name-check', nameCheck(target(), 'Clones into').html);
+                checkName();
             } else if (name === 'ns-repo-query') {
                 s.repoQuery = value;
                 paint('repos', reposHtml());
@@ -700,7 +751,7 @@ views.newSession = (() => {
                 if (!s.cloneTouched) s.cloneName = s.repo.split('/')[1].toLowerCase();
                 const list = el.querySelector('[data-region="repos"]');
                 const scroll = list.parentElement.scrollTop;
-                paint('source-body', sourceBodyHtml());
+                paintSourceBody();
                 el.querySelector('[data-region="repos"]').parentElement.scrollTop = scroll;
                 syncRc();
             } else if (action === 'retry-dirs') {
@@ -723,6 +774,7 @@ views.newSession = (() => {
             paintFooter();
         });
 
+        preflight();
         loadDirs();
         return m;
     }
