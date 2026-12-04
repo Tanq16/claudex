@@ -263,8 +263,8 @@
         const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-lucide="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
         const sectionHead = (label, action = '') => `<header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${label}</h3>${action}</header>`;
         const chips = (list, icon, none) => `<p class="flex flex-wrap gap-1.5 px-2">${list.length ? list.map((n) => ui.chip(n, { icon })).join('') : `<span class="text-sm text-overlay1">${none}</span>`}</p>`;
-        const dangerRow = (icon, label, action, tip = '') => `
-            <li ${tip ? `data-tip="${tip}"` : ''}><button type="button" data-action="${action}" ${tip || busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-red transition-colors hover:bg-red/10 disabled:opacity-40 ${ui.cls.focus}">
+        const dangerRow = (icon, label, action) => `
+            <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-red transition-colors hover:bg-red/10 disabled:opacity-40 ${ui.cls.focus}">
                 <i data-lucide="${icon}" class="size-4 shrink-0"></i>
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
@@ -291,7 +291,6 @@
             </section>
             <ul class="flex flex-col gap-0.5">
                 ${dangerRow('brush-cleaning', 'Run clean-cwd', 'project-clean')}
-                ${dangerRow('folder-x', 'Untrack', 'project-untrack', p.active ? 'Stop the session first' : '')}
             </ul>`;
     };
 
@@ -979,8 +978,8 @@
         if (!p) {
             S.el.innerHTML = `<section class="h-full rounded-3xl bg-mantle">${ui.empty({
                 icon: 'folder-x',
-                title: `No tracked project named ${S.name}`,
-                hint: 'It may have been untracked, or the link is out of date.',
+                title: `No project named ${S.name}`,
+                hint: 'The folder may have been moved, or the link is out of date.',
                 action: ui.button('Back to dashboard', { icon: 'arrow-left', action: 'project-back' }),
             })}</section>`;
             ui.icons(S.el);
@@ -1433,14 +1432,6 @@
         if (r.ok) openFile('.agents/session-resume/resume.md');
     };
 
-    const untrack = async () => {
-        const yes = await ui.confirm({ title: `Untrack ${S.name}?`, icon: 'folder-x', danger: true, confirmLabel: 'Untrack', message: 'Removes it from the dashboard. Files on disk stay as they are.' });
-        if (!yes) return;
-        const r = await app.act('Untrack', () => api.untrack(S.name), { success: `Untracked ${S.name}`, refresh: false });
-        if (!r.ok) return;
-        app.go('#/');
-        app.refresh();
-    };
 
 
     ui.on('project-back', () => app.go('#/'));
@@ -1465,7 +1456,6 @@
     ui.on('project-presets', openPresets);
     ui.on('project-restore', restoreResume);
     ui.on('project-clean', cleanCwd);
-    ui.on('project-untrack', untrack);
     ui.on('project-toggle-tree', () => {
         if (S.tier === 'mobile') return setDrawer(!S.drawer);
         S.panels.tree.toggle();

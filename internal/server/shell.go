@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/tanq16/claudex/internal/accounts"
@@ -23,12 +22,9 @@ func (s *Server) handleShell(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, p, err := s.tracked(st, r.PathValue("name"))
+	dir, p, err := s.project(st, r.PathValue("name"))
 	if err != nil {
 		return nil, err
-	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return nil, fail(http.StatusNotFound, "the project directory %s is missing", s.abbrev(dir))
 	}
 	return shell.Run(r.Context(), shell.Config{
 		Shell:   s.cfg.Shell,

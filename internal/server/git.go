@@ -38,11 +38,7 @@ type pullRequest struct {
 }
 
 func (s *Server) handleGit(r *http.Request) (any, error) {
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	dir, _, err := s.tracked(st, r.PathValue("name"))
+	dir, err := s.projectDir(r.PathValue("name"))
 	if err != nil {
 		return nil, err
 	}

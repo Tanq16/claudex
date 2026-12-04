@@ -31,14 +31,11 @@ const api = (() => {
 
     return {
         state: () => get('/api/state'),
-        directories: () => get('/api/directories'),
         repos: () => get('/api/repos'),
 
         start: (req) => post('/api/sessions', req),
         stop: (name) => post(`${project(name)}/stop`),
         restart: (name) => post(`${project(name)}/restart`),
-        untrack: (name) => del(project(name)),
-        track: (name, choice) => post(`${project(name)}/track`, choice),
         preflight: (name, presets) => post(`${project(name)}/preflight`, { presets }),
         setConnectors: (name, connectors) => put(`${project(name)}/connectors`, { connectors }),
 

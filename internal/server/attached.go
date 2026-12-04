@@ -328,7 +328,7 @@ func (s *Server) restartWithMode(name, mode string) error {
 	if err != nil {
 		return err
 	}
-	dir, p, err := s.tracked(st, name)
+	dir, p, err := s.project(st, name)
 	if err != nil {
 		return err
 	}

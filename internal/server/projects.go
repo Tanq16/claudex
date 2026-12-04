@@ -70,24 +70,34 @@ func (s *Server) handleState(r *http.Request) (any, error) {
 	for i, e := range lib {
 		summaries[i] = mcpSummary{Name: e.Name, Transport: e.Transport}
 	}
+	projects, err := s.projects(st)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
 		"root":       s.abbrev(s.root),
 		"accounts":   s.accounts(),
-		"projects":   s.projects(st),
+		"projects":   projects,
 		"presets":    s.presets(st),
 		"mcpLibrary": summaries,
 	}, nil
 }
 
-func (s *Server) projects(st *state.State) []projectView {
+func (s *Server) projects(st *state.State) ([]projectView, error) {
+	entries, err := os.ReadDir(s.root)
+	if err != nil {
+		return nil, err
+	}
 	live := s.host.Settings()
 
 	views := []projectView{}
-	for dir, p := range st.Projects {
-		if filepath.Dir(dir) != s.root {
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || strings.HasPrefix(name, ".") {
 			continue
 		}
-		name := filepath.Base(dir)
+		dir := filepath.Join(s.root, name)
+		p := s.entry(st, dir)
 		run, active := live[name]
 		v := projectView{
 			Dir:        s.abbrev(dir),
@@ -122,7 +132,7 @@ func (s *Server) projects(st *state.State) []projectView {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	return views
+	return views, nil
 }
 
 func deref(p *int64) int64 {
@@ -139,35 +149,6 @@ func fileExists(path string) bool {
 
 func (s *Server) stashPath(dir string) string {
 	return paths.ResumeStash(s.config, dir)
-}
-
-func (s *Server) handleDirectories(r *http.Request) (any, error) {
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	entries, err := os.ReadDir(s.root)
-	if err != nil {
-		return nil, err
-	}
-	type directory struct {
-		Name    string   `json:"name"`
-		Foreign []string `json:"foreign"`
-		Presets []string `json:"presets"`
-		MCP     []string `json:"mcp"`
-	}
-	dirs := []directory{}
-	for _, e := range entries {
-		dir := filepath.Join(s.root, e.Name())
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		if _, tracked := st.Projects[dir]; tracked {
-			continue
-		}
-		dirs = append(dirs, directory{Name: e.Name(), Foreign: workspace.Foreign(dir), Presets: workspace.AppliedPresets(dir), MCP: mcp.ProjectNames(dir)})
-	}
-	return dirs, nil
 }
 
 type startRequest struct {
@@ -300,7 +281,7 @@ func (s *Server) handleStop(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, p, err := s.tracked(st, name)
+	dir, p, err := s.project(st, name)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +306,7 @@ func (s *Server) handleRestart(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, p, err := s.tracked(st, name)
+	dir, p, err := s.project(st, name)
 	if err != nil {
 		return nil, err
 	}
@@ -343,40 +324,46 @@ func (s *Server) handleRestart(r *http.Request) (any, error) {
 	return map[string]string{"name": name}, nil
 }
 
-func (s *Server) handleUntrack(r *http.Request) (any, error) {
-	name := r.PathValue("name")
+func (s *Server) handleSetConnectors(r *http.Request) (any, error) {
+	var req struct {
+		Connectors bool `json:"connectors"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := s.storeConnectors(r.PathValue("name"), req.Connectors); err != nil {
+		return nil, err
+	}
+	return s.handleRestart(r)
+}
+
+func (s *Server) storeConnectors(name string, on bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	dir, _, err := s.tracked(st, name)
+	dir, p, err := s.project(st, name)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if s.host.Live(name) {
-		return nil, fail(http.StatusConflict, "stop the session before untracking %s", name)
+	if p.Antigravity() {
+		return fail(http.StatusBadRequest, "%s runs Antigravity, which has no claude.ai connectors", name)
 	}
-	if err := s.host.Stop(name); err != nil && !errors.Is(err, attached.ErrNotRunning) {
-		return nil, err
+	if !s.host.Live(name) {
+		return fail(http.StatusConflict, "%s is not running", name)
 	}
-	delete(st.Projects, dir)
-	if err := s.saveState(st); err != nil {
-		return nil, err
-	}
-	return map[string]string{"name": name}, nil
+	p.Connectors = on
+	st.Projects[dir] = p
+	return s.saveState(st)
 }
 
 func (s *Server) handleClean(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	dir, _, err := s.tracked(st, name)
+	dir, err := s.projectDir(name)
 	if err != nil {
 		return nil, err
 	}
@@ -394,11 +381,7 @@ func (s *Server) handleRestoreResume(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	dir, _, err := s.tracked(st, name)
+	dir, err := s.projectDir(name)
 	if err != nil {
 		return nil, err
 	}
@@ -419,11 +402,11 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, err := s.loadState()
+	dir, err := s.projectDir(name)
 	if err != nil {
 		return nil, err
 	}
-	dir, _, err := s.tracked(st, name)
+	st, err := s.loadState()
 	if err != nil {
 		return nil, err
 	}
@@ -590,11 +573,7 @@ func (s *Server) handleSetMCP(r *http.Request) (any, error) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	dir, _, err := s.tracked(st, name)
+	dir, err := s.projectDir(name)
 	if err != nil {
 		return nil, err
 	}

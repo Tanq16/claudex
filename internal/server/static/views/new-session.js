@@ -28,8 +28,6 @@ views.newSession = (() => {
             cloneName: '',
             cloneTouched: false,
             repoQuery: '',
-            dirs: null,
-            dirsError: '',
             repos: null,
             reposError: '',
             account: '',
@@ -51,10 +49,9 @@ views.newSession = (() => {
         const state = () => store.state;
         const root = () => state().root;
         const project = () => (s.source === 'existing' ? state().projects.find((p) => p.name === s.dir) : undefined);
-        const untracked = () => (s.source === 'existing' && !project() ? (s.dirs || []).find((d) => d.name === s.dir) : undefined);
         const target = () => ({ existing: s.dir, empty: s.emptyName.trim(), clone: s.cloneName.trim() })[s.source];
-        const taken = (name) => state().projects.some((p) => p.name === name) || (s.dirs || []).some((d) => d.name === name);
-        const canContinue = () => Boolean(project() || untracked());
+        const taken = (name) => state().projects.some((p) => p.name === name);
+        const canContinue = () => Boolean(project());
         const continuing = () => canContinue() && s.continue;
         const agy = () => s.agent === 'antigravity';
         const multiAccount = () => state().accounts.length > 1;
@@ -88,8 +85,7 @@ views.newSession = (() => {
 
         const validity = () => {
             if (s.source === 'existing') {
-                if (!s.dir) return 'Pick a directory';
-                if (!project() && !untracked()) return 'Pick a directory';
+                if (!project()) return 'Pick a directory';
                 if (project()?.active) return 'A session already runs in this directory';
             }
             if (s.source === 'clone' && !s.repo) return 'Pick a repository';
@@ -98,8 +94,7 @@ views.newSession = (() => {
 
         const applyDefaults = () => {
             const p = project();
-            const u = untracked();
-            const key = p || u ? s.dir : null;
+            const key = p ? s.dir : null;
             if (s.prefilledFor === key) return;
             s.prefilledFor = key;
             s.connectors = p ? p.connectors : false;
@@ -115,47 +110,29 @@ views.newSession = (() => {
             if (agy()) loadAgyModels();
         };
 
-        const directoryOptions = () => [
-            ...state().projects.map((p) => ({
-                value: p.name,
-                label: p.name,
-                icon: 'folder-git-2',
-                hint: [p.active ? 'Active' : 'Tracked', p.agent === 'antigravity' ? 'Antigravity' : '', multiAccount() ? state().accounts.find((a) => a.dir === p.account)?.label : ''].filter(Boolean).join(' · '),
-            })),
-            ...(s.dirs || []).map((d) => ({
-                value: d.name,
-                label: d.name,
-                icon: 'folder',
-                hint: d.foreign.length ? `Untracked · ${d.foreign.length} files claudex did not create` : 'Untracked',
-            })),
-        ];
+        const directoryOptions = () => state().projects.map((p) => ({
+            value: p.name,
+            label: p.name,
+            icon: 'folder',
+            hint: [p.active ? 'Active' : 'Inactive', p.agent === 'antigravity' ? 'Antigravity' : '', multiAccount() ? state().accounts.find((a) => a.dir === p.account)?.label : ''].filter(Boolean).join(' · '),
+        }));
 
-        const selectHtml = () => `
-            ${ui.select({ name: 'ns-directory', value: s.dir, options: directoryOptions(), placeholder: 'Pick a directory', searchable: true, icon: 'folder-search' })}
-            ${s.dirsError
-                ? `<p class="flex items-center gap-2 px-1 text-xs text-red"><i data-lucide="circle-alert" class="size-3.5 shrink-0"></i><span class="flex-1">Untracked directories failed to load: ${ui.esc(s.dirsError)}</span>${ui.button('Retry', { size: 'sm', variant: 'ghost', icon: 'rotate-ccw', attrs: 'data-ns="retry-dirs"' })}</p>`
-                : s.dirs ? '' : spinner('Looking for untracked directories')}`;
+        const selectHtml = () => ui.select({ name: 'ns-directory', value: s.dir, options: directoryOptions(), placeholder: 'Pick a directory', searchable: true, icon: 'folder-search' });
 
         const dirInfoHtml = () => {
             const p = project();
-            const u = untracked();
-            if (!s.dir || (!p && !u)) return note('muted', 'info', 'Tracked projects and untracked directories under the root are listed. Type to filter.');
-            const path = `<p class="truncate px-1 font-mono text-xs text-overlay1">${ui.esc(`${root()}/${s.dir}`)}</p>`;
-            if (p) {
-                const account = state().accounts.find((a) => a.dir === p.account);
-                const chips = [
-                    p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'),
-                    ui.chip('Tracked', { tone: 'mauve', icon: 'folder-git-2' }),
-                    p.agent === 'antigravity' ? ui.chip('Antigravity', { icon: 'orbit' }) : '',
-                    multiAccount() && account ? ui.chip(account.label, { icon: 'user-round' }) : '',
-                    ui.chip(`Last active ${ui.timeAgo(p.lastActive)}`, { icon: 'clock' }),
-                ].join('');
-                const blocked = p.active
-                    ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
-                    : '';
-                return `${path}<p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
-            }
-            return `${path}<p class="flex flex-wrap gap-1.5">${ui.chip('Untracked', { icon: 'folder' })}</p>`;
+            if (!p) return note('muted', 'info', 'Every folder under the root is listed. Type to filter.');
+            const account = state().accounts.find((a) => a.dir === p.account);
+            const chips = [
+                p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'),
+                p.agent === 'antigravity' ? ui.chip('Antigravity', { icon: 'orbit' }) : '',
+                multiAccount() && account ? ui.chip(account.label, { icon: 'user-round' }) : '',
+                ui.chip(`Last active ${ui.timeAgo(p.lastActive)}`, { icon: 'clock' }),
+            ].join('');
+            const blocked = p.active
+                ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
+                : '';
+            return `<p class="truncate px-1 font-mono text-xs text-overlay1">${ui.esc(`${root()}/${s.dir}`)}</p><p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
         };
 
         const reposHtml = () => {
@@ -187,7 +164,7 @@ views.newSession = (() => {
 
         const sourceBodyHtml = () => {
             if (s.source === 'existing') {
-                return `<div data-region="select" class="flex flex-col gap-2">${selectHtml()}</div>
+                return `${selectHtml()}
                     <div data-region="dir-info" class="flex flex-col gap-3">${dirInfoHtml()}</div>`;
             }
             if (s.source === 'empty') {
@@ -390,23 +367,6 @@ views.newSession = (() => {
         };
         document.addEventListener('store-change', onStore);
 
-        const loadDirs = async () => {
-            s.dirsError = '';
-            if (s.source === 'existing') paint('select', selectHtml());
-            try {
-                s.dirs = await api.directories();
-            } catch (err) {
-                s.dirsError = err.message;
-            }
-            if (s.source === 'existing') {
-                paint('select', selectHtml());
-                paint('dir-info', dirInfoHtml());
-            }
-            checkName();
-            paintTargetDependents();
-            paintFooter();
-        };
-
         const loadRepos = async () => {
             s.reposError = '';
             s.repos = null;
@@ -539,8 +499,6 @@ views.newSession = (() => {
                 const scroll = list.parentElement.scrollTop;
                 paintSourceBody();
                 el.querySelector('[data-region="repos"]').parentElement.scrollTop = scroll;
-            } else if (action === 'retry-dirs') {
-                loadDirs();
             } else if (action === 'retry-repos') {
                 loadRepos();
             } else if (action === 'copy') {
@@ -557,7 +515,6 @@ views.newSession = (() => {
             paintFooter();
         });
 
-        loadDirs();
         return m;
     }
 

@@ -102,11 +102,7 @@ func classify(name string, head []byte) (kind, lang string) {
 
 func (s *Server) projectRoot(r *http.Request) (string, *os.Root, error) {
 	name := r.PathValue("name")
-	st, err := s.loadState()
-	if err != nil {
-		return "", nil, err
-	}
-	dir, _, err := s.tracked(st, name)
+	dir, err := s.projectDir(name)
 	if err != nil {
 		return "", nil, err
 	}

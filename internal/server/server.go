@@ -156,14 +156,11 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("GET /sw.js", s.handleServiceWorker)
 
 	s.mux.HandleFunc("GET /api/state", s.api(s.handleState))
-	s.mux.HandleFunc("GET /api/directories", s.api(s.handleDirectories))
 	s.mux.HandleFunc("GET /api/repos", s.api(s.handleRepos))
 
 	s.mux.HandleFunc("POST /api/sessions", s.api(s.handleStart))
 	s.mux.HandleFunc("POST /api/projects/{name}/stop", s.api(s.handleStop))
 	s.mux.HandleFunc("POST /api/projects/{name}/restart", s.api(s.handleRestart))
-	s.mux.HandleFunc("DELETE /api/projects/{name}", s.api(s.handleUntrack))
-	s.mux.HandleFunc("POST /api/projects/{name}/track", s.api(s.handleTrack))
 	s.mux.HandleFunc("POST /api/projects/{name}/preflight", s.api(s.handlePreflight))
 	s.mux.HandleFunc("PUT /api/projects/{name}/connectors", s.api(s.handleSetConnectors))
 
@@ -348,16 +345,31 @@ func (s *Server) dirOf(name string) (string, error) {
 	return filepath.Join(s.root, name), nil
 }
 
-func (s *Server) tracked(st *state.State, name string) (string, state.Project, error) {
+func (s *Server) projectDir(name string) (string, error) {
 	dir, err := s.dirOf(name)
+	if err != nil {
+		return "", err
+	}
+	if err := s.requireDir(name, dir); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+func (s *Server) project(st *state.State, name string) (string, state.Project, error) {
+	dir, err := s.projectDir(name)
 	if err != nil {
 		return "", state.Project{}, err
 	}
+	return dir, s.entry(st, dir), nil
+}
+
+func (s *Server) entry(st *state.State, dir string) state.Project {
 	p, ok := st.Projects[dir]
 	if !ok {
-		return "", state.Project{}, fail(http.StatusNotFound, "%s is not tracked", name)
+		p.Account = s.defaultAccount
 	}
-	return dir, p, nil
+	return p
 }
 
 func (s *Server) resolveAccount(v string) (string, error) {
