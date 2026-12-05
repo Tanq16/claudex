@@ -55,6 +55,9 @@ func Trust(dir, defaultDir, projectDir string) error {
 		}
 	}
 	entry := projects[projectDir]
+	if string(entry["hasTrustDialogAccepted"]) == "true" {
+		return nil
+	}
 	if entry == nil {
 		entry = map[string]jsontext.Value{}
 	}
