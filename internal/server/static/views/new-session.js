@@ -1,8 +1,8 @@
 views.newSession = (() => {
     const slug = /^[a-z0-9][a-z0-9._-]*$/;
 
-    const well = ({ icon, title, aside = '', body, cls = '' }) => `
-        <section class="flex flex-col gap-4 rounded-3xl bg-base p-4 md:p-5 ${cls}">
+    const section = ({ icon, title, aside = '', body, cls = '' }) => `
+        <section class="flex flex-col gap-4 ${cls}">
             <header class="flex items-center gap-2.5">
                 <i data-lucide="${icon}" class="size-4 text-overlay1"></i>
                 <h3 class="flex-1 font-display text-[16px] font-medium text-text">${title}</h3>
@@ -182,7 +182,7 @@ views.newSession = (() => {
                 ${s.repo ? nameField('clone-name', s.cloneName, 'directory-name') : note('muted', 'info', 'Pick a repository. The directory name defaults to its name.')}`;
         };
 
-        const sourceHtml = () => well({
+        const sourceHtml = () => section({
             icon: 'folder-tree',
             title: 'Directory',
             aside: `<span class="font-mono text-xs text-overlay1">${ui.esc(root())}</span>`,
@@ -285,7 +285,7 @@ views.newSession = (() => {
 
         const footerHtml = () => `
             <p class="flex min-w-0 basis-full items-center gap-1 rounded-full bg-base py-1 pl-4 pr-1 md:mr-auto md:basis-0 md:flex-1">
-                <span class="relative min-w-0 flex-1"><code data-region="command" data-scroll class="block overflow-x-auto whitespace-nowrap pt-1.5 pb-2.5 font-mono text-xs">${commandHtml()}</code></span>
+                <span class="relative min-w-0 flex-1"><code data-region="command" data-scroll data-scroll-cue class="block overflow-x-auto whitespace-nowrap pt-1.5 pb-2.5 font-mono text-xs">${commandHtml()}</code></span>
                 ${ui.iconButton('copy', { tip: 'Copy command', size: 'sm', attrs: 'data-ns="copy"' })}
             </p>
             <span data-region="footer-actions" class="contents">${actionsHtml()}</span>`;
@@ -310,9 +310,9 @@ views.newSession = (() => {
             title: 'New session',
             icon: 'square-terminal',
             size: 'xl',
-            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
+            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
                 <div data-region="source" class="contents">${sourceHtml()}</div>
-                <div data-region="session" class="contents">${well({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
+                <div data-region="session" class="contents">${section({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
             </form>`,
             footer: footerHtml(),
             onClose: () => {
@@ -352,7 +352,7 @@ views.newSession = (() => {
 
         const paintTargetDependents = () => {
             applyDefaults();
-            paint('session', well({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
+            paint('session', section({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
         };
 
         const paintAll = () => {
@@ -443,7 +443,7 @@ views.newSession = (() => {
                 s.model = '';
                 s.effort = '';
                 if (agy()) loadAgyModels();
-                paint('session', well({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
+                paint('session', section({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
             } else if (name === 'ns-continue') {
                 s.continue = value;
             } else if (name === 'ns-model') {

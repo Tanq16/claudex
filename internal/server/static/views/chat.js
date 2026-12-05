@@ -123,7 +123,7 @@ views.chat = (() => {
                 <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]">${ui.iconButton('arrow-down', { tip: 'Jump to latest', variant: 'secondary', action: 'chat-jump' })}</span>
                 <div data-chat-banner></div>
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
-                <form data-chat-composer novalidate class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
+                <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
                     <textarea id="chat-input" name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" spellcheck="false" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
                     <div class="flex items-center gap-1.5 pt-2">
@@ -661,7 +661,7 @@ views.chat = (() => {
             <button type="button" data-action="chat-detail" class="group flex ${nested ? 'h-7' : 'h-8'} w-full items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
                 <i data-lucide="${icon}" class="size-3.5 shrink-0 text-overlay1"></i>
                 <span class="shrink-0 font-medium text-subtext1">${ui.esc(block.name)}</span>
-                <span data-tip="${ui.esc(block.input?.description || value)}" ${block.input?.description ? '' : 'data-tip-overflow'} class="min-w-0 flex-1 truncate font-mono text-xs text-overlay1">${ui.esc(value)}</span>
+                <span data-tip="${ui.esc(block.input?.description || value)}" ${block.input?.description ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 truncate font-mono text-xs text-overlay1">${ui.esc(value)}</span>
                 <span data-meta class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${block.name === 'Bash' ? `<span data-start="${start}"></span>` : ''}</span>
                 <span data-state class="flex w-10 shrink-0 items-center justify-end gap-1 text-xs text-overlay0 tabular-nums">${ui.spinner('size-3.5 text-overlay1')}</span>
             </button>
@@ -669,7 +669,7 @@ views.chat = (() => {
         </li>`;
     };
 
-    const well = (content, cls = 'max-h-72') => `<pre data-scroll class="rounded-2xl bg-base ${cls} overflow-auto p-3 font-mono text-xs leading-relaxed text-subtext0">${content}</pre>`;
+    const well = (content, cls = 'max-h-72') => `<pre data-scroll data-scroll-cue class="rounded-2xl bg-base ${cls} overflow-auto p-3 font-mono text-xs leading-relaxed text-subtext0">${content}</pre>`;
 
     const diff = (hunks) => {
         const rows = hunks.flatMap((h) => {
@@ -681,7 +681,7 @@ views.chat = (() => {
                 return `<span class="select-none px-2 text-right text-overlay0 tabular-nums">${num}</span><span class="${tone} px-2 whitespace-pre">${ui.esc(l.slice(1)) || ' '}</span>`;
             });
         }).join('');
-        return `<div data-scroll class="max-h-72 overflow-auto rounded-2xl bg-base py-2 font-mono text-xs leading-relaxed"><div class="grid min-w-max grid-cols-[auto_1fr]">${rows}</div></div>`;
+        return `<div data-scroll data-scroll-cue class="max-h-72 overflow-auto rounded-2xl bg-base py-2 font-mono text-xs leading-relaxed"><div class="grid min-w-max grid-cols-[auto_1fr]">${rows}</div></div>`;
     };
 
     const toolResult = (m, c) => {
@@ -889,7 +889,7 @@ views.chat = (() => {
         const li = append(`<li data-bg="${ui.esc(m.task_id)}" data-live-task class="${rise()}"><section class="rounded-2xl bg-surface0/50 p-3">
             <header class="flex items-center gap-3">
                 ${ui.tile('terminal', 'green', 'sm')}
-                <span class="min-w-0 flex-1"><span class="block truncate text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-overflow class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
+                <span class="min-w-0 flex-1"><span class="block truncate text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-truncate class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
                 <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${C.lastTs || Date.now()}"></span></span>
                 <span data-bg-stop>${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` })}</span>
             </header>
@@ -1211,7 +1211,7 @@ views.chat = (() => {
         const input = r.input || {};
         const always = suggestion(r);
         const body = `<div data-scroll class="max-h-112 overflow-y-auto rounded-2xl bg-base px-5 py-4"><article class="markdown-body chat-tile"></article></div>
-            ${input.planFilePath ? `<p data-tip="${ui.esc(input.planFilePath)}" data-tip-overflow class="mt-2 truncate px-1 font-mono text-xs text-overlay1">${ui.esc(input.planFilePath)}</p>` : ''}
+            ${input.planFilePath ? `<p data-tip="${ui.esc(input.planFilePath)}" data-tip-truncate class="mt-2 truncate px-1 font-mono text-xs text-overlay1">${ui.esc(input.planFilePath)}</p>` : ''}
             <div data-plan-feedback hidden class="mt-3">${ui.textarea({ name: 'plan-feedback', rows: 3, placeholder: 'What should change in the plan?' })}</div>
             ${requestMeta(r)}`;
         const footer = `${ui.button('Keep planning', { variant: 'ghost', size: 'sm', attrs: 'data-plan="keep"' })}
@@ -1403,7 +1403,8 @@ views.chat = (() => {
                 let control;
                 if (Array.isArray(p.enum)) control = ui.select({ name, value: p.default !== undefined ? String(p.default) : '', placeholder: 'Choose', options: p.enum.map((v, i) => ({ value: String(v), label: p.enumNames?.[i] || String(v) })) });
                 else if (p.type === 'boolean') control = `<span class="flex h-10 items-center">${ui.toggle({ name, checked: !!p.default, label })}</span>`;
-                else control = ui.input({ name, type: p.type === 'number' || p.type === 'integer' ? 'number' : p.format === 'email' ? 'email' : 'text', value: p.default ?? '' });
+                else if (p.type === 'number' || p.type === 'integer') control = ui.input({ name, value: p.default ?? '', attrs: 'inputmode="decimal"' });
+                else control = ui.input({ name, type: p.format === 'email' ? 'email' : 'text', value: p.default ?? '' });
                 return ui.field(label, control, { hint: ui.esc(p.description || ''), group: p.type === 'boolean' });
             };
             body += `<div class="grid gap-3 sm:grid-cols-2">${order.map(field).join('')}</div>`;
@@ -1414,21 +1415,24 @@ views.chat = (() => {
                 if (!b || b.disabled) return;
                 if (b.dataset.el === 'decline') return decide(id, { action: 'decline' });
                 const content = {};
-                let missing = false;
+                let invalid = false;
                 for (const key of order) {
                     const p = props[key] || {};
                     const raw = ui.value(li, `el:${id}:${key}`);
                     const box = li.querySelector(`[data-name="${CSS.escape(`el:${id}:${key}`)}"]`);
                     let v = raw;
-                    if (p.type === 'number' || p.type === 'integer') v = raw === '' ? undefined : Number(raw);
+                    if (p.type === 'number' || p.type === 'integer') v = raw.trim() === '' ? undefined : Number(raw);
                     else if (p.type !== 'boolean' && raw === '') v = undefined;
-                    if (v === undefined && required.has(key)) {
-                        missing = true;
+                    if (Number.isNaN(v)) {
+                        invalid = true;
+                        if (box) ui.invalid(box, 'Enter a number');
+                    } else if (v === undefined && required.has(key)) {
+                        invalid = true;
                         if (box) ui.invalid(box, 'Required');
                     } else if (box) ui.invalid(box);
                     if (v !== undefined) content[key] = v;
                 }
-                if (!missing) decide(id, { action: 'accept', content });
+                if (!invalid) decide(id, { action: 'accept', content });
             });
             return li;
         }
@@ -1947,7 +1951,7 @@ views.chat = (() => {
     });
 
     const viewerBar =(title, close) => `<div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 p-3 *:pointer-events-auto">
-        <span class="flex h-10 min-w-0 items-center rounded-full bg-surface0 px-4 max-sm:hidden"><span data-tip="${ui.esc(title)}" data-tip-overflow class="truncate text-sm text-text">${ui.esc(title)}</span></span>
+        <span class="flex h-10 min-w-0 items-center rounded-full bg-surface0 px-4 max-sm:hidden"><span data-tip="${ui.esc(title)}" data-tip-truncate class="truncate text-sm text-text">${ui.esc(title)}</span></span>
         <span class="ml-auto"></span>
         ${ui.iconButton('x', { tip: 'Close', variant: 'secondary', action: close })}
     </div>`;

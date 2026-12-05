@@ -41,8 +41,6 @@
       * { scrollbar-width: none; }
       *::-webkit-scrollbar { display: none; }
       ::selection { background: color-mix(in oklab, var(--ctp-mauve) 35%, transparent); color: var(--ctp-text); }
-      input[type=number] { appearance: textfield; }
-      input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
       input:-webkit-autofill { -webkit-text-fill-color: var(--ctp-text); box-shadow: 0 0 0 100px var(--ctp-surface0) inset; caret-color: var(--ctp-text); }
 
       @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -181,18 +179,21 @@
       }
       @layer base {
         button:not(:disabled), [role="button"], [role="option"], a[href], summary { cursor: pointer; }
+        button, [role="button"], [role="radio"], [role="checkbox"], [role="switch"], [role="slider"], [role="tab"], summary, #nav-links a, #nav-sessions a { user-select: none; -webkit-user-select: none; }
+        [data-scroll] { overscroll-behavior: contain; }
       }
     </style>
 </head>
-<body class="bg-crust text-subtext0 h-dvh overflow-hidden flex flex-col font-sans antialiased">
+<body class="bg-crust text-subtext0 h-dvh overflow-hidden flex flex-col font-sans antialiased accent-mauve">
     <header class="shrink-0 flex flex-wrap items-center gap-3 px-3 pt-3 sm:flex-nowrap sm:px-4 sm:pt-4 lg:px-5 lg:pt-5">
-        <a href="#/" data-action="app-home" aria-label="claudex" data-tip="Dashboard (refreshes)" class="flex items-center gap-2.5 font-display text-xl font-medium text-text">
-            <img src="/static/icons/logo.svg" alt="" class="size-10 sm:size-11">
+        <a href="#/" data-action="app-home" aria-label="claudex" data-tip="Dashboard (refreshes)" draggable="false" class="flex items-center gap-2.5 font-display text-xl font-medium text-text max-sm:mr-auto">
+            <img src="/static/icons/logo.svg" alt="" draggable="false" class="size-10 sm:size-11">
             <span class="max-sm:hidden">claudex</span>
         </a>
         <nav id="nav-sessions" aria-label="Active sessions" class="ml-6 flex min-w-0 items-center max-lg:hidden"></nav>
         <span id="nav-status" class="text-overlay1"></span>
         <nav id="nav-links" class="flex gap-1 rounded-full bg-mantle p-1 max-sm:order-last max-sm:w-full sm:ml-auto"></nav>
+        <span id="pointer-prefs"></span>
     </header>
 
     <main id="view" class="flex-1 min-h-0 px-3 py-3 sm:px-4 sm:py-4 lg:px-5 lg:py-5"></main>

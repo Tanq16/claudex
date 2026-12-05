@@ -2,6 +2,17 @@ const api = (() => {
     const enc = encodeURIComponent;
     const project = (name) => `/api/projects/${enc(name)}`;
 
+    const unreachable = () => new Error('claudex is not reachable');
+
+    const parse = (status, statusText, text) => {
+        let data = null;
+        try {
+            data = text ? JSON.parse(text) : null;
+        } catch {}
+        if (status < 200 || status > 299) throw Object.assign(new Error(data?.error || text.trim() || `${status} ${statusText}`), { status });
+        return data;
+    };
+
     const request = async (method, url, body) => {
         const init = { method };
         if (body instanceof FormData) init.body = body;
@@ -13,16 +24,25 @@ const api = (() => {
         try {
             res = await fetch(url, init);
         } catch {
-            throw new Error('claudex is not reachable');
+            throw unreachable();
         }
-        const text = await res.text();
-        let data = null;
-        try {
-            data = text ? JSON.parse(text) : null;
-        } catch {}
-        if (!res.ok) throw Object.assign(new Error(data?.error || text.trim() || `${res.status} ${res.statusText}`), { status: res.status });
-        return data;
+        return parse(res.status, res.statusText, await res.text());
     };
+
+    const send = (url, form, onProgress) => new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url);
+        xhr.upload.addEventListener('progress', (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : null));
+        xhr.addEventListener('load', () => {
+            try {
+                resolve(parse(xhr.status, xhr.statusText, xhr.responseText));
+            } catch (err) {
+                reject(err);
+            }
+        });
+        xhr.addEventListener('error', () => reject(unreachable()));
+        xhr.send(form);
+    });
 
     const get = (url) => request('GET', url);
     const post = (url, body) => request('POST', url, body);
@@ -63,11 +83,11 @@ const api = (() => {
         file: (name, path) => get(`${project(name)}/file?path=${enc(path)}`),
         rawUrl: (name, path) => `${project(name)}/raw?path=${enc(path)}`,
         createFile: (name, path, content) => post(`${project(name)}/files`, { path, content }),
-        upload: (name, folder, files, overwrite = false) => {
+        upload: (name, folder, files, { overwrite = false, onProgress } = {}) => {
             const form = new FormData();
             form.append('folder', folder || '');
             for (const f of files) form.append('files', f);
-            return post(`${project(name)}/upload${overwrite ? '?overwrite=1' : ''}`, form);
+            return send(`${project(name)}/upload${overwrite ? '?overwrite=1' : ''}`, form, onProgress);
         },
 
         agyModels: () => get('/api/agy/models'),
