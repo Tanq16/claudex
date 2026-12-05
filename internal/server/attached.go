@@ -164,14 +164,11 @@ func (s *Server) resumeAttached() error {
 	return nil
 }
 
-func (s *Server) Busy() map[string][]string {
-	return s.host.Busy()
-}
-
-func (s *Server) Shutdown() {
+func (s *Server) shutdown() {
 	s.cancel()
 	s.syncAttached()
 	s.host.Shutdown()
+	s.lock.Close()
 }
 
 func (s *Server) attachedSession(name string) (*attached.Session, error) {

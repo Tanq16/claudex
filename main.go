@@ -4,11 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"maps"
 	"os"
-	"os/signal"
-	"slices"
-	"syscall"
 
 	"github.com/charmbracelet/x/term"
 	"github.com/tanq16/claudex/internal/paths"
@@ -36,12 +32,20 @@ func main() {
 	setupLogs(*debug)
 	slog.Info("starting", "version", Version, "config", *configDir)
 
-	srv := server.New(server.Config{Listen: *listen, ConfigDir: *configDir, Root: *root, Version: Version, Shell: os.Getenv("SHELL")})
+	srv := server.New(server.Config{
+		Listen:      *listen,
+		ConfigDir:   *configDir,
+		Root:        *root,
+		Home:        home,
+		Version:     Version,
+		Shell:       os.Getenv("SHELL"),
+		Interactive: term.IsTerminal(os.Stdin.Fd()),
+	})
 	if err := srv.Setup(); err != nil {
 		slog.Error("failed to set up server", "err", err)
 		os.Exit(1)
 	}
-	if err := serve(srv); err != nil {
+	if err := srv.Run(); err != nil {
 		slog.Error("server stopped", "err", err)
 		os.Exit(1)
 	}
@@ -58,32 +62,4 @@ func setupLogs(debug bool) {
 		handler = slog.NewTextHandler(os.Stderr, opts)
 	}
 	slog.SetDefault(slog.New(handler))
-}
-
-func serve(srv *server.Server) error {
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Run() }()
-
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	interactive := term.IsTerminal(os.Stdin.Fd())
-	warned := false
-	for {
-		select {
-		case err := <-errc:
-			srv.Shutdown()
-			return err
-		case sig := <-signals:
-			busy := srv.Busy()
-			if sig == syscall.SIGTERM || !interactive || len(busy) == 0 || warned {
-				srv.Shutdown()
-				return nil
-			}
-			for _, name := range slices.Sorted(maps.Keys(busy)) {
-				slog.Warn("attached session is busy", "session", name, "busy", busy[name])
-			}
-			slog.Warn("press Ctrl+C again to stop these sessions and exit")
-			warned = true
-		}
-	}
 }

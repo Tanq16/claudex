@@ -48,9 +48,9 @@ type variableView struct {
 }
 
 func (s *Server) accounts() []accountView {
-	def := paths.DefaultAccount(s.home)
+	def := paths.DefaultAccount(s.cfg.Home)
 	var views []accountView
-	for _, dir := range paths.DiscoverAccounts(s.home) {
+	for _, dir := range paths.DiscoverAccounts(s.cfg.Home) {
 		label := cmp.Or(accounts.Email(dir, def), s.abbrev(dir))
 		views = append(views, accountView{Dir: s.abbrev(dir), Label: label, IsDefault: dir == def})
 	}
@@ -102,13 +102,13 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 	schemaKeys := catalogKeys(c)
 	var views []accountSettings
 	for _, a := range s.accounts() {
-		dir := paths.Expand(s.home, a.Dir)
+		dir := paths.Expand(s.cfg.Home, a.Dir)
 		report := accounts.Audit(dir, defaults, schemaKeys)
 		for i := range report.Drift {
 			report.Drift[i].Expected = s.abbrev(report.Drift[i].Expected)
 			report.Drift[i].Actual = s.abbrev(report.Drift[i].Actual)
 		}
-		globals, err := accounts.Globals(dir, paths.DefaultAccount(s.home))
+		globals, err := accounts.Globals(dir, paths.DefaultAccount(s.cfg.Home))
 		if err != nil {
 			return nil, fmt.Errorf("listing globals in %s failed: %w", a.Dir, err)
 		}
@@ -172,9 +172,9 @@ func (s *Server) handleClearGlobals(r *http.Request) (any, error) {
 		return nil, err
 	}
 	for i := range req.Items {
-		req.Items[i].Path = paths.Expand(s.home, req.Items[i].Path)
+		req.Items[i].Path = paths.Expand(s.cfg.Home, req.Items[i].Path)
 	}
-	removed, err := accounts.ClearGlobals(r.Context(), dir, paths.DefaultAccount(s.home), req.Items)
+	removed, err := accounts.ClearGlobals(r.Context(), dir, paths.DefaultAccount(s.cfg.Home), req.Items)
 	if err != nil {
 		return nil, fmt.Errorf("clearing globals in %s stopped after %d removed: %w", s.abbrev(dir), removed, err)
 	}

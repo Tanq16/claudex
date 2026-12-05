@@ -42,7 +42,7 @@ func (s *Server) handleAgyModels(r *http.Request) (any, error) {
 }
 
 func (s *Server) agySettings(st *state.State) agySettings {
-	dir := agy.DataDir(s.home)
+	dir := agy.DataDir(s.cfg.Home)
 	_, err := exec.LookPath(agy.Binary)
 	report := accounts.Audit(dir, agy.Defaults(), nil)
 	count := 0
@@ -55,7 +55,7 @@ func (s *Server) agySettings(st *state.State) agySettings {
 }
 
 func (s *Server) handleAgyApplyDefaults(r *http.Request) (any, error) {
-	dir := agy.DataDir(s.home)
+	dir := agy.DataDir(s.cfg.Home)
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 		return nil, fail(http.StatusConflict, "%s does not exist; run agy once in a terminal first", s.abbrev(dir))
 	}
