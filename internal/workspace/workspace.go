@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tanq16/claudex/internal/fsutil"
@@ -76,11 +77,12 @@ func Applied(root string) bool {
 }
 
 func ExcludeBlock(root string) (inGit, present bool, err error) {
-	path, _, ok, err := gitExcludePath(root)
+	path, prefix, ok, err := gitExcludePath(root)
 	if err != nil || !ok {
 		return false, false, err
 	}
-	return true, strings.Contains(readFile(path), excludeBegin), nil
+	body := readFile(path)
+	return true, stripExcludeBlock(body, prefix) != body, nil
 }
 
 func Clean(root string) error {
@@ -132,7 +134,7 @@ func WriteGitExclude(root string) error {
 		prefix + MCPFile,
 	}, "\n") + "\n" + excludeEnd + "\n"
 
-	body := stripExcludeBlock(readFile(path))
+	body := stripExcludeBlock(readFile(path), prefix)
 	if body != "" {
 		body = strings.TrimRight(body, "\n") + "\n"
 	}
@@ -140,32 +142,42 @@ func WriteGitExclude(root string) error {
 }
 
 func StripGitExclude(root string) error {
-	path, _, ok, err := gitExcludePath(root)
+	path, prefix, ok, err := gitExcludePath(root)
 	if err != nil || !ok {
 		return err
 	}
 	body := readFile(path)
-	stripped := stripExcludeBlock(body)
+	stripped := stripExcludeBlock(body, prefix)
 	if stripped == body {
 		return nil
 	}
 	return writeFileAtomic(path, []byte(stripped), projectModes.file)
 }
 
-func stripExcludeBlock(body string) string {
-	head, rest, found := strings.Cut(body, excludeBegin)
-	if !found {
-		return head
+func stripExcludeBlock(body, prefix string) string {
+	var kept strings.Builder
+	for {
+		head, rest, found := strings.Cut(body, excludeBegin)
+		if !found {
+			break
+		}
+		block, tail, closed := strings.Cut(rest, excludeEnd)
+		if !closed {
+			break
+		}
+		kept.WriteString(head)
+		if slices.Contains(strings.Split(block, "\n"), prefix+AgentsFile) {
+			body = strings.TrimLeft(tail, "\n")
+			continue
+		}
+		kept.WriteString(excludeBegin + block + excludeEnd)
+		body = tail
 	}
-	_, tail, closed := strings.Cut(rest, excludeEnd)
-	if !closed {
-		return head
-	}
-	return head + strings.TrimLeft(tail, "\n")
+	return kept.String() + body
 }
 
 func gitExcludePath(root string) (path, prefix string, ok bool, err error) {
-	out, err := exec.Command("git", "-C", root, "rev-parse", "--absolute-git-dir", "--show-toplevel").Output()
+	out, err := exec.Command("git", "-C", root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude", "--show-toplevel").Output()
 	if err != nil {
 		if _, ranAndFailed := errors.AsType[*exec.ExitError](err); ranAndFailed {
 			return "", "", false, nil
@@ -185,7 +197,7 @@ func gitExcludePath(root string) (path, prefix string, ok bool, err error) {
 	if rel != "." {
 		prefix += filepath.ToSlash(rel) + "/"
 	}
-	return filepath.Join(lines[0], "info", "exclude"), prefix, true, nil
+	return lines[0], prefix, true, nil
 }
 
 func readFile(path string) string {
