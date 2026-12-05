@@ -1133,10 +1133,10 @@
         }
     };
 
-    const holdProgress = () => {
-        ui.cursor.progress(true);
+    const hold = (count) => {
+        count(true);
         const release = () => {
-            if (holds.delete(release)) ui.cursor.progress(false);
+            if (holds.delete(release)) count(false);
         };
         holds.add(release);
         return release;
@@ -1193,7 +1193,7 @@
         const cur = S;
         const name = S.name;
         const job = uploadJob(files, folder);
-        const release = holdProgress();
+        const release = hold(ui.cursor.progress);
         const send = (overwrite) => api.upload(name, folder, files, { overwrite, onProgress: job.progress });
         try {
             try {
@@ -1220,7 +1220,9 @@
         S.busy = key;
         renderSession();
         const cur = S;
+        const release = hold(ui.cursor.busy);
         const r = await app.act(label, fn, opts);
+        release();
         if (S !== cur) return r;
         S.busy = null;
         renderSession();
