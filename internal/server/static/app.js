@@ -5,6 +5,11 @@ const store = {
     loading: false,
 };
 
+const prefs = {
+    get: (k) => localStorage.getItem(`claudex.${k}`) !== 'off',
+    set: (k, on) => { try { localStorage.setItem(`claudex.${k}`, on ? 'on' : 'off'); } catch {} },
+};
+
 const app = {
     current: null,
     params: [],
@@ -13,6 +18,11 @@ const app = {
         ui.initDelegation();
         ui.tooltip.init();
         ui.initScrollObserver();
+        ui.cursor.init();
+        ui.caret.init();
+        ui.cursor.set(prefs.get('cursor'));
+        ui.caret.set(prefs.get('caret'));
+        app.renderPointerPrefs();
         app.renderNav();
         live.start();
         window.addEventListener('hashchange', () => app.route());
@@ -57,6 +67,8 @@ const app = {
         const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
         const name = { project: 'project', settings: 'settings' }[parts[0]] || 'dashboard';
         const el = document.getElementById('view');
+        ui.popover.close();
+        ui.tooltip.hide();
         views[app.current]?.unmount?.();
         app.current = name;
         app.params = parts.slice(1);
@@ -81,7 +93,7 @@ const app = {
         navLinks.innerHTML = links.map((l) => {
             const on = app.current === l.name;
             const dot = l.name === 'dashboard' && waiting ? `<span data-tip="${waiting} waiting for approval">${ui.dot('yellow', { pulse: true })}</span>` : '';
-            return `<a href="${l.hash}" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
+            return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
                 <i data-lucide="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span>${dot}</a>`;
         }).join('');
         const status = document.getElementById('nav-status');
@@ -89,6 +101,12 @@ const app = {
         ui.icons(navLinks);
         ui.icons(status);
         app.renderSessions();
+    },
+
+    renderPointerPrefs() {
+        const host = document.getElementById('pointer-prefs');
+        host.innerHTML = ui.iconButton('mouse-pointer-2', { tip: 'Pointer', action: 'pointer-prefs', attrs: 'data-tip-side="bottom"' });
+        ui.icons(host);
     },
 
     renderSessions() {
@@ -101,7 +119,7 @@ const app = {
             const on = p.name === here;
             const wide = narrow.includes(p) ? '' : 'max-xl:hidden';
             const sep = i ? `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1 ${i === first ? 'max-xl:hidden' : wide}"></span>` : '';
-            return `${sep}<a href="#/project/${ui.esc(encodeURIComponent(p.name))}" data-tip="${ui.esc(p.name)}" data-tip-overflow class="min-w-0 max-w-48 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${wide} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
+            return `${sep}<a href="#/project/${ui.esc(encodeURIComponent(p.name))}" draggable="false" data-tip="${ui.esc(p.name)}" data-tip-truncate class="min-w-0 max-w-48 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${wide} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
         }).join('');
     },
 };
@@ -114,6 +132,18 @@ ui.on('app-home', () => {
     }
 });
 ui.on('new-session', () => views.newSession.open());
+ui.on('pointer-prefs', (b) => {
+    const pop = ui.popover.open(b, `<div class="flex flex-col">
+        ${ui.switch({ name: 'pref-cursor', label: 'Custom cursor', hint: 'Morphs over controls and fields', checked: ui.cursor.enabled })}
+        ${ui.switch({ name: 'pref-caret', label: 'Steady caret', hint: 'Thicker, never blinks', checked: ui.caret.enabled })}
+    </div>`, { align: 'end', width: 320 });
+    pop.addEventListener('ui-change', (e) => {
+        const [key, part] = { 'pref-cursor': ['cursor', ui.cursor], 'pref-caret': ['caret', ui.caret] }[e.detail.name] || [];
+        if (!part) return;
+        part.set(e.detail.value);
+        prefs.set(key, e.detail.value);
+    });
+});
 
 const column = {
     confined: localStorage.getItem('claudex.column') === 'confined',

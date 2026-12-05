@@ -39,13 +39,7 @@ views.settings = (() => {
         return { tone: 'green', icon: 'shield-check', text: 'Matches defaults' };
     };
 
-    const agyCompliance = (g) => {
-        if (!g.settingsFound) return { tone: 'red', icon: 'file-x-corner', text: 'settings.json missing' };
-        if (g.drift.length) return { tone: 'peach', icon: 'shield-alert', text: `${fmt.plural(g.drift.length, 'key')} drift` };
-        return { tone: 'green', icon: 'shield-check', text: 'Matches defaults' };
-    };
-
-    const agyAttention = () => Boolean(s.data?.antigravity?.installed && agyCompliance(s.data.antigravity).tone !== 'green');
+    const agyAttention = () => Boolean(s.data?.antigravity?.installed && compliance(s.data.antigravity).tone !== 'green');
 
     const counts = () => ({
         ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.length, variables: s.data.variables.length } : {}),
@@ -84,8 +78,8 @@ views.settings = (() => {
         const pending = busy(`key:${a.dir}:${k.key}`);
         return `<li class="flex items-center gap-2 rounded-xl bg-surface0/50 py-1.5 pr-1.5 pl-3">
             <p class="min-w-0 flex-1 font-mono text-xs">
-                <span data-tip="${esc(k.key)}" data-tip-overflow class="block ${ui.cls.rowText} text-subtext1">${esc(k.key)}</span>
-                <span data-tip="${esc(k.value)}" data-tip-overflow class="block ${ui.cls.rowText} text-blue">${esc(k.value)}</span>
+                <span data-tip="${esc(k.key)}" data-tip-truncate class="block ${ui.cls.rowText} text-subtext1">${esc(k.key)}</span>
+                <span data-tip="${esc(k.value)}" data-tip-truncate class="block ${ui.cls.rowText} text-blue">${esc(k.value)}</span>
             </p>
             ${ui.button('Adopt', { icon: pending ? 'loader-circle' : 'import', spin: pending, disabled: pending, size: 'sm', variant: 'ghost', action: 'settings-adopt', attrs })}
             ${ui.iconButton('trash-2', { tip: 'Remove from this account', size: 'sm', variant: 'danger', action: 'settings-remove-key', disabled: pending, attrs })}
@@ -103,8 +97,8 @@ views.settings = (() => {
 
     const globalRow = (g) => `<li class="flex items-center gap-2 rounded-xl bg-surface0/50 px-3 py-1.5">
         <p class="min-w-0 flex-1 font-mono text-xs">
-            <span data-tip="${esc(g.name)}" data-tip-overflow class="block ${ui.cls.rowText} text-subtext1">${esc(g.name)}</span>
-            <span data-tip="${esc(g.path)}" data-tip-overflow class="block ${ui.cls.rowText} text-overlay1">${esc(g.path)}</span>
+            <span data-tip="${esc(g.name)}" data-tip-truncate class="block ${ui.cls.rowText} text-subtext1">${esc(g.name)}</span>
+            <span data-tip="${esc(g.path)}" data-tip-truncate class="block ${ui.cls.rowText} text-overlay1">${esc(g.path)}</span>
         </p>
         ${ui.chip(kinds[g.kind].chip, { icon: kinds[g.kind].icon })}
     </li>`;
@@ -140,7 +134,7 @@ views.settings = (() => {
     };
 
     const agyCard = (g) => {
-        const c = agyCompliance(g);
+        const c = compliance(g);
         const pending = busy('agy-apply');
         return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
             <header class="flex items-center gap-3">
@@ -201,7 +195,7 @@ views.settings = (() => {
         const pending = busy(`default:${r.key}`);
         const open = s.open.has(r.key);
         return `<li class="group flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-1.5 transition-colors hover:bg-surface0/50">
-            <span data-tip="${esc(r.key)}" ${group ? '' : 'data-tip-overflow'} class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${esc(group ? r.key.slice(group.length + 1) : r.key)}</span>
+            <span data-tip="${esc(r.key)}" ${group ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${esc(group ? r.key.slice(group.length + 1) : r.key)}</span>
             ${r.inSchema ? '' : ui.chip('custom', { icon: 'pencil-line' })}
             <span class="flex shrink-0 items-center gap-1 ${['string', 'number', 'integer'].includes(r.kind) ? 'max-sm:basis-full' : ''}">
                 ${pending ? ui.spinner('size-4 text-overlay1') : ''}

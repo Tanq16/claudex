@@ -9,14 +9,17 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/tanq16/claudex/internal/agy"
@@ -36,11 +39,13 @@ const (
 )
 
 type Config struct {
-	Listen    string
-	ConfigDir string
-	Root      string
-	Version   string
-	Shell     string
+	Listen      string
+	ConfigDir   string
+	Root        string
+	Home        string
+	Version     string
+	Shell       string
+	Interactive bool
 }
 
 type Server struct {
@@ -48,7 +53,7 @@ type Server struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	ln             net.Listener
-	home           string
+	lock           *os.File
 	config         string
 	root           string
 	defaultAccount string
@@ -85,12 +90,7 @@ func (s *Server) Setup() (err error) {
 		}
 	}()
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("resolving the home directory: %w", err)
-	}
-	s.home = home
-	if s.config, err = filepath.Abs(cmp.Or(s.cfg.ConfigDir, paths.ConfigDir(home))); err != nil {
+	if s.config, err = filepath.Abs(cmp.Or(s.cfg.ConfigDir, paths.ConfigDir(s.cfg.Home))); err != nil {
 		return fmt.Errorf("resolving the config directory %s: %w", s.cfg.ConfigDir, err)
 	}
 
@@ -115,11 +115,14 @@ func (s *Server) Setup() (err error) {
 	if err := workspace.EnsureRemotePresets(paths.RemotePresetsDir(s.config)); err != nil {
 		return fmt.Errorf("creating the remote presets directory: %w", err)
 	}
+	if err := s.lockConfig(); err != nil {
+		return err
+	}
 	if _, err := state.Load(paths.StateFile(s.config)); err != nil {
 		return err
 	}
 
-	s.defaultAccount = paths.DefaultAccount(home)
+	s.defaultAccount = paths.DefaultAccount(s.cfg.Home)
 
 	if s.images, err = images.New(paths.ImagesDir(s.config), "/api/images/"); err != nil {
 		return fmt.Errorf("creating the image store: %w", err)
@@ -204,13 +207,53 @@ func (s *Server) Setup() (err error) {
 	return nil
 }
 
+func (s *Server) lockConfig() error {
+	f, err := os.OpenFile(paths.LockFile(s.config), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return fmt.Errorf("opening the lock file: %w", err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return fmt.Errorf("another claudex is running with the config directory %s", s.config)
+		}
+		return fmt.Errorf("locking the config directory %s: %w", s.config, err)
+	}
+	s.lock = f
+	return nil
+}
+
 func (s *Server) Run() error {
 	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
 		Handler:     http.NewCrossOriginProtection().Handler(s.mux),
 		BaseContext: func(net.Listener) context.Context { return s.ctx },
 	}
-	return srv.Serve(s.ln)
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(s.ln) }()
+
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	warned := false
+	for {
+		select {
+		case err := <-errc:
+			s.shutdown()
+			return err
+		case sig := <-signals:
+			busy := s.host.Busy()
+			if sig == syscall.SIGTERM || !s.cfg.Interactive || len(busy) == 0 || warned {
+				s.shutdown()
+				return nil
+			}
+			for _, name := range slices.Sorted(maps.Keys(busy)) {
+				slog.Warn("attached session is busy", "session", name, "busy", busy[name])
+			}
+			slog.Warn("press Ctrl+C again to stop these sessions and exit")
+			warned = true
+		}
+	}
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +359,7 @@ func decode(r *http.Request, v any) error {
 }
 
 func (s *Server) abbrev(path string) string {
-	return paths.Abbreviate(s.home, path)
+	return paths.Abbreviate(s.cfg.Home, path)
 }
 
 func (s *Server) loadState() (*state.State, error) {
@@ -362,14 +405,14 @@ func (s *Server) entry(st *state.State, dir string) state.Project {
 }
 
 func (s *Server) resolveAccount(v string) (string, error) {
-	discovered := paths.DiscoverAccounts(s.home)
+	discovered := paths.DiscoverAccounts(s.cfg.Home)
 	if v == "" {
-		if def := paths.DefaultAccount(s.home); slices.Contains(discovered, def) {
+		if def := paths.DefaultAccount(s.cfg.Home); slices.Contains(discovered, def) {
 			return def, nil
 		}
 		return discovered[0], nil
 	}
-	dir := filepath.Clean(paths.Expand(s.home, v))
+	dir := filepath.Clean(paths.Expand(s.cfg.Home, v))
 	if !slices.Contains(discovered, dir) {
 		return "", fail(http.StatusBadRequest, "%s is not a discovered account", v)
 	}

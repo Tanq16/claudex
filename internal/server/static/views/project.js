@@ -1,5 +1,6 @@
 (() => {
     let S = null;
+    const holds = new Set();
 
     const PDFJS = '/static/js/pdfjs';
 
@@ -11,10 +12,14 @@
     const folderLabel = (folder) => (folder ? `${folder}/` : 'project root');
     const $ = (sel) => S.el.querySelector(sel);
 
+    const unitOf = (n) => (n < 1024 ? [1, 'B', 0] : n < 1024 * 1024 ? [1024, 'KB', 1] : [1024 * 1024, 'MB', 1]);
     const fmtSize = (n) => {
-        if (n < 1024) return `${n} B`;
-        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-        return `${(n / 1024 / 1024).toFixed(1)} MB`;
+        const [d, u, p] = unitOf(n);
+        return `${(n / d).toFixed(p)} ${u}`;
+    };
+    const fmtPair = (n, total) => {
+        const [d, u, p] = unitOf(total);
+        return `${(n / d).toFixed(p)} / ${(total / d).toFixed(p)} ${u}`;
     };
 
     const fileIcon = (node) => {
@@ -249,13 +254,13 @@
 
     const actionStrip = (p, kind) => {
         const agy = p.agent === 'antigravity';
-        const act = (key, icon, label, action, { tip = label, toggle = false, tone, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
-            ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', tone, pressed, spin: !!key && S.busy === key, disabled })
-            : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', tone, pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
+        const act = (key, icon, label, action, { tip = label, toggle = false, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
+            ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', pressed, spin: !!key && S.busy === key, disabled })
+            : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
         return [
             kind === 'sheet' ? '' : kind === 'rail' ? railActions(p) : primary(p, 'sm'),
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
-            agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, tone: 'green', pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
+            agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
         ].join('');
@@ -309,6 +314,7 @@
         paint($('[data-p-details-body]'), detailsHtml(p));
         if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
         views.chat.paintLive();
+        ui.cursor.resolveAt();
     };
 
     const treeRow = (c) => {
@@ -575,7 +581,7 @@
         const text = content.replace(/\n$/, '');
         const language = hljs.getLanguage(lang) ? lang : 'plaintext';
         const lines = splitLines(hljs.highlight(text, { language }).value);
-        return `<pre data-p-scroller data-scroll data-code ${wrapLines.on ? 'data-wrap' : ''} style="--gutter:${String(lines.length).length}ch" class="group/code m-3 min-h-0 overflow-auto rounded-2xl bg-base py-4 font-mono text-[13px] leading-6 md:m-4 3xl:text-sm 3xl:leading-7"><code class="hljs language-${language} block w-max min-w-full overflow-visible! bg-transparent! p-0! text-subtext1 group-data-wrap/code:w-auto [counter-reset:line] [&>span]:before:sticky [&>span]:before:left-0 [&>span]:before:bg-base [&>span]:before:pr-5 [&>span]:before:pl-4 [&>span]:before:text-right [&>span]:before:text-overlay0 [&>span]:before:select-none [&>span]:before:[counter-increment:line] [&>span]:before:content-[counter(line)] [&>span]:grid [&>span]:grid-cols-[calc(var(--gutter)+2.25rem)_minmax(0,1fr)] [&>span>span]:whitespace-pre [&>span>span]:pr-6 group-data-wrap/code:[&>span>span]:whitespace-pre-wrap group-data-wrap/code:[&>span>span]:wrap-anywhere">${lines.map((l) => `<span><span>${l}</span></span>`).join('')}</code></pre>`;
+        return `<pre data-p-scroller data-scroll data-scroll-cue data-code ${wrapLines.on ? 'data-wrap' : ''} style="--gutter:${String(lines.length).length}ch" class="group/code m-3 min-h-0 overflow-auto rounded-2xl bg-base py-4 font-mono text-[13px] leading-6 md:m-4 3xl:text-sm 3xl:leading-7"><code class="hljs language-${language} block w-max min-w-full overflow-visible! bg-transparent! p-0! text-subtext1 group-data-wrap/code:w-auto [counter-reset:line] [&>span]:before:sticky [&>span]:before:left-0 [&>span]:before:bg-base [&>span]:before:pr-5 [&>span]:before:pl-4 [&>span]:before:text-right [&>span]:before:text-overlay0 [&>span]:before:select-none [&>span]:before:[counter-increment:line] [&>span]:before:content-[counter(line)] [&>span]:grid [&>span]:grid-cols-[calc(var(--gutter)+2.25rem)_minmax(0,1fr)] [&>span>span]:whitespace-pre [&>span>span]:pr-6 group-data-wrap/code:[&>span>span]:whitespace-pre-wrap group-data-wrap/code:[&>span>span]:wrap-anywhere">${lines.map((l) => `<span><span>${l}</span></span>`).join('')}</code></pre>`;
     };
 
     const readerWell = () => `
@@ -645,7 +651,7 @@
         nav.innerHTML = `
             <h3 class="${ui.cls.label} mb-2 flex shrink-0 items-center gap-2 px-3"><i data-lucide="list-tree" class="size-3.5"></i>On this page</h3>
             <ul data-scroll class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-3 pb-3">${S.headings.map((h, i) => `
-                <li><button type="button" data-action="project-outline" data-index="${i}" data-tip="${ui.esc(h.textContent)}" data-tip-overflow style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0 ${ui.cls.focus}"><span class="${ui.cls.rowText}">${ui.esc(h.textContent)}</span></button></li>`).join('')}
+                <li><button type="button" data-action="project-outline" data-index="${i}" style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0 ${ui.cls.focus}"><span data-tip="${ui.esc(h.textContent)}" data-tip-truncate class="${ui.cls.rowText}">${ui.esc(h.textContent)}</span></button></li>`).join('')}
             </ul>`;
         const ctx = document.createElement('canvas').getContext('2d');
         ctx.font = '14px Inter';
@@ -813,11 +819,11 @@
         const pr = g.pr;
         const [icon, label, tone] = pr ? PR_STATES[pr.draft && pr.state === 'OPEN' ? 'DRAFT' : pr.state] || PR_STATES.OPEN : [];
         host.innerHTML = `
-            <p data-tip="${g.detached ? 'Detached HEAD' : ui.esc(g.branch)}" ${g.detached ? '' : 'data-tip-overflow'} class="flex h-8 items-center gap-2 px-3"><i data-lucide="${g.detached ? 'git-commit-horizontal' : 'git-branch'}" class="size-4 shrink-0 text-overlay1"></i><span class="truncate font-mono text-xs text-subtext1">${ui.esc(g.branch)}</span></p>
-            ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" data-tip="${ui.esc(pr.title)}" data-tip-overflow class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
+            <p ${g.detached ? 'data-tip="Detached HEAD"' : ''} class="flex h-8 items-center gap-2 px-3"><i data-lucide="${g.detached ? 'git-commit-horizontal' : 'git-branch'}" class="size-4 shrink-0 text-overlay1"></i><span ${g.detached ? '' : `data-tip="${ui.esc(g.branch)}" data-tip-truncate`} class="truncate font-mono text-xs text-subtext1">${ui.esc(g.branch)}</span></p>
+            ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
                 <i data-lucide="${icon}" class="size-4 shrink-0 text-overlay1"></i>
                 <span class="shrink-0 font-mono text-xs text-text">#${pr.number}</span>
-                <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(pr.title)}</span>
+                <span data-tip="${ui.esc(pr.title)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(pr.title)}</span>
                 ${ui.chip(label, { tone })}
                 ${checksBadge(pr.checks)}
             </a>` : ''}`;
@@ -1093,6 +1099,7 @@
         e.preventDefault();
         S.dragDepth++;
         showDrop(dropFolder(e));
+        ui.cursor.show(false);
     };
     const onDragOver = (e) => {
         if (!hasFiles(e) || !project()) return;
@@ -1126,21 +1133,87 @@
         }
     };
 
+    const holdProgress = () => {
+        ui.cursor.progress(true);
+        const release = () => {
+            if (holds.delete(release)) ui.cursor.progress(false);
+        };
+        holds.add(release);
+        return release;
+    };
+
+    const uploadJob = (files, folder) => {
+        const name = files.length === 1 ? files[0].name : `${files.length} files`;
+        const bytes = files.reduce((n, f) => n + f.size, 0);
+        const card = document.createElement('div');
+        card.className = 'pointer-events-auto w-full rounded-2xl bg-mantle p-3 ring-1 ring-surface0 md:w-136 [animation:toast-in_.18s_ease-out]';
+        ui.toastHost().prepend(card);
+        let t0 = 0;
+        let mark = null;
+        let rate = null;
+        const job = {
+            start() {
+                card.innerHTML = ui.job({ verb: 'Uploading', name, context: folderLabel(folder) });
+                ui.icons(card);
+                t0 = performance.now();
+                mark = { t: t0, sent: 0 };
+                rate = null;
+            },
+            progress(sent, total) {
+                const now = performance.now();
+                if (now - mark.t >= 500) {
+                    rate = ((sent - mark.sent) * 1000) / (now - mark.t);
+                    mark = { t: now, sent };
+                }
+                ui.jobSet(card, {
+                    pct: total ? (sent / total) * 100 : null,
+                    amount: total ? fmtPair(sent, total) : fmtSize(sent),
+                    rate: rate === null ? '' : `${fmtSize(rate)}/s`,
+                    eta: total && rate ? fmt.dur(((total - sent) / rate) * 1000) : '',
+                });
+            },
+            done() {
+                const ms = Math.max(1, performance.now() - t0);
+                card.innerHTML = ui.jobDone({ name, detail: [fmtSize(bytes), fmt.dur(ms), `avg ${fmtSize((bytes * 1000) / ms)}/s`].join('\u00a0\u00a0') });
+                ui.icons(card);
+                setTimeout(() => ui.fade(card), 3500);
+            },
+            fail(message) {
+                card.innerHTML = `<div class="flex items-center gap-2"><div class="min-w-0 flex-1">${ui.jobDone({ name, ok: false, detail: message })}</div>${ui.iconButton('x', { tip: 'Dismiss', size: 'sm' })}</div>`;
+                ui.icons(card);
+                card.querySelector('button').addEventListener('click', () => card.remove());
+            },
+            remove: () => card.remove(),
+        };
+        job.start();
+        return job;
+    };
+
     const upload = async (folder, files) => {
-        const n = files.length;
+        const cur = S;
         const name = S.name;
-        const r = await app.act('Upload', async () => {
+        const job = uploadJob(files, folder);
+        const release = holdProgress();
+        const send = (overwrite) => api.upload(name, folder, files, { overwrite, onProgress: job.progress });
+        try {
             try {
-                return await api.upload(name, folder, files);
+                await send(false);
             } catch (err) {
                 if (err.status !== 409) throw err;
                 const yes = await ui.confirm({ title: 'Overwrite files?', icon: 'file-warning', danger: true, confirmLabel: 'Overwrite', message: ui.esc(`${err.message.charAt(0).toUpperCase()}${err.message.slice(1)}.`) });
-                return yes ? api.upload(name, folder, files, true) : null;
+                if (!yes) return job.remove();
+                job.start();
+                await send(true);
             }
-        });
-        if (!r.ok || !r.result) return;
-        ui.toast(`Uploaded ${n} file${n === 1 ? '' : 's'} to ${folderLabel(folder)}`, { tone: 'green', icon: 'circle-check' });
-        openFile(folder ? `${folder}/${files[0].name}` : files[0].name);
+            job.done();
+        } catch (err) {
+            job.fail(err.message);
+            return app.refresh();
+        } finally {
+            release();
+        }
+        await app.refresh();
+        if (S === cur) openFile(folder ? `${folder}/${files[0].name}` : files[0].name);
     };
 
     const runBusy = async (key, label, fn, opts) => {
@@ -1202,8 +1275,9 @@
             const path = folder ? `${folder}/${name}` : name;
             if (onDisk(path)) return ui.invalid(nameInput, `${path} already exists`);
             m.close();
+            const cur = S;
             const r = await app.act('Create file', () => api.createFile(S.name, path, content), { success: `Created ${path}` });
-            if (r.ok) openFile(path);
+            if (r.ok && S === cur) openFile(path);
         });
     };
 
@@ -1286,10 +1360,7 @@
         const presets = store.state.presets;
         const order = [];
         const code = (t) => `<span class="font-mono text-text">${ui.esc(t)}</span>`;
-        const presetRow = (x) => `<button type="button" role="checkbox" data-ui="checkbox" data-name="preset:${ui.esc(x.name)}" data-preset="${ui.esc(x.name)}" aria-checked="false" class="group flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
-                <span data-order class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 font-mono text-[11px] font-semibold text-crust tabular-nums transition-colors group-aria-checked:bg-mauve"></span>
-                <span class="min-w-0"><span class="block font-mono text-sm wrap-anywhere text-text">${ui.esc(x.name)}</span>${x.description ? `<span class="block text-xs text-overlay1">${ui.esc(x.description)}</span>` : ''}</span>
-            </button>`;
+        const presetRow = (x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: x.description, numbered: true, mono: true, attrs: `data-preset="${ui.esc(x.name)}"` });
         const exclude = !status.git
             ? ['folder-x', 'Not a git repository, so there is no exclude file']
             : status.excluded ? ['eye-off', `The claudex block is in ${code('.git/info/exclude')}`] : ['eye', `No claudex block in ${code('.git/info/exclude')}`];
@@ -1313,7 +1384,7 @@
                 <section class="flex flex-col gap-1">
                     <h3 class="${ui.cls.label} px-1">Presets</h3>
                     ${presets.length
-                        ? `<p class="px-1 pb-1 text-xs text-overlay1">${code('AGENTS.md')} and ${code('CLAUDE.md')} take each preset's rules in the order picked.</p>${presets.map(presetRow).join('')}`
+                        ? presets.map(presetRow).join('')
                         : ui.empty({ icon: 'package-open', title: 'No presets', hint: 'Add a preset repository in Settings.', action: ui.button('Open Settings', { icon: 'settings-2', size: 'sm', attrs: 'data-open-settings' }), fill: false })}
                 </section>
             </div>`,
@@ -1527,6 +1598,7 @@
             document.removeEventListener('keydown', onKey);
             mqs.forEach((q) => q.removeEventListener('change', onMedia));
             clearInterval(S.poll);
+            holds.forEach((release) => release());
             reader.close();
             views.chat.unmount();
             S.sheet?.close();

@@ -1,8 +1,8 @@
 views.newSession = (() => {
     const slug = /^[a-z0-9][a-z0-9._-]*$/;
 
-    const well = ({ icon, title, aside = '', body, cls = '' }) => `
-        <section class="flex flex-col gap-4 rounded-3xl bg-base p-4 md:p-5 ${cls}">
+    const section = ({ icon, title, aside = '', body, cls = '' }) => `
+        <section class="flex flex-col gap-4 ${cls}">
             <header class="flex items-center gap-2.5">
                 <i data-lucide="${icon}" class="size-4 text-overlay1"></i>
                 <h3 class="flex-1 font-display text-[16px] font-medium text-text">${title}</h3>
@@ -11,9 +11,9 @@ views.newSession = (() => {
             ${body}
         </section>`;
 
-    const note = (tone, icon, text) => {
+    const note = (tone, icon, text, attrs = '') => {
         const tones = { muted: 'text-overlay1', red: 'text-red', green: 'text-green', peach: 'text-peach' };
-        return `<p class="flex items-start gap-2 px-1 text-xs leading-relaxed ${tones[tone]}"><i data-lucide="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0">${text}</span></p>`;
+        return `<p ${attrs} class="flex items-start gap-2 px-1 text-xs leading-relaxed ${tones[tone]}"><i data-lucide="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0">${text}</span></p>`;
     };
 
     const spinner = (text) => `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>${ui.esc(text)}</p>`;
@@ -78,9 +78,10 @@ views.newSession = (() => {
         };
 
         const nameNote = (name) => {
-            if (!name) return note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.');
-            if (nameError(name)) return '';
-            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`);
+            const slot = 'data-region="name-check"';
+            if (!name) return note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.', slot);
+            if (nameError(name)) return `<p ${slot} hidden></p>`;
+            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`, slot);
         };
 
         const validity = () => {
@@ -160,7 +161,7 @@ views.newSession = (() => {
 
         const nameField = (field, value, placeholder) => `
             ${ui.field('Directory name', ui.input({ name: `ns-${field}`, value, placeholder, mono: true, attrs: 'autocapitalize="off"' }))}
-            <div data-region="name-check">${nameNote(value.trim())}</div>`;
+            ${nameNote(value.trim())}`;
 
         const sourceBodyHtml = () => {
             if (s.source === 'existing') {
@@ -182,7 +183,7 @@ views.newSession = (() => {
                 ${s.repo ? nameField('clone-name', s.cloneName, 'directory-name') : note('muted', 'info', 'Pick a repository. The directory name defaults to its name.')}`;
         };
 
-        const sourceHtml = () => well({
+        const sourceHtml = () => section({
             icon: 'folder-tree',
             title: 'Directory',
             aside: `<span class="font-mono text-xs text-overlay1">${ui.esc(root())}</span>`,
@@ -285,7 +286,7 @@ views.newSession = (() => {
 
         const footerHtml = () => `
             <p class="flex min-w-0 basis-full items-center gap-1 rounded-full bg-base py-1 pl-4 pr-1 md:mr-auto md:basis-0 md:flex-1">
-                <span class="relative min-w-0 flex-1"><code data-region="command" data-scroll class="block overflow-x-auto whitespace-nowrap pt-1.5 pb-2.5 font-mono text-xs">${commandHtml()}</code></span>
+                <span class="relative min-w-0 flex-1"><code data-region="command" data-scroll data-scroll-cue class="block overflow-x-auto whitespace-nowrap pt-1.5 pb-2.5 font-mono text-xs">${commandHtml()}</code></span>
                 ${ui.iconButton('copy', { tip: 'Copy command', size: 'sm', attrs: 'data-ns="copy"' })}
             </p>
             <span data-region="footer-actions" class="contents">${actionsHtml()}</span>`;
@@ -310,9 +311,9 @@ views.newSession = (() => {
             title: 'New session',
             icon: 'square-terminal',
             size: 'xl',
-            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
+            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
                 <div data-region="source" class="contents">${sourceHtml()}</div>
-                <div data-region="session" class="contents">${well({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
+                <div data-region="session" class="contents">${section({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
             </form>`,
             footer: footerHtml(),
             onClose: () => {
@@ -337,7 +338,10 @@ views.newSession = (() => {
             if (!input) return;
             const error = target() ? nameError(target()) : '';
             if (error || input.getAttribute('aria-invalid') === 'true') ui.invalid(input, error);
-            paint('name-check', nameNote(target()));
+            const slot = el.querySelector('[data-region="name-check"]');
+            if (!slot) return;
+            slot.outerHTML = nameNote(target());
+            ui.icons(el.querySelector('[data-region="name-check"]'));
         };
 
         const paintSourceBody = () => {
@@ -352,7 +356,7 @@ views.newSession = (() => {
 
         const paintTargetDependents = () => {
             applyDefaults();
-            paint('session', well({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
+            paint('session', section({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
         };
 
         const paintAll = () => {
@@ -443,7 +447,7 @@ views.newSession = (() => {
                 s.model = '';
                 s.effort = '';
                 if (agy()) loadAgyModels();
-                paint('session', well({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
+                paint('session', section({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
             } else if (name === 'ns-continue') {
                 s.continue = value;
             } else if (name === 'ns-model') {
