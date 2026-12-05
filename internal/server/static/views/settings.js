@@ -380,6 +380,7 @@ views.settings = (() => {
             target?.focus();
             if (focus.range && target?.setSelectionRange) target.setSelectionRange(...focus.range);
         }
+        ui.cursor.resolveAt();
     };
 
     const loadSettings = async () => {

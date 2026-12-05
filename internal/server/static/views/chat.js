@@ -1496,6 +1496,7 @@ views.chat = (() => {
         const footer = a.el.querySelector('[data-decide]');
         footer.innerHTML = `${note}${ui.chip(label, { tone, icon })}`;
         ui.icons(a.el);
+        ui.cursor.resolveAt();
     };
 
     const tick = () => {
