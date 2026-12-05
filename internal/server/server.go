@@ -23,7 +23,6 @@ import (
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/paths"
-	"github.com/tanq16/claudex/internal/plugins"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
 )
@@ -53,7 +52,6 @@ type Server struct {
 	config         string
 	root           string
 	defaultAccount string
-	pluginDir      string
 	host           *attached.Host
 	images         *images.Store
 	assets         map[string]func() (*asset, error)
@@ -122,12 +120,6 @@ func (s *Server) Setup() (err error) {
 	}
 
 	s.defaultAccount = paths.DefaultAccount(home)
-	pluginDir := paths.GlobalPluginDir(s.config)
-	if err := plugins.BuildGlobalPlugin(pluginDir); err != nil {
-		slog.Warn("could not prepare the global plugin; sessions start without it", "err", err)
-	} else {
-		s.pluginDir = pluginDir
-	}
 
 	if s.images, err = images.New(paths.ImagesDir(s.config), "/api/images/"); err != nil {
 		return fmt.Errorf("creating the image store: %w", err)

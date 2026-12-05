@@ -67,10 +67,6 @@ func ConfigDir(home string) string {
 	return filepath.Join(home, ".config", "claudex")
 }
 
-func GlobalPluginDir(config string) string {
-	return filepath.Join(config, "global")
-}
-
 func RemotePresetsDir(config string) string {
 	return filepath.Join(config, "remote-presets")
 }
