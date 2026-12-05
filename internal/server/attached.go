@@ -45,7 +45,7 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 		Name:     name,
 		Dir:      dir,
 		Env:      accounts.Env(p.Account, s.defaultAccount),
-		Args:     session.SharedArgs(p.Connectors, s.pluginDir),
+		Args:     session.SharedArgs(p.Connectors),
 		Continue: continueLast,
 	}
 	return s.startHosted(cfg, p.Attached)

@@ -8,7 +8,7 @@ claudex -root ~/code -listen 127.0.0.1:9000
 claudex -config ~/claudex-work           # state, settings, presets, and projects under ~/claudex-work
 ```
 
-`-config` names the directory holding claudex's state, settings, presets, variables, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it. claudex also builds the global plugin there at every start.
+`-config` names the directory holding claudex's state, settings, presets, variables, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it.
 
 `-debug` logs at debug level. Logs go to stderr, as text on a terminal and as JSON otherwise.
 

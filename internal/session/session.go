@@ -16,15 +16,11 @@ func connectorsSettings() string {
 	return string(data)
 }
 
-func SharedArgs(connectors bool, pluginDir string) []string {
-	var args []string
+func SharedArgs(connectors bool) []string {
 	if connectors {
-		args = append(args, "--settings", connectorsSettings())
+		return []string{"--settings", connectorsSettings()}
 	}
-	if pluginDir != "" {
-		args = append(args, "--plugin-dir", pluginDir)
-	}
-	return args
+	return nil
 }
 
 func StartTimes(pids []int) map[int]time.Time {
