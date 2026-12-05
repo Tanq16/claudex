@@ -2016,8 +2016,19 @@ views.chat = (() => {
         ui.menu(b, tasks.map((t) => ({ icon: TASK_KINDS[t.task_type]?.[0] || 'circle-dot', label: t.description || t.task_id, hint: `${TASK_KINDS[t.task_type]?.[1] || 'Task'} · Stop`, onSelect: () => stopTask(t.task_id) })));
     });
 
+    let findBarOpen = false;
+    document.addEventListener('pointerdown', () => { findBarOpen = false; }, true);
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || !C || app.current !== 'project' || ui.modal.stack.length || ui.popover.current || imageViewer) return;
+        if (e.key !== 'Escape') {
+            if (e.key !== 'Meta' && e.key !== 'Control') findBarOpen = (e.metaKey || e.ctrlKey) && e.code === 'KeyF';
+            return;
+        }
+        if (findBarOpen) {
+            findBarOpen = false;
+            return;
+        }
+        if (!C || app.current !== 'project' || ui.modal.stack.length || ui.popover.current || imageViewer) return;
+        if (!C.pane.checkVisibility() || (e.target !== document.body && !C.pane.contains(e.target))) return;
         if (!BUSY.has(C.snap?.state)) return;
         e.preventDefault();
         interrupt();
