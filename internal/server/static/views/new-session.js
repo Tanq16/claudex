@@ -11,9 +11,9 @@ views.newSession = (() => {
             ${body}
         </section>`;
 
-    const note = (tone, icon, text) => {
+    const note = (tone, icon, text, attrs = '') => {
         const tones = { muted: 'text-overlay1', red: 'text-red', green: 'text-green', peach: 'text-peach' };
-        return `<p class="flex items-start gap-2 px-1 text-xs leading-relaxed ${tones[tone]}"><i data-lucide="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0">${text}</span></p>`;
+        return `<p ${attrs} class="flex items-start gap-2 px-1 text-xs leading-relaxed ${tones[tone]}"><i data-lucide="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0">${text}</span></p>`;
     };
 
     const spinner = (text) => `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>${ui.esc(text)}</p>`;
@@ -78,9 +78,10 @@ views.newSession = (() => {
         };
 
         const nameNote = (name) => {
-            if (!name) return note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.');
-            if (nameError(name)) return '';
-            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`);
+            const slot = 'data-region="name-check"';
+            if (!name) return note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.', slot);
+            if (nameError(name)) return `<p ${slot} hidden></p>`;
+            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`, slot);
         };
 
         const validity = () => {
@@ -160,7 +161,7 @@ views.newSession = (() => {
 
         const nameField = (field, value, placeholder) => `
             ${ui.field('Directory name', ui.input({ name: `ns-${field}`, value, placeholder, mono: true, attrs: 'autocapitalize="off"' }))}
-            <div data-region="name-check">${nameNote(value.trim())}</div>`;
+            ${nameNote(value.trim())}`;
 
         const sourceBodyHtml = () => {
             if (s.source === 'existing') {
@@ -337,7 +338,10 @@ views.newSession = (() => {
             if (!input) return;
             const error = target() ? nameError(target()) : '';
             if (error || input.getAttribute('aria-invalid') === 'true') ui.invalid(input, error);
-            paint('name-check', nameNote(target()));
+            const slot = el.querySelector('[data-region="name-check"]');
+            if (!slot) return;
+            slot.outerHTML = nameNote(target());
+            ui.icons(el.querySelector('[data-region="name-check"]'));
         };
 
         const paintSourceBody = () => {

@@ -121,7 +121,7 @@ views.chat = (() => {
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
                 <div data-chat-status class="peer pointer-events-none absolute inset-x-0 bottom-full z-10 mb-2 flex items-center gap-2 text-xs *:pointer-events-auto"></div>
                 <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]">${ui.iconButton('arrow-down', { tip: 'Jump to latest', variant: 'secondary', action: 'chat-jump' })}</span>
-                <div data-chat-banner></div>
+                <div data-chat-banner class="mb-2 empty:hidden"></div>
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
@@ -762,7 +762,7 @@ views.chat = (() => {
                 <span data-agent-meta class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums"><span data-start="${ts(m) || Date.now()}"></span></span>
                 <span data-state class="flex w-5 shrink-0 justify-end">${ui.spinner(`size-4 text-${tone}`)}</span>
             </button>
-            <div data-detail class="hidden pb-2 sm:pl-13"><ul data-nested class="flex flex-col"></ul><div data-summary></div></div>
+            <div data-detail class="hidden pb-2 sm:pl-13"><ul data-nested class="flex flex-col"></ul><div data-summary class="markdown-body chat-tile mt-2 rounded-2xl bg-surface0/50 px-4 py-3 empty:hidden"></div></div>
         </li>`);
         const el = list.lastElementChild;
         ui.icons(el);
@@ -809,10 +809,7 @@ views.chat = (() => {
         const first = String(summary || '').trim();
         if (first) {
             a.el.querySelector('[data-activity]').textContent = first.split('\n')[0];
-            const box = a.el.querySelector('[data-summary]');
-            box.className = 'mt-2 rounded-2xl bg-surface0/50 px-4 py-3';
-            box.innerHTML = '<div class="markdown-body chat-tile"></div>';
-            md.render(box.firstElementChild, first);
+            md.render(a.el.querySelector('[data-summary]'), first);
         } else if (status === 'completed') {
             a.el.querySelector('[data-activity]').textContent = 'Done';
         }
@@ -1243,7 +1240,7 @@ views.chat = (() => {
 
     const questionCard = (m) => {
         const qs = m.request.input?.questions || [];
-        const li = append(cardFrame(m.request_id, 'message-circle-question', ui.esc(qs[0]?.question || 'Question'), '', '<div data-q></div>', ''));
+        const li = append(cardFrame(m.request_id, 'message-circle-question', ui.esc(qs[0]?.question || 'Question'), '', '', ''));
         li._q = { step: 0, focus: null, clicked: false, answers: qs.map(() => ({ picked: [], other: '', otherOn: false })) };
         drawQuestion(li, m);
         li.addEventListener('click', (e) => onQuestion(li, m, e));
@@ -1260,7 +1257,7 @@ views.chat = (() => {
             }
         });
         const preview = (e) => {
-            const opt = e.target.closest?.('[data-q] [role="radio"], [data-q] [role="checkbox"]');
+            const opt = e.target.closest?.('[data-card-body] [role="radio"], [data-card-body] [role="checkbox"]');
             if (!opt || opt.dataset.value === 'other' || li._q.focus === opt.dataset.value) return;
             li._q.focus = opt.dataset.value;
             drawPreview(li, m);
@@ -1273,10 +1270,7 @@ views.chat = (() => {
     const answered = (a) => a.picked.length > 0 || (a.otherOn && a.other.trim() !== '');
     const answerText = (a) => [...a.picked, ...(a.otherOn && a.other.trim() ? [a.other.trim()] : [])].join(', ');
 
-    const checkTile = (o) => `<button type="button" role="checkbox" data-ui="checkbox" data-name="q-pick:${o.value}" data-value="${o.value}" aria-checked="${o.on}" class="group flex items-start gap-3 ${ui.cls.tile} p-3 text-left transition-colors hover:bg-surface0 aria-checked:bg-mauve/10 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
-        <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 text-crust transition-colors group-aria-checked:bg-mauve"><i data-lucide="check" class="size-3.5 scale-50 opacity-0 transition-all group-aria-checked:scale-100 group-aria-checked:opacity-100" stroke-width="3"></i></span>
-        <span class="min-w-0"><span class="block text-sm font-medium text-text">${ui.esc(o.label)}</span>${o.hint ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
-    </button>`;
+    const checkTile = (o) => ui.checkbox({ name: `q-pick:${o.value}`, label: o.label, hint: o.hint, checked: o.on, card: true, attrs: `data-value="${o.value}"` });
 
     const drawQuestion = (li, m) => {
         const qs = m.request.input.questions;
@@ -1289,10 +1283,10 @@ views.chat = (() => {
         const choices = q.multiSelect
             ? `<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p><div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${[...options, other].map(checkTile).join('')}</div>`
             : ui.choices({ name: 'q-answer', value: [...options, other].find((o) => o.on)?.value, columns: 2, options: [...options, other] });
-        li.querySelector('[data-q]').innerHTML = `<div data-q-steps></div>${choices}<div data-q-other></div><div data-q-preview></div>`;
-        const radios = [...li.querySelectorAll('[data-q] [role="radio"]')];
+        li.querySelector('[data-card-body]').innerHTML = `<div data-q-steps class="mb-3 flex flex-wrap gap-1.5 empty:hidden"></div>${choices}<input name="question-other" data-q-other-text hidden class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off" spellcheck="false"><div data-q-preview class="mt-3 empty:hidden"></div>`;
+        const radios = [...li.querySelectorAll('[data-card-body] [role="radio"]')];
         if (radios.length && !radios.some((r) => r.tabIndex === 0)) radios[0].tabIndex = 0;
-        li.querySelector('[data-q] [role="radio"][tabindex="0"], [data-q] [role="checkbox"]')?.setAttribute('data-focus', '');
+        li.querySelector('[data-card-body] [role="radio"][tabindex="0"], [data-card-body] [role="checkbox"]')?.setAttribute('data-focus', '');
         drawAnswer(li, m);
         ui.icons(li);
     };
@@ -1302,10 +1296,9 @@ views.chat = (() => {
         const st = li._q;
         const a = st.answers[st.step];
         const steps = li.querySelector('[data-q-steps]');
-        steps.innerHTML = qs.length > 1 ? `<div class="mb-3 flex flex-wrap gap-1.5">${qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('')}</div>` : '';
+        steps.innerHTML = qs.length > 1 ? qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('') : '';
         ui.icons(steps);
-        const other = li.querySelector('[data-q-other]');
-        if (a.otherOn !== Boolean(other.firstElementChild)) other.innerHTML = a.otherOn ? `<input name="question-other" data-q-other-text class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off" spellcheck="false">` : '';
+        li.querySelector('[data-q-other-text]').hidden = !a.otherOn;
         drawPreview(li, m);
         drawQuestionFooter(li, m);
     };
@@ -1316,7 +1309,7 @@ views.chat = (() => {
         const options = q.options || [];
         const o = li._q.focus === null ? options.find((x) => x.label === a.picked[0]) : options[Number(li._q.focus)];
         const host = li.querySelector('[data-q-preview]');
-        if (host) host.innerHTML = o?.preview ? `<div class="mt-3">${well(ui.esc(o.preview), 'max-h-64')}</div>` : '';
+        if (host) host.innerHTML = o?.preview ? well(ui.esc(o.preview), 'max-h-64') : '';
     };
 
     const drawQuestionFooter = (li, m) => {
@@ -1364,7 +1357,7 @@ views.chat = (() => {
         if (!a || a.resolved || a.busy) return;
         const qs = m.request.input.questions;
         const st = li._q;
-        st.clicked = Boolean(e.target.closest('[data-q] [role="radio"], [data-q] [role="checkbox"]'));
+        st.clicked = Boolean(e.target.closest('[data-card-body] [role="radio"], [data-card-body] [role="checkbox"]'));
         const step = e.target.closest('[data-q-step]');
         const act = e.target.closest('[data-q-act]');
         if (step) st.step = Number(step.dataset.qStep);
@@ -1377,7 +1370,7 @@ views.chat = (() => {
         } else return;
         st.focus = null;
         drawQuestion(li, m);
-        li.querySelector('[data-q-other-text]')?.focus();
+        li.querySelector('[data-q-other-text]:not([hidden])')?.focus();
     };
 
     const elicitationCard = (m) => {
@@ -1757,7 +1750,7 @@ views.chat = (() => {
                 body = ui.banner({ tone: 'peach', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-text">${Math.round(five.utilization * 100)}%</span>${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
             }
         }
-        paint('[data-chat-banner]', body ? `<div class="mb-2">${body}</div>` : '');
+        paint('[data-chat-banner]', body);
     };
 
     const section = (title, body, aside = '') => `<section><header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${title}</h3>${aside}</header>${body}</section>`;

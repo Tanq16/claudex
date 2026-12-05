@@ -254,13 +254,13 @@
 
     const actionStrip = (p, kind) => {
         const agy = p.agent === 'antigravity';
-        const act = (key, icon, label, action, { tip = label, toggle = false, tone, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
-            ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', tone, pressed, spin: !!key && S.busy === key, disabled })
-            : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', tone, pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
+        const act = (key, icon, label, action, { tip = label, toggle = false, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
+            ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', pressed, spin: !!key && S.busy === key, disabled })
+            : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
         return [
             kind === 'sheet' ? '' : kind === 'rail' ? railActions(p) : primary(p, 'sm'),
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
-            agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, tone: 'green', pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
+            agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
         ].join('');
@@ -1146,7 +1146,7 @@
         const name = files.length === 1 ? files[0].name : `${files.length} files`;
         const bytes = files.reduce((n, f) => n + f.size, 0);
         const card = document.createElement('div');
-        card.className = 'pointer-events-auto w-full rounded-2xl bg-mantle p-3 ring-1 ring-surface0 md:w-[34rem] [animation:toast-in_.18s_ease-out]';
+        card.className = 'pointer-events-auto w-full rounded-2xl bg-mantle p-3 ring-1 ring-surface0 md:w-136 [animation:toast-in_.18s_ease-out]';
         ui.toastHost().prepend(card);
         let t0 = 0;
         let mark = null;
@@ -1360,10 +1360,7 @@
         const presets = store.state.presets;
         const order = [];
         const code = (t) => `<span class="font-mono text-text">${ui.esc(t)}</span>`;
-        const presetRow = (x) => `<button type="button" role="checkbox" data-ui="checkbox" data-name="preset:${ui.esc(x.name)}" data-preset="${ui.esc(x.name)}" aria-checked="false" class="group flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
-                <span data-order class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 font-mono text-[11px] font-semibold text-crust tabular-nums transition-colors group-aria-checked:bg-mauve"></span>
-                <span class="min-w-0"><span class="block font-mono text-sm wrap-anywhere text-text">${ui.esc(x.name)}</span>${x.description ? `<span class="block text-xs text-overlay1">${ui.esc(x.description)}</span>` : ''}</span>
-            </button>`;
+        const presetRow = (x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: x.description, numbered: true, mono: true, attrs: `data-preset="${ui.esc(x.name)}"` });
         const exclude = !status.git
             ? ['folder-x', 'Not a git repository, so there is no exclude file']
             : status.excluded ? ['eye-off', `The claudex block is in ${code('.git/info/exclude')}`] : ['eye', `No claudex block in ${code('.git/info/exclude')}`];
@@ -1387,7 +1384,7 @@
                 <section class="flex flex-col gap-1">
                     <h3 class="${ui.cls.label} px-1">Presets</h3>
                     ${presets.length
-                        ? `<p class="px-1 pb-1 text-xs text-overlay1">${code('AGENTS.md')} and ${code('CLAUDE.md')} take each preset's rules in the order picked.</p>${presets.map(presetRow).join('')}`
+                        ? presets.map(presetRow).join('')
                         : ui.empty({ icon: 'package-open', title: 'No presets', hint: 'Add a preset repository in Settings.', action: ui.button('Open Settings', { icon: 'settings-2', size: 'sm', attrs: 'data-open-settings' }), fill: false })}
                 </section>
             </div>`,

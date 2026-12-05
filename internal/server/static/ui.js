@@ -145,11 +145,11 @@ const ui = {
         return undefined;
     },
 
-    button(label, { icon, iconRight, variant = 'secondary', tone = 'mauve', size = 'md', action, attrs = '', disabled = false, collapse = false, spin = false, type = 'button', tip = '', pressed } = {}) {
+    button(label, { icon, iconRight, variant = 'secondary', size = 'md', action, attrs = '', disabled = false, collapse = false, spin = false, type = 'button', tip = '', pressed } = {}) {
         const variants = {
             primary: 'bg-mauve text-crust hover:bg-mauve/85',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
-            toggle: `bg-surface0 text-text hover:bg-surface1 aria-pressed:bg-${tone}/15 aria-pressed:text-${tone} aria-pressed:hover:bg-${tone}/25`,
+            toggle: 'bg-surface0 text-text hover:bg-surface1 aria-pressed:bg-mauve/15 aria-pressed:text-mauve aria-pressed:hover:bg-mauve/25',
             ghost: 'text-subtext0 hover:bg-surface0 hover:text-text',
             danger: 'bg-red/15 text-red hover:bg-red/25',
             success: 'bg-green/15 text-green hover:bg-green/25',
@@ -165,12 +165,12 @@ const ui = {
         return disabled && tipText ? `<span ${tipAttrs} class="inline-flex">${btn}</span>` : btn;
     },
 
-    iconButton(icon, { tip = '', action, variant = 'ghost', tone = 'mauve', size = 'md', attrs = '', spin = false, disabled = false, pressed } = {}) {
+    iconButton(icon, { tip = '', action, variant = 'ghost', size = 'md', attrs = '', spin = false, disabled = false, pressed } = {}) {
         const variants = {
             ghost: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-surface0 aria-pressed:text-text',
             inset: 'text-overlay1 hover:bg-surface1 hover:text-text aria-pressed:bg-surface1 aria-pressed:text-text',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
-            toggle: `text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-${tone}/15 aria-pressed:text-${tone} aria-pressed:hover:bg-${tone}/25`,
+            toggle: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-mauve/15 aria-pressed:text-mauve aria-pressed:hover:bg-mauve/25',
             primary: 'bg-mauve text-crust hover:bg-mauve/85',
             danger: 'text-red hover:bg-red/15',
         };
@@ -271,10 +271,12 @@ const ui = {
         if (message) field.insertAdjacentHTML('beforeend', `<span data-error class="px-1 text-xs text-red">${ui.esc(message)}</span>`);
     },
 
-    checkbox({ name, label, hint = '', checked = false, disabled = false }) {
-        return `<button type="button" role="checkbox" data-ui="checkbox" data-name="${ui.esc(name)}" aria-checked="${checked}" ${disabled ? 'disabled' : ''} class="group flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface0/50 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
-            <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 text-crust transition-colors group-aria-checked:bg-mauve"><i data-lucide="check" class="size-3.5 scale-50 opacity-0 transition-all group-aria-checked:scale-100 group-aria-checked:opacity-100" stroke-width="3"></i></span>
-            <span class="min-w-0"><span class="block text-sm text-text">${ui.esc(label)}</span>${hint ? `<span class="block text-xs text-overlay1">${ui.esc(hint)}</span>` : ''}</span>
+    checkbox({ name, label, hint = '', checked = false, disabled = false, card = false, numbered = false, mono = false, attrs = '' }) {
+        const shape = card ? `${ui.cls.tile} p-3 hover:bg-surface0 aria-checked:bg-mauve/10` : 'w-full rounded-2xl px-3 py-2.5 hover:bg-surface0/50';
+        const mark = numbered ? '' : '<i data-lucide="check" class="size-3.5 scale-50 opacity-0 transition-all group-aria-checked:scale-100 group-aria-checked:opacity-100" stroke-width="3"></i>';
+        return `<button type="button" role="checkbox" data-ui="checkbox" data-name="${ui.esc(name)}" aria-checked="${checked}" ${disabled ? 'disabled' : ''} class="group flex items-start gap-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${shape} ${ui.cls.focus}" ${attrs}>
+            <span ${numbered ? 'data-order' : ''} class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 text-crust transition-colors group-aria-checked:bg-mauve ${numbered ? 'font-mono text-[11px] font-semibold tabular-nums' : ''}">${mark}</span>
+            <span class="min-w-0"><span class="block text-sm text-text ${card ? 'font-medium' : ''} ${mono ? 'font-mono wrap-anywhere' : ''}">${ui.esc(label)}</span>${hint ? `<span class="${card ? 'mt-0.5' : ''} block text-xs text-overlay1">${ui.esc(hint)}</span>` : ''}</span>
         </button>`;
     },
 
