@@ -66,13 +66,14 @@ const app = {
     route() {
         const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
         const name = { project: 'project', settings: 'settings' }[parts[0]] || 'dashboard';
-        const el = document.getElementById('view');
         ui.popover.close();
         ui.tooltip.hide();
         views[app.current]?.unmount?.();
         app.current = name;
         app.params = parts.slice(1);
-        el.innerHTML = '';
+        const old = document.getElementById('view');
+        const el = old.cloneNode(false);
+        old.replaceWith(el);
         views[name].mount(el, app.params);
         app.renderNav();
         ui.icons(el);
