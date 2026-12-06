@@ -48,14 +48,29 @@ views.chat = (() => {
     };
     const boxes = new Map();
     const boxKey = (name) => `claudex.queue.${name}`;
+    const TAB = (() => {
+        let id = `${Date.now()}${Math.random()}`;
+        try {
+            id = sessionStorage.getItem('claudex.tab') || id;
+            sessionStorage.setItem('claudex.tab', id);
+        } catch {}
+        return id;
+    })();
+    const loadBox = (raw, mine = new Map()) => {
+        let stored = {};
+        try {
+            stored = JSON.parse(raw) || {};
+        } catch {}
+        const items = (stored.items || []).map((x) => (x.tab === TAB && mine.get(x.id)) || { id: x.id, text: x.text, tab: x.tab, files: [] }).filter((x) => x.text || x.files.length);
+        return { items, held: !!stored.held };
+    };
     const boxOf = (name) => {
         if (!boxes.has(name)) {
-            let stored = {};
+            let raw = null;
             try {
-                stored = JSON.parse(localStorage.getItem(boxKey(name))) || {};
+                raw = localStorage.getItem(boxKey(name));
             } catch {}
-            const items = (stored.items || []).filter((x) => x.text).map((x) => ({ id: x.id, text: x.text, files: [] }));
-            boxes.set(name, { items, held: !!stored.held, armed: false, waiting: false, sending: false, next: null, timer: 0 });
+            boxes.set(name, { ...loadBox(raw), armed: false, waiting: false, sending: false, next: null, timer: 0 });
         }
         return boxes.get(name);
     };
@@ -1565,18 +1580,21 @@ views.chat = (() => {
     const flush = (name) => {
         const b = boxOf(name);
         if (!b.items.length || b.held || !b.armed || b.waiting || !LIVE.has(stateOf(name)) || turnOf(name)) return;
-        const [item] = b.items.splice(Math.max(0, b.items.findIndex((x) => x.id === b.next)), 1);
+        const next = b.items.findIndex((x) => x.id === b.next);
+        const i = next >= 0 ? next : b.items.findIndex((x) => x.tab === TAB);
+        if (i < 0) return;
+        const [item] = b.items.splice(i, 1);
         b.next = null;
         b.waiting = true;
         b.sending = true;
         clearTimeout(b.timer);
-        b.timer = setTimeout(() => {
-            b.waiting = false;
-            flush(name);
-        }, 10000);
         saveBox(name);
         api.prompt(name, item.text, item.files.map((f) => f.file)).then(() => {
             item.files.forEach((f) => URL.revokeObjectURL(f.url));
+            b.timer = setTimeout(() => {
+                b.waiting = false;
+                flush(name);
+            }, 10000);
         }, (err) => {
             b.items.unshift(item);
             b.held = true;
@@ -1594,7 +1612,7 @@ views.chat = (() => {
         const d = draftOf(C.name);
         if ((!text && !d.files.length) || !isLive()) return;
         const b = boxOf(C.name);
-        b.items.push({ id: `${Date.now()}${Math.random()}`, text, files: d.files });
+        b.items.push({ id: `${Date.now()}${Math.random()}`, text, tab: TAB, files: d.files });
         b.held = false;
         b.armed = true;
         C.input.value = '';
@@ -1612,7 +1630,7 @@ views.chat = (() => {
         const paused = b.held || !b.armed;
         const ok = isLive();
         const el = paint('[data-chat-outbox]', b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
-            <span data-tip="${paused ? 'Held, sends with your next message' : 'Sends when the current turn ends'}" class="flex shrink-0"><i data-lucide="${paused ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
+            <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : 'Sends when the current turn ends'}" class="flex shrink-0"><i data-lucide="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
             ${x.files.length ? `<span class="flex shrink-0 items-center gap-1 text-xs text-overlay1 tabular-nums"><i data-lucide="paperclip" class="size-3"></i>${x.files.length}</span>` : ''}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-outbox-send', attrs: `data-id="${ui.esc(x.id)}"` }) : ''}
@@ -1991,6 +2009,8 @@ views.chat = (() => {
     ui.on('chat-outbox-send', (b) => {
         if (!C) return;
         const box = boxOf(C.name);
+        const item = box.items.find((x) => x.id === b.dataset.id);
+        if (item) item.tab = TAB;
         box.next = b.dataset.id;
         box.held = false;
         box.armed = true;
@@ -2009,6 +2029,15 @@ views.chat = (() => {
         saveBox(C.name);
     });
     document.addEventListener('live-summary', () => Object.keys(live.summary).forEach(observe));
+    window.addEventListener('storage', (e) => {
+        const name = e.key?.startsWith(boxKey('')) ? e.key.slice(boxKey('').length) : '';
+        const b = boxes.get(name);
+        if (!b) return;
+        b.items = loadBox(e.newValue, new Map(b.items.map((x) => [x.id, x]))).items;
+        if (C?.name !== name) return;
+        renderOutbox();
+        renderComposer();
+    });
     ui.on('chat-task-stop', (b) => stopTask(b.dataset.task));
     ui.on('chat-continue', () => C && views.newSession.open({ name: C.name, continue: true }));
     ui.on('chat-banner-dismiss', () => {
