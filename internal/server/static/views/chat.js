@@ -753,7 +753,7 @@ views.chat = (() => {
         if (images.length) el.insertAdjacentHTML('beforeend', thumbs(images, 'pt-1 pb-2 pl-8'));
         if (!detail.innerHTML) el.querySelector('button').removeAttribute('data-action');
         ui.icons(el);
-        C.activity = '';
+        if (!m.parent_tool_use_id) C.activity = waiting();
         renderStatus();
         keepDown();
     };
@@ -793,12 +793,17 @@ views.chat = (() => {
         C.agents.set(block.id, { el, group, tone, done: false });
         group.querySelector('[data-agent-count]').textContent = fmt.plural(list.children.length, 'agent');
         group.setAttribute('data-live-task', '');
-        C.activity = `Waiting on ${fmt.plural(runningAgents(group), 'agent')}`;
+        C.activity = waiting();
         renderStatus();
         keepDown();
     };
 
     const runningAgents = (group) => [...C.agents.values()].filter((a) => a.group === group && !a.done).length;
+
+    const waiting = () => {
+        const left = [...C.agents.values()].filter((a) => !a.done).length;
+        return left ? `Waiting on ${fmt.plural(left, 'agent')}` : '';
+    };
 
     const agentBlock = (parent, block, m) => {
         const a = C.agents.get(parent);
@@ -839,8 +844,7 @@ views.chat = (() => {
         }
         ui.icons(a.el);
         if (!runningAgents(a.group)) a.group.removeAttribute('data-live-task');
-        const left = [...C.agents.values()].filter((x) => !x.done).length;
-        C.activity = left ? `Waiting on ${fmt.plural(left, 'agent')}` : '';
+        C.activity = waiting();
         renderStatus();
     };
 
