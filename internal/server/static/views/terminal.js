@@ -33,7 +33,7 @@
     const portRow = (p) => `<li class="flex items-center gap-3 px-2 py-1.5">
         <span class="w-14 shrink-0 font-mono text-sm text-text tabular-nums">${p.port}</span>
         <div class="min-w-0 flex-1">
-            <p data-tip="${ui.esc(p.command)}" data-tip-truncate class="truncate text-sm text-subtext0">${ui.esc(p.command)}</p>
+            <p data-tip="${ui.esc(p.command)}" data-tip-truncate class="${ui.cls.rowText} text-sm text-subtext0">${ui.esc(p.command)}</p>
             <p class="truncate font-mono text-xs text-overlay1">${p.pid} · ${p.addresses.map(ui.esc).join(', ')}</p>
         </div>
     </li>`;
