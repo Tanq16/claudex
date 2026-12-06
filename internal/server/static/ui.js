@@ -208,6 +208,10 @@ const ui = {
         return `<i data-lucide="loader-circle" class="${cls} animate-spin"></i>`;
     },
 
+    skeleton(cls = 'h-4 w-full') {
+        return `<span class="block rounded-full bg-linear-to-r from-surface0 from-25% via-surface1 via-50% to-surface0 to-75% bg-[length:200%_100%] [animation:shimmer_1.4s_linear_infinite] ${cls}"></span>`;
+    },
+
     meter(pct, tone = 'mauve', h = 'h-2') {
         return `<span class="block ${h} overflow-hidden rounded-full bg-surface0"><span class="block h-full rounded-full bg-${tone} transition-[width] duration-300" style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
     },
