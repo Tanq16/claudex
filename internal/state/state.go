@@ -1,12 +1,10 @@
 package state
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/tanq16/claudex/internal/fsutil"
 )
@@ -66,12 +64,5 @@ func Load(path string) (*State, error) {
 }
 
 func (s *State) Save(path string) error {
-	data, err := json.Marshal(s, jsontext.WithIndent("  "), json.Deterministic(true))
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(path, append(data, '\n'), 0o600)
+	return fsutil.WriteJSON(path, s)
 }

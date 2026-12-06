@@ -246,6 +246,10 @@ const ui = {
         </div>`;
     },
 
+    section(title, body, aside = '') {
+        return `<section><header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${title}</h3>${aside}</header>${body}</section>`;
+    },
+
     field(label, control, { hint = '', group = false } = {}) {
         const tag = group ? 'div' : 'label';
         return `<${tag} ${group ? `role="group" aria-label="${ui.esc(label)}"` : ''} class="flex min-w-0 flex-col gap-1.5"><span class="${ui.cls.label} px-1">${ui.esc(label)}</span>${control}${hint ? `<span class="px-1 text-xs text-overlay1">${hint}</span>` : ''}</${tag}>`;

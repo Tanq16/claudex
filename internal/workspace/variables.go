@@ -1,12 +1,10 @@
 package workspace
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 
 	"github.com/tanq16/claudex/internal/fsutil"
@@ -32,12 +30,5 @@ func LoadVariables(path string) (map[string]string, error) {
 }
 
 func SaveVariables(path string, vars map[string]string) error {
-	data, err := json.Marshal(vars, jsontext.WithIndent("  "), json.Deterministic(true))
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), configModes.dir); err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(path, append(data, '\n'), configModes.file)
+	return fsutil.WriteJSON(path, vars)
 }

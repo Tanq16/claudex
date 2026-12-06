@@ -26,11 +26,17 @@ The new-session dialog starts from an existing directory under the root, a new e
 
 A project's account is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
 
-A project page browses and renders the project's files, takes new files and uploads, runs shell commands in the project directory, and copies the conversation as Markdown. A file that `git status` reports as deleted shows in the tree in red, with any missing parent folders, and does not open. The page also holds restart, stop, Apply presets, and Clean, which [presets.md](presets.md) covers.
+A project page browses and renders the project's files, takes new files and uploads, runs shell commands in the project directory, and copies the conversation as Markdown. A file that `git status` reports as deleted shows in the tree in red, with any missing parent folders, and does not open. The page also holds restart, stop, Apply presets, and Clean, which [presets.md](presets.md) covers. Switching sessions from the header keeps the page's layout and reloads only the project's parts. Each project's open file, expanded folders, Chat or Preview pane, and chat scroll come back when its page opens again in the same tab.
 
 ## Chat
 
 A project page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, and other files go in through the file tree's Upload button. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`.
+
+## Terminal
+
+The Terminal page runs one login shell, `$SHELL -l`, in the home directory and shows it with xterm.js. Moving to another page keeps the shell running. A dropped connection ends it, and so does an hour spent on other pages. Opening the page again then starts a fresh shell. The button at the top right of the terminal stops the shell or starts a new one.
+
+The Machine panel beside the terminal shows the installed `claude` and `agy` versions, whether Claude is logged in, and the listening TCP ports with their processes. It reads them when it opens, and its login chip turns peach during the last week before the Claude login ends.
 
 ## Antigravity
 

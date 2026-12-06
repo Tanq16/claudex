@@ -14,7 +14,7 @@ ClaudeX is an opinionated companion for Claude Code. It runs chats across your C
 
 ## Security
 
-claudex has no authentication. Anyone who reaches its port can run shell commands in your project directories and drive every session. It binds to `127.0.0.1` by default, so put an authenticating reverse proxy in front before exposing it.
+claudex has no authentication. Anyone who reaches its port gets a login shell as the user running claudex and can drive every session. It binds to `127.0.0.1` by default, so put an authenticating reverse proxy in front before exposing it.
 
 ## Features
 
@@ -63,6 +63,12 @@ And kept deliberately small:
 | Desktop | Mobile |
 | :---: | :---: |
 | <img src=".github/assets/chat-desktop.png" alt="Chat desktop" width="100%" /> | <img src=".github/assets/chat-mobile.png" alt="Chat mobile" width="100%" /> |
+
+### Terminal
+
+| Desktop | Mobile |
+| :---: | :---: |
+| <img src=".github/assets/terminal-desktop.png" alt="Terminal desktop" width="100%" /> | <img src=".github/assets/terminal-mobile.png" alt="Terminal mobile" width="100%" /> |
 
 ### Settings
 

@@ -90,6 +90,7 @@ const api = (() => {
             return send(`${project(name)}/upload${overwrite ? '?overwrite=1' : ''}`, form, onProgress);
         },
 
+        machine: () => get('/api/machine'),
         agyModels: () => get('/api/agy/models'),
         agyApplyDefaults: () => post('/api/agy/apply-defaults'),
 

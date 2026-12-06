@@ -1,0 +1,222 @@
+const term = {
+    xterm: null,
+    ready: null,
+    fit: null,
+    frame: null,
+    ws: null,
+    alive: false,
+    epoch: 0,
+    font: 14,
+    altBase: {
+        Minus: '-_', Equal: '=+', BracketLeft: '[{', BracketRight: ']}', Backslash: '\\|', Semicolon: ';:', Quote: '\'"', Backquote: '`~', Comma: ',<', Period: '.>', Slash: '/?',
+        Digit1: '1!', Digit2: '2@', Digit3: '3#', Digit4: '4$', Digit5: '5%', Digit6: '6^', Digit7: '7&', Digit8: '8*', Digit9: '9(', Digit0: '0)',
+    },
+
+    palette() {
+        const css = getComputedStyle(document.documentElement);
+        const v = (n) => css.getPropertyValue(`--ctp-${n}`).trim();
+        return {
+            background: v('crust'),
+            foreground: v('text'),
+            cursor: v('mauve'),
+            cursorAccent: v('crust'),
+            selectionBackground: `${v('mauve')}59`,
+            selectionInactiveBackground: `${v('overlay0')}40`,
+            scrollbarSliderBackground: `${v('overlay0')}99`,
+            scrollbarSliderHoverBackground: v('overlay1'),
+            scrollbarSliderActiveBackground: v('overlay1'),
+            black: v('surface1'),
+            red: v('red'),
+            green: v('green'),
+            yellow: v('yellow'),
+            blue: v('blue'),
+            magenta: v('pink'),
+            cyan: v('teal'),
+            white: v('subtext0'),
+            brightBlack: v('surface2'),
+            brightRed: v('maroon'),
+            brightGreen: v('green'),
+            brightYellow: v('peach'),
+            brightBlue: v('sapphire'),
+            brightMagenta: v('mauve'),
+            brightCyan: v('sky'),
+            brightWhite: v('subtext1'),
+        };
+    },
+
+    async create() {
+        await document.fonts.load(`${term.font}px "JetBrains Mono"`);
+        const frame = document.createElement('section');
+        frame.className = 'relative h-full overflow-hidden rounded-3xl bg-crust ring-1 ring-surface0';
+        frame.innerHTML = `
+            <div class="absolute inset-0 py-3 pr-1.5 pl-4"><div data-term-host data-cursor="text" class="size-full text-[14px]"></div></div>
+            <div data-term-controls class="absolute top-3 right-3 z-10 flex gap-0.5 rounded-full bg-mantle p-1 ring-1 ring-surface0"></div>`;
+        term.frame = frame;
+
+        const x = new Terminal({
+            fontFamily: '"JetBrains Mono", monospace',
+            fontSize: term.font,
+            lineHeight: 1.2,
+            cursorStyle: 'bar',
+            cursorWidth: 2,
+            cursorBlink: false,
+            scrollback: 5000,
+            drawBoldTextInBrightColors: false,
+            macOptionIsMeta: true,
+            macOptionClickForcesSelection: true,
+            rescaleOverlappingGlyphs: true,
+            allowProposedApi: true,
+            minimumContrastRatio: 1,
+            theme: term.palette(),
+        });
+        term.xterm = x;
+        term.fit = new FitAddon.FitAddon();
+        x.loadAddon(term.fit);
+        x.loadAddon(new Unicode11Addon.Unicode11Addon());
+        x.unicode.activeVersion = '11';
+        x.loadAddon(new WebLinksAddon.WebLinksAddon());
+        x.loadAddon(new ClipboardAddon.ClipboardAddon(undefined, {
+            readText: () => '',
+            writeText: async (_, text) => {
+                const focused = x.textarea === document.activeElement;
+                await ui.copy(text);
+                if (focused) x.focus();
+            },
+        }));
+        for (const osc of [10, 11, 12]) x.parser.registerOscHandler(osc, (data) => data !== '?');
+        x.parser.registerCsiHandler({ intermediates: ' ', final: 'q' }, (params) => {
+            const p = typeof params[0] === 'number' ? params[0] : 0;
+            x.options.cursorStyle = p === 0 || p >= 5 ? 'bar' : p <= 2 ? 'block' : 'underline';
+            x.options.cursorBlink = false;
+            return true;
+        });
+
+        x.open(frame.querySelector('[data-term-host]'));
+        try {
+            const gl = new WebglAddon.WebglAddon();
+            gl.onContextLoss(() => gl.dispose());
+            x.loadAddon(gl);
+        } catch {}
+        x.onData((data) => term.send({ t: 'input', data, e: term.epoch }));
+        x.onResize(({ cols, rows }) => term.send({ t: 'resize', cols, rows, e: term.epoch }));
+        x.attachCustomKeyEventHandler((e) => {
+            if (e.type !== 'keydown' || !e.altKey || e.ctrlKey || e.metaKey) return true;
+            const letter = /^Key([A-Z])$/.exec(e.code);
+            const k = letter ? (e.shiftKey ? letter[1] : letter[1].toLowerCase()) : term.altBase[e.code]?.[e.shiftKey ? 1 : 0];
+            if (!k) return true;
+            e.preventDefault();
+            term.send({ t: 'input', data: `\x1b${k}`, e: term.epoch });
+            return false;
+        });
+        term.bar(frame);
+        new ResizeObserver(() => requestAnimationFrame(() => term.frame.isConnected && term.fit.fit())).observe(frame);
+        term.controls();
+        term.connect();
+    },
+
+    send(msg) {
+        if (term.ws?.readyState === WebSocket.OPEN) term.ws.send(JSON.stringify(msg));
+    },
+
+    connect() {
+        const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal`);
+        ws.binaryType = 'arraybuffer';
+        term.ws = ws;
+        let beat;
+        ws.addEventListener('open', () => {
+            beat = setInterval(() => term.send({ t: 'hb' }), 30000);
+            term.start();
+        });
+        ws.addEventListener('message', (e) => {
+            if (e.data instanceof ArrayBuffer) {
+                term.xterm.write(new Uint8Array(e.data));
+                return;
+            }
+            const msg = JSON.parse(e.data);
+            if (msg.t === 'started') term.started(msg.epoch);
+            else if (msg.t === 'exited') term.ended(msg.epoch);
+            else if (msg.t === 'error') ui.toast(msg.msg, { tone: 'red', icon: 'circle-alert' });
+        });
+        ws.addEventListener('close', () => {
+            clearInterval(beat);
+            if (term.ws !== ws) return;
+            term.ws = null;
+            if (term.alive) term.ended(term.epoch);
+        });
+    },
+
+    start() {
+        if (!term.ws) return term.connect();
+        if (term.frame.isConnected) term.fit.fit();
+        term.send({ t: 'start', cols: term.xterm.cols, rows: term.xterm.rows });
+    },
+
+    started(epoch) {
+        term.epoch = epoch;
+        term.alive = true;
+        term.xterm.reset();
+        term.xterm.write('\x1b[?25h');
+        term.send({ t: 'resize', cols: term.xterm.cols, rows: term.xterm.rows, e: epoch });
+        term.controls();
+        if (term.frame.isConnected) term.xterm.focus();
+    },
+
+    ended(epoch) {
+        term.epoch = epoch;
+        term.alive = false;
+        term.xterm.write('\x1b[0m\r\n\x1b[2m[session ended]\x1b[0m\r\n\x1b[?25l');
+        term.xterm.scrollToBottom();
+        term.controls();
+    },
+
+    controls() {
+        const host = term.frame.querySelector('[data-term-controls]');
+        host.innerHTML = `<span class="md:hidden">${ui.iconButton('server', { tip: 'Machine', size: 'sm', action: 'term-machine', attrs: 'data-tip-side="left"' })}</span>${term.alive
+            ? ui.iconButton('square', { tip: 'Stop session', size: 'sm', variant: 'danger', action: 'term-stop', attrs: 'data-tip-side="left"' })
+            : ui.iconButton('play', { tip: 'Start session', size: 'sm', variant: 'primary', action: 'term-start', attrs: 'data-tip-side="left"' })}`;
+        ui.icons(host);
+        ui.cursor.resolveAt();
+    },
+
+    bar(frame) {
+        let timer;
+        let held = false;
+        let touched = 0;
+        const rail = () => frame.querySelector('.xterm-scrollable-element > .scrollbar.vertical');
+        const hide = () => {
+            if (held || rail()?.matches(':hover')) {
+                timer = setTimeout(hide, 900);
+                return;
+            }
+            frame.dataset.bar = 'off';
+        };
+        const show = () => {
+            frame.dataset.bar = 'on';
+            clearTimeout(timer);
+            timer = setTimeout(hide, 900);
+        };
+        frame.dataset.bar = 'off';
+        frame.addEventListener('pointerenter', show);
+        frame.addEventListener('pointermove', (e) => {
+            if (frame.getBoundingClientRect().right - e.clientX < 24) show();
+        });
+        frame.addEventListener('wheel', () => { touched = performance.now(); }, { capture: true, passive: true });
+        frame.addEventListener('keydown', () => { touched = performance.now(); }, true);
+        frame.addEventListener('pointerdown', (e) => {
+            if (!e.target.closest('.scrollbar')) return;
+            held = true;
+            show();
+        }, true);
+        window.addEventListener('pointerup', () => {
+            if (!held) return;
+            held = false;
+            show();
+        });
+        term.xterm.onScroll(() => {
+            if (performance.now() - touched < 1000) show();
+        });
+    },
+};
+
+ui.on('term-stop', () => term.send({ t: 'stop' }));
+ui.on('term-start', () => term.start());

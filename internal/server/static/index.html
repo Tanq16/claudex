@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="overscroll-x-none">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="/static/css/inter.css">
     <link rel="stylesheet" href="/static/css/google-sans.css">
     <link rel="stylesheet" href="/static/css/jetbrains-mono.css">
+    <link rel="stylesheet" href="/static/css/xterm.css">
     <link rel="stylesheet" href="/static/fontawesome/css/all.min.css">
 
     <script src="/static/js/lucide.min.js"></script>
@@ -48,6 +49,12 @@
       @keyframes toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
       @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
       @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+      .xterm { --vscode-scrollbar-shadow: transparent; }
+      .xterm .xterm-scrollable-element > .scrollbar.vertical { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s !important; }
+      [data-bar="on"] .xterm .xterm-scrollable-element > .scrollbar.vertical { opacity: 1 !important; pointer-events: auto !important; }
+      .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider { width: 6px !important; left: 4px !important; border-radius: 9999px; transition: width .3s, left .3s, background-color .3s; }
+      .xterm .xterm-scrollable-element > .scrollbar.vertical:hover > .slider { width: 8px !important; left: 3px !important; }
 
       .markdown-body { color: var(--ctp-subtext0); line-height: 1.7; font-size: 15px; }
       .markdown-body > :first-child { margin-top: 0; }
@@ -199,6 +206,13 @@
     <div id="layer-root"></div>
 
     <script src="/static/ui.js"></script>
+    <script src="/static/js/xterm.js"></script>
+    <script src="/static/js/addon-webgl.js"></script>
+    <script src="/static/js/addon-fit.js"></script>
+    <script src="/static/js/addon-clipboard.js"></script>
+    <script src="/static/js/addon-web-links.js"></script>
+    <script src="/static/js/addon-unicode11.js"></script>
+    <script src="/static/terminal.js"></script>
     <script src="/static/app.js"></script>
     <script src="/static/api.js"></script>
     <script src="/static/live.js"></script>
@@ -206,6 +220,7 @@
     <script src="/static/views/new-session.js"></script>
     <script src="/static/views/chat.js"></script>
     <script src="/static/views/shell.js"></script>
+    <script src="/static/views/terminal.js"></script>
     <script src="/static/views/project.js"></script>
     <script src="/static/views/settings.js"></script>
     <script>

@@ -20,11 +20,10 @@ var ErrClosing = errors.New("claudex is shutting down")
 var noSession = []byte(`{"session":null,"init":null,"events":[]}`)
 
 type Summary struct {
-	State     string `json:"state"`
-	Turn      bool   `json:"turn"`
-	Pending   int    `json:"pending"`
-	Epoch     string `json:"epoch"`
-	StartedAt int64  `json:"startedAt"`
+	State   string `json:"state"`
+	Turn    bool   `json:"turn"`
+	Pending int    `json:"pending"`
+	Epoch   string `json:"epoch"`
 }
 
 type Anchor struct {
@@ -168,7 +167,7 @@ func (h *Host) Summary() map[string]Summary {
 	out := map[string]Summary{}
 	for name, s := range h.list() {
 		s.mu.Lock()
-		out[name] = Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, StartedAt: s.startedAt.UnixMilli()}
+		out[name] = Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch}
 		s.mu.Unlock()
 	}
 	return out
@@ -271,7 +270,7 @@ func (s *Session) subscribe(cursor string) *Subscription {
 }
 
 func (s *Session) resetLocked() []byte {
-	snap, _ := json.Marshal(s.snapshotLocked(), lenient)
+	snap, _ := json.Marshal(s.r.public(), lenient)
 	var b bytes.Buffer
 	b.WriteString(`{"session":`)
 	b.Write(snap)
@@ -321,7 +320,7 @@ func (sub *Subscription) Snapshot() ([]byte, bool) {
 		return nil, false
 	}
 	sub.version = s.version
-	data, err := json.Marshal(s.snapshotLocked(), lenient)
+	data, err := json.Marshal(s.r.public(), lenient)
 	return data, err == nil
 }
 

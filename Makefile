@@ -1,4 +1,4 @@
-.PHONY: help assets verify-assets font fontawesome pdfjs clean build build-for build-all version
+.PHONY: help assets verify-assets font fontawesome pdfjs xterm clean build build-for build-all version
 
 APP_NAME := claudex
 
@@ -14,6 +14,8 @@ HIGHLIGHTJS_VERSION := 11.12.0
 DOMPURIFY_VERSION   := 3.5.0
 MERMAID_VERSION     := 12.3.0
 PDFJS_VERSION       := 6.5.438
+XTERM_VERSION       := 6.0.0
+XTERM_ADDONS        := webgl:0.19.0 fit:0.11.0 clipboard:0.2.0 web-links:0.12.0 unicode11:0.9.0
 
 STATIC_DIR := internal/server/static
 JS_DIR     := $(STATIC_DIR)/js
@@ -56,6 +58,7 @@ $(STAMP): $(MAKEFILE_LIST)
 	@curl -sfL "https://cdn.jsdelivr.net/npm/mermaid@$(MERMAID_VERSION)/dist/mermaid.min.js" -o "$(JS_DIR)/mermaid.min.js"
 	@$(MAKE) --no-print-directory fontawesome
 	@$(MAKE) --no-print-directory pdfjs
+	@$(MAKE) --no-print-directory xterm
 	@$(MAKE) --no-print-directory font FAMILY="Inter" SLUG=inter WEIGHTS="400;500;600;700"
 	@$(MAKE) --no-print-directory font FAMILY="Google+Sans" SLUG=google-sans WEIGHTS="400;500;700"
 	@$(MAKE) --no-print-directory font FAMILY="JetBrains+Mono" SLUG=jetbrains-mono WEIGHTS="400;700"
@@ -94,6 +97,13 @@ pdfjs:
 	@mkdir -p $(PDFJS_DIR)/build $(PDFJS_DIR)/web/images $(PDFJS_DIR)/wasm
 	@set -e; for f in build/pdf.min.mjs build/pdf.worker.min.mjs web/pdf_viewer.mjs web/pdf_viewer.css web/images/loading-icon.gif wasm/openjpeg.wasm wasm/jbig2.wasm wasm/qcms_bg.wasm; do \
 	  curl -sfL "https://cdn.jsdelivr.net/npm/pdfjs-dist@$(PDFJS_VERSION)/$$f" -o "$(PDFJS_DIR)/$$f"; \
+	done
+
+xterm:
+	@curl -sfL "https://cdn.jsdelivr.net/npm/@xterm/xterm@$(XTERM_VERSION)/lib/xterm.js" -o "$(JS_DIR)/xterm.js"
+	@curl -sfL "https://cdn.jsdelivr.net/npm/@xterm/xterm@$(XTERM_VERSION)/css/xterm.css" -o "$(CSS_DIR)/xterm.css"
+	@set -e; for a in $(XTERM_ADDONS); do \
+	  curl -sfL "https://cdn.jsdelivr.net/npm/@xterm/addon-$${a%%:*}@$${a##*:}/lib/addon-$${a%%:*}.js" -o "$(JS_DIR)/addon-$${a%%:*}.js"; \
 	done
 
 verify-assets: ## Fail early if the embedded tree is missing an asset

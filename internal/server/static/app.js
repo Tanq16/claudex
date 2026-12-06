@@ -27,6 +27,15 @@ const app = {
         window.addEventListener('drop', (e) => {
             if (files(e)) e.preventDefault();
         });
+        // WebKit ignores overscroll-behavior for history swipes (webkit.org/b/240183) and starts one only from a wheel event the page leaves unhandled.
+        document.addEventListener('wheel', (e) => {
+            if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+            for (let n = e.target; n instanceof Element; n = n.parentElement) {
+                const room = e.deltaX < 0 ? n.scrollLeft > 0 : n.scrollWidth - n.clientWidth - n.scrollLeft > 1;
+                if (room && /auto|scroll/.test(getComputedStyle(n).overflowX)) return;
+            }
+            e.preventDefault();
+        }, { passive: false });
         app.renderNav();
         live.start();
         window.addEventListener('hashchange', () => app.route());
@@ -69,9 +78,15 @@ const app = {
 
     route() {
         const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
-        const name = { project: 'project', settings: 'settings' }[parts[0]] || 'dashboard';
+        const name = { project: 'project', settings: 'settings', terminal: 'terminal' }[parts[0]] || 'dashboard';
         ui.popover.close();
         ui.tooltip.hide();
+        if (name === app.current && views[name].swap) {
+            app.params = parts.slice(1);
+            views[name].swap(app.params);
+            app.renderNav();
+            return;
+        }
         views[app.current]?.unmount?.();
         app.current = name;
         app.params = parts.slice(1);
@@ -91,6 +106,7 @@ const app = {
     renderNav() {
         const links = [
             { name: 'dashboard', hash: '#/', icon: 'layout-dashboard', label: 'Dashboard' },
+            { name: 'terminal', hash: '#/terminal', icon: 'square-terminal', label: 'Terminal' },
             { name: 'settings', hash: '#/settings', icon: 'settings-2', label: 'Settings' },
         ];
         const navLinks = document.getElementById('nav-links');

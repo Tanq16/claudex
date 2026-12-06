@@ -67,14 +67,7 @@ func LoadDefaults(path string) (*Defaults, error) {
 }
 
 func (d *Defaults) Save(path string) error {
-	data, err := json.Marshal(d, jsontext.WithIndent("  "), json.Deterministic(true))
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(path, append(data, '\n'), 0o600)
+	return fsutil.WriteJSON(path, d)
 }
 
 func (d *Defaults) Set(key string, value any) error {
