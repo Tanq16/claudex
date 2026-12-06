@@ -1,6 +1,8 @@
 (() => {
     let S = null;
+    let poll = 0;
     const holds = new Set();
+    const memory = new Map();
 
     const PDFJS = '/static/js/pdfjs';
 
@@ -465,7 +467,7 @@
         row?.focus();
     };
 
-    const openFile = async (path) => {
+    const openFile = async (path, show = true) => {
         if (!path) {
             S.selected = null;
             S.file = null;
@@ -475,7 +477,8 @@
         }
         S.selected = path;
         S.folder = dirname(path);
-        showPane('file');
+        if (show) showPane('file');
+        else renderPaneSwitch();
         expandTo(path);
         markSelected();
         if (S.tier === 'mobile') setDrawer(false);
@@ -898,7 +901,7 @@
     };
 
     const mountCenter = () => {
-        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon });
+        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon }, S.restore?.chat);
         renderPaneSwitch();
         const content = $('[data-p-content]');
         content.addEventListener('click', markdownLinks);
@@ -932,7 +935,7 @@
                     <aside data-p-tree aria-label="Files" class="${treeCls}" ${mobile ? 'style="transform:translateX(calc(-100% - 1.5rem))"' : ''}>
                         <header class="flex h-14 shrink-0 items-center gap-0.5 pr-2 md:h-16 ${mobile ? 'pl-5' : 'pl-2'}">
                             ${mobile ? '' : panelBtn('panel-left-close', 'Hide files', 'project-toggle-tree')}
-                            <h2 data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-text">${ui.esc(p.name)}</h2>
+                            <h2 data-p-title data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-text">${ui.esc(p.name)}</h2>
                             ${mobile ? panelBtn('x', 'Close', 'project-drawer-close') : ''}
                         </header>
                         <div class="flex shrink-0 flex-wrap items-center justify-center gap-1 pb-3 ${mobile ? 'px-5' : 'px-2'}">
@@ -1023,19 +1026,68 @@
             renderViewer(true);
         });
         readerPage(root);
+        ui.icons(S.el);
+        fill();
+    };
+
+    const fill = () => {
         mountCenter();
         renderSession();
         renderGit();
         loadGit();
-        ui.icons(S.el);
         if (S.tree) {
             renderTree();
             renderViewer(false);
             showPane(S.pane);
-        } else {
-            renderViewer(true);
-            loadTree();
+            return;
         }
+        const m = S.restore;
+        S.restore = null;
+        renderViewer(true);
+        loadTree();
+        if (m) restoreView(m);
+    };
+
+    const restoreView = async (m) => {
+        const cur = S;
+        await cur.treeLoad;
+        if (S !== cur || !m.selected) return;
+        const node = await findNode(m.selected);
+        if (S !== cur || !node || node.type === 'dir') return;
+        openFile(m.selected, m.pane === 'file');
+    };
+
+    const remember = () => {
+        if (S.name) memory.set(S.name, { selected: S.selected, expanded: new Set(S.expanded), pane: S.pane, chat: views.chat.scrollMark() });
+    };
+
+    const fresh = (el, name) => {
+        const m = memory.get(name);
+        return {
+            el,
+            name,
+            tier: null,
+            tree: null,
+            index: new Map(),
+            expanded: new Set(m?.expanded),
+            selected: null,
+            folder: '',
+            file: null,
+            mode: 'rendered',
+            loading: false,
+            busy: null,
+            panels: {},
+            drawer: false,
+            dragDepth: 0,
+            headings: [],
+            sheet: null,
+            pane: 'chat',
+            git: null,
+            treeSeq: 0,
+            refreshing: false,
+            refreshAgain: false,
+            restore: m ?? null,
+        };
     };
 
     const treeKeys = (e) => {
@@ -1527,34 +1579,11 @@
 
     views.project = {
         mount(el, params) {
-            S = {
-                el,
-                name: params[0] || '',
-                tier: null,
-                tree: null,
-                index: new Map(),
-                expanded: new Set(),
-                selected: null,
-                folder: '',
-                file: null,
-                mode: 'rendered',
-                loading: false,
-                busy: null,
-                panels: {},
-                drawer: false,
-                dragDepth: 0,
-                headings: [],
-                sheet: null,
-                pane: 'chat',
-                git: null,
-                treeSeq: 0,
-                refreshing: false,
-                refreshAgain: false,
-                poll: setInterval(() => {
-                    if (document.visibilityState !== 'visible') return;
-                    loadGit();
-                }, 60000),
-            };
+            S = fresh(el, params[0] || '');
+            poll = setInterval(() => {
+                if (document.visibilityState !== 'visible') return;
+                loadGit();
+            }, 60000);
             document.addEventListener('dragenter', onDragEnter);
             document.addEventListener('dragover', onDragOver);
             document.addEventListener('dragleave', onDragLeave);
@@ -1562,6 +1591,29 @@
             document.addEventListener('keydown', onKey);
             mqs.forEach((q) => q.addEventListener('change', onMedia));
             render();
+        },
+
+        swap(params) {
+            const prev = S;
+            remember();
+            holds.forEach((release) => release());
+            reader.close();
+            prev.sheet?.close();
+            S = fresh(prev.el, params[0] || '');
+            S.mode = prev.mode;
+            const p = project();
+            const title = $('[data-p-title]');
+            if (!p || !title) return render();
+            S.tier = prev.tier;
+            S.panels = prev.panels;
+            setDrawer(false);
+            title.textContent = p.name;
+            title.dataset.tip = p.dir;
+            const list = $('[data-p-tree-list]');
+            list.replaceChildren();
+            list.scrollTop = 0;
+            $('[data-p-center]').innerHTML = centerHtml();
+            fill();
         },
 
         async update() {
@@ -1596,13 +1648,14 @@
         },
 
         unmount() {
+            remember();
             document.removeEventListener('dragenter', onDragEnter);
             document.removeEventListener('dragover', onDragOver);
             document.removeEventListener('dragleave', onDragLeave);
             document.removeEventListener('drop', onDrop);
             document.removeEventListener('keydown', onKey);
             mqs.forEach((q) => q.removeEventListener('change', onMedia));
-            clearInterval(S.poll);
+            clearInterval(poll);
             holds.forEach((release) => release());
             reader.close();
             views.chat.unmount();

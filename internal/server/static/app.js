@@ -72,6 +72,12 @@ const app = {
         const name = { project: 'project', settings: 'settings', terminal: 'terminal' }[parts[0]] || 'dashboard';
         ui.popover.close();
         ui.tooltip.hide();
+        if (name === app.current && views[name].swap) {
+            app.params = parts.slice(1);
+            views[name].swap(app.params);
+            app.renderNav();
+            return;
+        }
         views[app.current]?.unmount?.();
         app.current = name;
         app.params = parts.slice(1);

@@ -163,7 +163,7 @@ views.chat = (() => {
             </div>
         </footer>`;
 
-    function mount(pane, name, hooks = {}) {
+    function mount(pane, name, hooks = {}, kept = null) {
         unmount();
         C = {
             name,
@@ -186,8 +186,9 @@ views.chat = (() => {
             initRetry: null,
             stateKey: null,
             tailing: new Set(),
-            stick: true,
+            stick: kept == null,
             top: 0,
+            kept,
             ...transcript(),
         };
         C.log.innerHTML = `<li data-chat-empty class="flex items-center justify-center gap-2 py-16 text-sm text-overlay1">${ui.spinner()}Loading the conversation</li>`;
@@ -416,6 +417,13 @@ views.chat = (() => {
             batch.forEach((li) => md.mermaid(li));
             await frame();
             if (cur !== C) return;
+        }
+        if (C.kept != null && C.pane.checkVisibility()) {
+            s.scrollTop = C.kept;
+            C.top = s.scrollTop;
+            C.stick = nearBottom();
+            C.kept = null;
+            jump();
         }
     };
 
@@ -2085,7 +2093,12 @@ views.chat = (() => {
         modes: MODES,
         efforts: EFFORTS,
         saveScroll() {
-            if (C) C.kept = nearBottom() ? null : C.scroller.scrollTop;
+            if (C?.loaded) C.kept = nearBottom() ? null : C.scroller.scrollTop;
+        },
+        scrollMark() {
+            if (!C) return null;
+            if (!C.loaded || !C.pane.checkVisibility()) return C.kept;
+            return nearBottom() ? null : C.scroller.scrollTop;
         },
         restoreScroll() {
             if (!C) return;

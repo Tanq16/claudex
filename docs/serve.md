@@ -26,7 +26,7 @@ The new-session dialog starts from an existing directory under the root, a new e
 
 A project's account is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
 
-A project page browses and renders the project's files, takes new files and uploads, runs shell commands in the project directory, and copies the conversation as Markdown. A file that `git status` reports as deleted shows in the tree in red, with any missing parent folders, and does not open. The page also holds restart, stop, Apply presets, and Clean, which [presets.md](presets.md) covers.
+A project page browses and renders the project's files, takes new files and uploads, runs shell commands in the project directory, and copies the conversation as Markdown. A file that `git status` reports as deleted shows in the tree in red, with any missing parent folders, and does not open. The page also holds restart, stop, Apply presets, and Clean, which [presets.md](presets.md) covers. Switching sessions from the header keeps the page's layout and reloads only the project's parts. Each project's open file, expanded folders, Chat or Preview pane, and chat scroll come back when its page opens again in the same tab.
 
 ## Chat
 
