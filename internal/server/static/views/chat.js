@@ -33,6 +33,8 @@ views.chat = (() => {
     const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
     const LIVE = new Set(['idle', 'running', 'requires_action']);
     const BUSY = new Set(['running', 'requires_action']);
+    const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
+    const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
     const TASK_KINDS = {
         local_agent: ['bot', 'Agent'],
         local_bash: ['terminal', 'Background command'],
@@ -561,16 +563,19 @@ views.chat = (() => {
         return [name, tag('command-args')].filter(Boolean).join(' ');
     };
 
+    const userKind = (t) => USER_KINDS.find(([start]) => t.startsWith(start))?.[1] || 'prompt';
+
     const prompt = (text, images, m, docs = []) => {
         const t = text.trimStart();
-        if (t.startsWith('<command-name>') || t.startsWith('<command-message>')) return userBubble(commandPrompt(t));
-        if (t.startsWith('<local-command-stdout>')) return commandTile(t.replace(/<\/?local-command-stdout>/g, '').trim());
-        if (t.startsWith('<local-command-caveat>') || t.startsWith('<system-reminder>')) return;
-        if (t.startsWith('<task-notification>')) {
+        const kind = userKind(t);
+        if (kind === 'command') return userBubble(commandPrompt(t));
+        if (kind === 'stdout') return commandTile(t.replace(/<\/?local-command-stdout>/g, '').trim());
+        if (kind === 'hidden') return;
+        if (kind === 'notification') {
             const summary = t.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.trim();
             return notice('bell', summary || 'A background task finished');
         }
-        if (t.startsWith('[Request interrupted')) return interrupted();
+        if (kind === 'interrupt') return interrupted();
         if (m.isCompactSummary) return notice('shrink', 'Conversation compacted');
         C.turn.interrupted = false;
         C.turn.tools = 0;
@@ -712,11 +717,6 @@ views.chat = (() => {
         if (C.todos.calls.has(c.tool_use_id)) return todoResult(m, c);
         const agent = C.agents.get(c.tool_use_id);
         if (agent) return agentResult(agent, m, c);
-        const wf = C.workflows.get(c.tool_use_id);
-        if (wf) {
-            wf.taskId ||= m.tool_use_result?.taskId || '';
-            return;
-        }
         const row = C.rows.get(c.tool_use_id);
         if (!row) return;
         const r = m.tool_use_result && typeof m.tool_use_result === 'object' ? m.tool_use_result : {};
@@ -862,12 +862,11 @@ views.chat = (() => {
             </header>
             <div data-wf-body class="mt-2 flex flex-col gap-2 empty:hidden"></div>
         </section></li>`);
-        C.workflows.set(block.id, { el: li, taskId: '', done: false, start });
+        C.workflows.set(block.id, { el: li, done: false });
         keepDown();
     };
 
     const workflowTask = (wf, m) => {
-        wf.taskId = m.task_id;
         if (m.description) wf.el.querySelector('[data-wf-title]').textContent = m.description;
         if (m.workflow_name) wf.el.querySelector('[data-wf-sub]').textContent = m.workflow_name;
         if (!wf.done) paint(wf.el.querySelector('[data-wf-stop]'), ui.iconButton('square', { tip: 'Stop workflow', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` }));
@@ -901,7 +900,7 @@ views.chat = (() => {
     const workflowDone = (wf, m) => {
         wf.done = true;
         workflowProgress(wf, m.workflow_progress);
-        const label = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] }[m.status] || ['Failed', 'red'];
+        const label = ENDED[m.status] || ['Failed', 'red'];
         paint(wf.el.querySelector('[data-wf-state]'), `${ui.chip(label[0], { tone: label[1] })}${m.usage?.duration_ms ? `<span>${fmt.dur(m.usage.duration_ms)}</span>` : ''}`);
         paint(wf.el.querySelector('[data-wf-stop]'), '');
         if (m.usage?.total_tokens) wf.el.querySelector('[data-wf-sub]').textContent = `${wf.el.querySelector('[data-wf-sub]').textContent.split(' · ')[0]} · ${fmt.tokens(m.usage.total_tokens)} tokens`;
@@ -926,7 +925,7 @@ views.chat = (() => {
     const bgDone = (card, status) => {
         if (!card.hasAttribute('data-live-task')) return;
         card.removeAttribute('data-live-task');
-        const label = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] }[status] || ['Failed', 'red'];
+        const label = ENDED[status] || ['Failed', 'red'];
         const start = Number(card.querySelector('[data-bg-state] [data-start]')?.dataset.start || 0);
         paint(card.querySelector('[data-bg-state]'), `${ui.chip(label[0], { tone: label[1] })}${start ? `<span>${fmt.dur((C.replaying ? C.lastTs : Date.now()) - start)}</span>` : ''}`);
         card.querySelector('[data-bg-stop]').remove();
@@ -1098,12 +1097,10 @@ views.chat = (() => {
             notice('shrink', meta.pre_tokens ? `Compacted ${fmt.tokens(meta.pre_tokens)} to ${fmt.tokens(meta.post_tokens || 0)}` : 'Compacted');
         },
         task_started(m) {
-            C.tasks.set(m.task_id, { type: m.task_type, description: m.description, toolUseId: m.tool_use_id });
+            C.tasks.set(m.task_id, { description: m.description });
             if (m.task_type === 'local_bash' && m.is_backgrounded !== false) bgStart(m);
             const wf = C.workflows.get(m.tool_use_id);
             if (wf) workflowTask(wf, m);
-            const a = C.agents.get(m.tool_use_id);
-            if (a) a.taskId = m.task_id;
         },
         task_progress(m) {
             const a = C.agents.get(m.tool_use_id);
@@ -1565,7 +1562,7 @@ views.chat = (() => {
     const saveBox = (name) => {
         const b = boxOf(name);
         try {
-            if (b.items.length) localStorage.setItem(boxKey(name), JSON.stringify({ held: b.held, items: b.items.map(({ id, text }) => ({ id, text })) }));
+            if (b.items.length) localStorage.setItem(boxKey(name), JSON.stringify({ held: b.held, items: b.items.map(({ id, text, tab }) => ({ id, text, tab })) }));
             else localStorage.removeItem(boxKey(name));
         } catch {}
         if (C?.name !== name) return;
@@ -1909,8 +1906,9 @@ views.chat = (() => {
         const content = m.message?.content;
         if (Array.isArray(content) && content.some((c) => c.type === 'tool_result')) return '';
         const t = textOf(content).trim();
-        if (!t || t.startsWith('[Request interrupted') || /^<(local-command-stdout|local-command-caveat|task-notification|system-reminder)>/.test(t)) return '';
-        return t.startsWith('<command-name>') || t.startsWith('<command-message>') ? commandPrompt(t) : t;
+        const kind = userKind(t);
+        if (kind === 'command') return commandPrompt(t);
+        return kind === 'prompt' ? t : '';
     };
 
     const conversationOf = (messages) => {
@@ -2082,7 +2080,6 @@ views.chat = (() => {
         copySession,
         modes: MODES,
         efforts: EFFORTS,
-        snapshot: (name) => (C?.name === name && C.loaded ? C.snap : null),
         saveScroll() {
             if (C) C.kept = nearBottom() ? null : C.scroller.scrollTop;
         },
