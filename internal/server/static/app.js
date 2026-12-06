@@ -27,6 +27,15 @@ const app = {
         window.addEventListener('drop', (e) => {
             if (files(e)) e.preventDefault();
         });
+        // WebKit ignores overscroll-behavior for history swipes (webkit.org/b/240183) and starts one only from a wheel event the page leaves unhandled.
+        document.addEventListener('wheel', (e) => {
+            if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+            for (let n = e.target; n instanceof Element; n = n.parentElement) {
+                const room = e.deltaX < 0 ? n.scrollLeft > 0 : n.scrollWidth - n.clientWidth - n.scrollLeft > 1;
+                if (room && /auto|scroll/.test(getComputedStyle(n).overflowX)) return;
+            }
+            e.preventDefault();
+        }, { passive: false });
         app.renderNav();
         live.start();
         window.addEventListener('hashchange', () => app.route());
