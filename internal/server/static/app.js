@@ -69,7 +69,7 @@ const app = {
 
     route() {
         const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
-        const name = { project: 'project', settings: 'settings' }[parts[0]] || 'dashboard';
+        const name = { project: 'project', settings: 'settings', terminal: 'terminal' }[parts[0]] || 'dashboard';
         ui.popover.close();
         ui.tooltip.hide();
         views[app.current]?.unmount?.();
@@ -91,6 +91,7 @@ const app = {
     renderNav() {
         const links = [
             { name: 'dashboard', hash: '#/', icon: 'layout-dashboard', label: 'Dashboard' },
+            { name: 'terminal', hash: '#/terminal', icon: 'square-terminal', label: 'Terminal' },
             { name: 'settings', hash: '#/settings', icon: 'settings-2', label: 'Settings' },
         ];
         const navLinks = document.getElementById('nav-links');

@@ -182,6 +182,8 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/projects/{name}/files", s.api(s.handleCreateFile))
 	s.mux.HandleFunc("POST /api/projects/{name}/upload", s.api(s.handleUpload))
 
+	s.mux.HandleFunc("GET /api/terminal", s.handleTerminal)
+	s.mux.HandleFunc("GET /api/machine", s.api(s.handleMachine))
 	s.mux.HandleFunc("GET /api/agy/models", s.api(s.handleAgyModels))
 	s.mux.HandleFunc("POST /api/agy/apply-defaults", s.api(s.handleAgyApplyDefaults))
 	s.mux.HandleFunc("GET /api/settings", s.api(s.handleSettings))

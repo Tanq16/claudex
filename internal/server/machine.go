@@ -1,0 +1,70 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os/exec"
+	"sync"
+	"time"
+
+	"github.com/tanq16/claudex/internal/accounts"
+	"github.com/tanq16/claudex/internal/agy"
+	"github.com/tanq16/claudex/internal/machine"
+)
+
+type agentStatus struct {
+	Version string         `json:"version,omitzero"`
+	Missing bool           `json:"missing,omitzero"`
+	Error   string         `json:"error,omitzero"`
+	Login   *machine.Login `json:"login,omitzero"`
+}
+
+type machineView struct {
+	Ports      []machine.Port `json:"ports"`
+	PortsError string         `json:"portsError,omitzero"`
+	Claude     agentStatus    `json:"claude"`
+	Agy        agentStatus    `json:"agy"`
+}
+
+func (s *Server) handleMachine(r *http.Request) (any, error) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	var v machineView
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		ports, err := machine.Ports(ctx)
+		if err != nil {
+			slog.Warn("failed to list listening ports", "err", err)
+			v.PortsError = "lsof could not list the listening ports"
+		}
+		v.Ports = ports
+	})
+	wg.Go(func() { v.Claude = agentVersion(ctx, "claude") })
+	wg.Go(func() { v.Agy = agentVersion(ctx, agy.Binary) })
+	var login machine.Login
+	var loginErr error
+	wg.Go(func() { login, loginErr = machine.ClaudeLogin(ctx, accounts.Env(s.defaultAccount, s.defaultAccount)) })
+	wg.Wait()
+	if v.Claude.Version != "" {
+		if loginErr != nil {
+			slog.Warn("failed to read the claude login state", "err", loginErr)
+		} else {
+			v.Claude.Login = &login
+		}
+	}
+	return v, nil
+}
+
+func agentVersion(ctx context.Context, bin string) agentStatus {
+	version, err := machine.Version(ctx, bin)
+	if errors.Is(err, exec.ErrNotFound) {
+		return agentStatus{Missing: true}
+	}
+	if err != nil {
+		slog.Warn("failed to read an agent version", "bin", bin, "err", err)
+		return agentStatus{Error: bin + " --version failed"}
+	}
+	return agentStatus{Version: version}
+}
