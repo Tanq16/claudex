@@ -500,6 +500,10 @@ views.chat = (() => {
 
     const scrollDown = () => {
         if (C.replaying) return;
+        if (document.visibilityState !== 'visible') {
+            C.scroller.scrollTop = C.scroller.scrollHeight;
+            return;
+        }
         const cur = C;
         requestAnimationFrame(() => {
             if (C === cur) C.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' });
