@@ -192,11 +192,11 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 			PermissionMode: cmp.Or(strings.TrimSpace(req.PermissionMode), last.PermissionMode),
 		},
 	}
-	st.Projects[dir] = p
-	if err := s.saveState(st); err != nil {
+	if err := s.startAttached(req.Name, dir, p, req.Continue); err != nil {
 		return nil, err
 	}
-	if err := s.startAttached(req.Name, dir, p, req.Continue); err != nil {
+	st.Projects[dir] = p
+	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
 	slog.Info("session started", "project", req.Name, "agent", cmp.Or(agent, "claude"), "continue", req.Continue)
