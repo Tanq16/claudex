@@ -329,6 +329,7 @@ views.newSession = (() => {
             if (!r) return;
             r.innerHTML = html;
             ui.icons(r);
+            ui.cursor.resolveAt();
         };
 
         const nameInput = () => (s.source === 'existing' ? null : el.querySelector(`[data-name="ns-${s.source}-name"]`));

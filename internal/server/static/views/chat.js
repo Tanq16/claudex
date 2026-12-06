@@ -89,7 +89,16 @@ views.chat = (() => {
         el._html = html;
         el.innerHTML = html;
         ui.icons(el);
+        resolveCursor();
         return el;
+    };
+
+    let resolving = 0;
+    const resolveCursor = () => {
+        resolving ||= requestAnimationFrame(() => {
+            resolving = 0;
+            ui.cursor.resolveAt();
+        });
     };
 
     const parseId = (id) => {

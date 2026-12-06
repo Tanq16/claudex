@@ -257,6 +257,7 @@ views.settings = (() => {
         if (!host) return render();
         host.innerHTML = keysView(s.defaults);
         ui.icons(host);
+        ui.cursor.resolveAt();
     };
 
     const remoteCard = (p) => {

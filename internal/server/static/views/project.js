@@ -367,6 +367,7 @@
         ui.icons(ul);
         ul.scrollTop = top;
         ensureTabStop();
+        ui.cursor.resolveAt();
     };
 
     const sameRow = (a, b) => ['kind', 'target', 'ignored', 'change', 'deleted'].every((k) => a[k] === b[k]);
@@ -419,6 +420,7 @@
         if (focused && !ul.contains(document.activeElement)) rowOf(focused)?.focus({ preventScroll: true });
         if (!shown && S.selected && rowOf(S.selected)) markSelected();
         ensureTabStop();
+        ui.cursor.resolveAt();
     };
 
     const setExpanded = (path, open) => {
@@ -755,6 +757,7 @@
     const renderViewer = (resetScroll) => {
         renderViewerHeader();
         renderViewerBody(resetScroll);
+        ui.cursor.resolveAt();
     };
 
     const resolvePath = (base, rel) => {
@@ -828,6 +831,7 @@
                 ${checksBadge(pr.checks)}
             </a>` : ''}`;
         ui.icons(host);
+        ui.cursor.resolveAt();
     };
 
     const loadGit = async () => {

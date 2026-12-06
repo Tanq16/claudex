@@ -94,6 +94,7 @@ const app = {
         ui.icons(navLinks);
         ui.icons(status);
         app.renderSessions();
+        ui.cursor.resolveAt();
     },
 
     renderSessions() {
