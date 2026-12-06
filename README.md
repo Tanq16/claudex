@@ -100,7 +100,7 @@ Each release carries `claudex-linux-amd64`, `claudex-linux-arm64`, `claudex-darw
 
 ### From source
 
-Needs Go 1.27.
+Needs Go 1.27 and `uv`.
 
 ```bash
 git clone https://github.com/tanq16/claudex.git

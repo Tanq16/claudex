@@ -1242,7 +1242,7 @@ Object.assign(ui, {
                 g.h = Math.round(c.fontSize * 1.4) * (c.pressed ? 0.9 : 1);
                 g.r = 1.5;
             } else {
-                const d = { point: 26, crosshair: 3, disabled: 22, busy: 24, 'resize-x': 0, 'resize-y': 0 }[c.state] ?? 10;
+                const d = { point: 20, crosshair: 3, disabled: 22, busy: 24, 'resize-x': 0, 'resize-y': 0 }[c.state] ?? 10;
                 g.w = g.h = d * (c.state === 'point' || c.state === 'dot' ? k : 1);
                 g.r = g.w / 2;
             }
@@ -1386,7 +1386,7 @@ Object.assign(ui, {
             const hit = document.elementFromPoint(x + 1.25, y + p.h / 2);
             const seen = x >= r.left && x <= r.right - 2 && y >= r.top && y + p.h <= r.bottom + 1 && (hit === f || f.contains(hit));
             const calm = ui.cursor.calm.matches;
-            k.el.style.transition = k.jump || calm ? 'none' : 'transform 100ms cubic-bezier(0.16, 1, 0.3, 1), height 100ms cubic-bezier(0.16, 1, 0.3, 1)';
+            k.el.style.transition = k.jump || calm ? 'none' : 'transform 120ms cubic-bezier(0.25, 1, 0.4, 1), height 120ms cubic-bezier(0.25, 1, 0.4, 1)';
             k.el.style.height = `${p.h}px`;
             k.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
             k.el.style.opacity = seen ? '1' : '0';

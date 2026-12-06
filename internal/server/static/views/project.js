@@ -336,7 +336,7 @@
                 </button>`;
         }
         const [icon, iconTone] = fileIcon(c);
-        return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} class="${base} ${c.deleted ? 'cursor-default' : ''}" ${pad}>
+        return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} ${c.deleted ? 'aria-disabled="true"' : ''} class="${base} ${c.deleted ? 'cursor-default' : ''}" ${pad}>
                 <span class="size-3.5 shrink-0"></span>
                 <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone} group-data-selected:text-mauve"></i>
                 ${name}

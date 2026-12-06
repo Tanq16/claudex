@@ -163,6 +163,16 @@ views.chat = (() => {
             </div>
         </footer>`;
 
+    const reveal = (t) => {
+        const cs = getComputedStyle(t);
+        const p = ui.caret.measure(t);
+        const line = parseFloat(cs.lineHeight) || p.h;
+        const top = p.y - (line - p.h) / 2 - parseFloat(cs.paddingTop);
+        const bottom = p.y + (line + p.h) / 2 + parseFloat(cs.paddingBottom) - t.clientHeight;
+        if (bottom > 0) t.scrollTop += Math.ceil(bottom);
+        else if (top < 0) t.scrollTop += Math.floor(top);
+    };
+
     function mount(pane, name, hooks = {}, kept = null) {
         unmount();
         C = {
@@ -198,6 +208,7 @@ views.chat = (() => {
         C.input.addEventListener('input', () => {
             saveDraft();
             slash.update();
+            reveal(C.input);
         });
         C.input.addEventListener('paste', (e) => {
             const files = [...(e.clipboardData?.files || [])];

@@ -45,7 +45,7 @@ const term = {
     },
 
     async create() {
-        await document.fonts.load(`${term.font}px "JetBrains Mono"`);
+        await Promise.all(['"JetBrains Mono"', '"Symbols Nerd Font Mono"'].map((f) => document.fonts.load(`${term.font}px ${f}`)));
         const frame = document.createElement('section');
         frame.className = 'relative h-full overflow-hidden rounded-3xl bg-crust ring-1 ring-surface0';
         frame.innerHTML = `
@@ -54,7 +54,7 @@ const term = {
         term.frame = frame;
 
         const x = new Terminal({
-            fontFamily: '"JetBrains Mono", monospace',
+            fontFamily: '"JetBrains Mono", "Symbols Nerd Font Mono", monospace',
             fontSize: term.font,
             lineHeight: 1.2,
             cursorStyle: 'bar',
