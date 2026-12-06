@@ -15,6 +15,18 @@ const app = {
         ui.initScrollObserver();
         ui.cursor.init();
         ui.caret.init();
+        const files = (e) => e.dataTransfer?.types.includes('Files');
+        window.addEventListener('dragenter', (e) => {
+            if (files(e)) ui.cursor.show(false);
+        });
+        window.addEventListener('dragover', (e) => {
+            if (!files(e) || e.defaultPrevented) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'none';
+        });
+        window.addEventListener('drop', (e) => {
+            if (files(e)) e.preventDefault();
+        });
         app.renderNav();
         live.start();
         window.addEventListener('hashchange', () => app.route());

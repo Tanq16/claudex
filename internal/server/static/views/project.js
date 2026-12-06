@@ -1103,7 +1103,6 @@
         e.preventDefault();
         S.dragDepth++;
         showDrop(dropFolder(e));
-        ui.cursor.show(false);
     };
     const onDragOver = (e) => {
         if (!hasFiles(e) || !project()) return;
