@@ -1635,7 +1635,7 @@
             if (!S.selected) return;
             const node = await findNode(S.selected);
             if (S !== cur) return;
-            if (!node || node.type === 'dir') return openFile(defaultPath());
+            if (!node || node.type === 'dir') return openFile(defaultPath(), S.pane === 'file');
             if (!shown || S.selected !== selected) markSelected();
             try {
                 const f = await api.file(S.name, S.selected);
