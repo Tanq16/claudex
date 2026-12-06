@@ -471,6 +471,7 @@ views.settings = (() => {
             footer.innerHTML = `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}
                 ${ui.button(saving ? 'Saving' : 'Save', { icon: saving ? 'loader-circle' : 'check', spin: saving, disabled: saving, variant: 'primary', type: 'submit', attrs: 'form="settings-var-form"' })}`;
             ui.icons(footer);
+            ui.cursor.resolveAt();
         };
         renderFooter();
         footer.addEventListener('click', (e) => {
@@ -560,6 +561,7 @@ views.settings = (() => {
             footer.innerHTML = `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-default-cancel' })}
                 ${ui.button(ed.saving ? 'Saving' : 'Save', { icon: ed.saving ? 'loader-circle' : 'check', spin: ed.saving, disabled: ed.saving, variant: 'primary', type: 'submit', attrs: 'form="settings-default-form"' })}`;
             ui.icons(footer);
+            ui.cursor.resolveAt();
         };
         const showError = (msg) => {
             error.textContent = msg;
