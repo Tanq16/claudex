@@ -9,8 +9,6 @@
     let loading = false;
     let seq = 0;
 
-    const section = (title, body, aside = '') => `<section><header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${title}</h3>${aside}</header>${body}</section>`;
-
     const day = (iso) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
     const loginChip = (l) => {
@@ -41,11 +39,11 @@
     const bodyHtml = () => {
         if (!machine) return `<div class="flex flex-col gap-3 px-2 pt-2">${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-2/3')}</div>`;
         const m = machine;
-        const agents = section('Agents', `<ul class="flex flex-col">${agentRow('asterisk', 'Claude Code', m.claude, loginChip(m.claude.login))}${agentRow('orbit', 'Antigravity', m.agy)}</ul>`);
+        const agents = ui.section('Agents', `<ul class="flex flex-col">${agentRow('asterisk', 'Claude Code', m.claude, loginChip(m.claude.login))}${agentRow('orbit', 'Antigravity', m.agy)}</ul>`);
         const list = m.portsError
             ? `<p class="px-2 text-sm text-red">${ui.esc(m.portsError)}</p>`
             : m.ports.length ? `<ul class="flex flex-col">${m.ports.map(portRow).join('')}</ul>` : '<p class="px-2 text-sm text-overlay1">Nothing is listening</p>';
-        return agents + section('Listening ports', list, m.ports.length ? ui.count(m.ports.length) : '');
+        return agents + ui.section('Listening ports', list, m.ports.length ? ui.count(m.ports.length) : '');
     };
 
     const paint = () => {

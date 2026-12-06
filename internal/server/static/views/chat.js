@@ -1794,14 +1794,12 @@ views.chat = (() => {
         paint('[data-chat-banner]', body);
     };
 
-    const section = (title, body, aside = '') => `<section><header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${title}</h3>${aside}</header>${body}</section>`;
-
     const liveHtml = () => {
         const s = C?.snap;
         if (!s) return '';
         const c = s.context;
         const used = usedCategories(c?.categories);
-        const context = c?.maxTokens ? section('Context', `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-text tabular-nums">${fmt.tokens(c.totalTokens)} <span class="text-overlay1">/ ${fmt.tokens(c.maxTokens)}</span></span><span class="text-overlay1 tabular-nums">${Math.round(c.percentage ?? (c.totalTokens / c.maxTokens) * 100)}%</span></div>
+        const context = c?.maxTokens ? ui.section('Context', `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-text tabular-nums">${fmt.tokens(c.totalTokens)} <span class="text-overlay1">/ ${fmt.tokens(c.maxTokens)}</span></span><span class="text-overlay1 tabular-nums">${Math.round(c.percentage ?? (c.totalTokens / c.maxTokens) * 100)}%</span></div>
             <span class="flex h-1.5 gap-px overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.5, (x.tokens / c.maxTokens) * 100)}%"></span>`).join('')}</span>
             <dl class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${used.map((x) => `<div class="flex min-w-0 items-center gap-1.5">${ui.dot(x.tone)}<dt class="truncate text-overlay1">${ui.esc(x.name)}</dt><dd class="ml-auto text-subtext0 tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl></div>`) : '';
         const w = s.limits?.unifiedWindows || {};
@@ -1810,9 +1808,9 @@ views.chat = (() => {
             const pct = Math.round((win.utilization || 0) * 100);
             return `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span>${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, pct >= 90 ? 'red' : pct >= 80 ? 'peach' : 'mauve', 'h-1.5')}</div>`;
         };
-        const limits = w.five_hour || w.seven_day ? section('Limits', `<div class="flex flex-col gap-3">${limit('5-hour', w.five_hour, fmt.time)}${limit('Weekly', w.seven_day, fmt.day)}</div>`) : '';
+        const limits = w.five_hour || w.seven_day ? ui.section('Limits', `<div class="flex flex-col gap-3">${limit('5-hour', w.five_hour, fmt.time)}${limit('Weekly', w.seven_day, fmt.day)}</div>`) : '';
         const todos = s.todos || [];
-        const todoList = todos.length ? section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
+        const todoList = todos.length ? ui.section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
         return `${context}${limits}${todoList}`;
     };
 
