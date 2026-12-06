@@ -5,11 +5,6 @@ const store = {
     loading: false,
 };
 
-const prefs = {
-    get: (k) => localStorage.getItem(`claudex.${k}`) !== 'off',
-    set: (k, on) => { try { localStorage.setItem(`claudex.${k}`, on ? 'on' : 'off'); } catch {} },
-};
-
 const app = {
     current: null,
     params: [],
@@ -20,9 +15,6 @@ const app = {
         ui.initScrollObserver();
         ui.cursor.init();
         ui.caret.init();
-        ui.cursor.set(prefs.get('cursor'));
-        ui.caret.set(prefs.get('caret'));
-        app.renderPointerPrefs();
         app.renderNav();
         live.start();
         window.addEventListener('hashchange', () => app.route());
@@ -104,12 +96,6 @@ const app = {
         app.renderSessions();
     },
 
-    renderPointerPrefs() {
-        const host = document.getElementById('pointer-prefs');
-        host.innerHTML = ui.iconButton('mouse-pointer-2', { tip: 'Pointer', action: 'pointer-prefs', attrs: 'data-tip-side="bottom"' });
-        ui.icons(host);
-    },
-
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
         const recent = (store.state?.projects ?? []).filter((p) => p.active).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
@@ -133,19 +119,6 @@ ui.on('app-home', () => {
     }
 });
 ui.on('new-session', () => views.newSession.open());
-ui.on('pointer-prefs', (b) => {
-    const pop = ui.popover.open(b, `<div class="flex flex-col">
-        ${ui.switch({ name: 'pref-cursor', label: 'Custom cursor', hint: 'Morphs over controls and fields', checked: ui.cursor.enabled })}
-        ${ui.switch({ name: 'pref-caret', label: 'Steady caret', hint: 'Thicker, never blinks', checked: ui.caret.enabled })}
-    </div>`, { align: 'end', width: 320 });
-    pop.addEventListener('ui-change', (e) => {
-        const [key, part] = { 'pref-cursor': ['cursor', ui.cursor], 'pref-caret': ['caret', ui.caret] }[e.detail.name] || [];
-        if (!part) return;
-        part.set(e.detail.value);
-        prefs.set(key, e.detail.value);
-    });
-});
-
 const column = {
     confined: localStorage.getItem('claudex.column') === 'confined',
     cls: () => (column.confined ? 'max-w-4xl' : 'max-w-full'),
