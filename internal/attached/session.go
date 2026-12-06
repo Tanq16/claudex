@@ -571,12 +571,6 @@ func (s *Session) settings() (Settings, bool) {
 	}, true
 }
 
-func (s *Session) snapshotLocked() Snapshot {
-	snap := s.r.public()
-	snap.Name, snap.Epoch, snap.StartedAt = s.name, s.log.epoch, s.startedAt.UnixMilli()
-	return snap
-}
-
 func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string, error) {
 	if strings.TrimSpace(text) == "" && len(blocks) == 0 {
 		return "", fmt.Errorf("%w: the prompt is empty", ErrBadAnswer)

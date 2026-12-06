@@ -45,9 +45,6 @@ type Exit struct {
 }
 
 type Snapshot struct {
-	Name           string           `json:"name"`
-	Epoch          string           `json:"epoch"`
-	StartedAt      int64            `json:"startedAt"`
 	State          string           `json:"state"`
 	Turn           bool             `json:"turn"`
 	Status         string           `json:"status,omitzero"`
