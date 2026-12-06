@@ -45,7 +45,7 @@ type transcriptEntry struct {
 	ThinkingDurationMs int64          `json:"thinkingDurationMs"`
 }
 
-func History(configDir, projectPath, before string) (Conversation, error) {
+func History(configDir, projectPath, before string, since time.Time) (Conversation, error) {
 	conv := Conversation{Messages: []Message{}}
 	files, err := transcripts(ProjectDir(configDir, projectPath))
 	if err != nil || len(files) == 0 {
@@ -63,6 +63,14 @@ func History(configDir, projectPath, before string) (Conversation, error) {
 			return conv, nil
 		}
 		chain = chain[:i]
+	}
+	if !since.IsZero() {
+		if i := slices.IndexFunc(chain, func(e transcriptEntry) bool {
+			t, err := time.Parse(time.RFC3339Nano, e.Timestamp)
+			return err == nil && !t.Before(since)
+		}); i >= 0 {
+			chain = chain[:i]
+		}
 	}
 	for _, e := range chain {
 		if (e.Type != "user" && e.Type != "assistant") || e.IsMeta {

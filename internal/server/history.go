@@ -25,7 +25,7 @@ func (s *Server) handleHistory(r *http.Request) (any, error) {
 	if live && anchor.Before == "" && !anchor.Whole {
 		return conv, nil
 	}
-	if conv, err = convo.History(p.Account, dir, anchor.Before); err != nil {
+	if conv, err = convo.History(p.Account, dir, anchor.Before, anchor.Since); err != nil {
 		return nil, err
 	}
 	for i := range conv.Messages {

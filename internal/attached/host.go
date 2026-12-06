@@ -29,6 +29,7 @@ type Summary struct {
 
 type Anchor struct {
 	Before string
+	Since  time.Time
 	Whole  bool
 }
 
@@ -195,7 +196,8 @@ func (h *Host) History(name string) (Anchor, bool) {
 	if s.log.complete {
 		return Anchor{}, true
 	}
-	return Anchor{Before: s.log.anchor(), Whole: s.continued}, true
+	before, since := s.log.anchor()
+	return Anchor{Before: before, Since: since, Whole: s.continued}, true
 }
 
 func (h *Host) Changed() <-chan struct{} {

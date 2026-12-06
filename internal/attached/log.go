@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -23,6 +24,7 @@ type entry struct {
 	name   string
 	data   []byte
 	anchor string
+	since  time.Time
 }
 
 type eventLog struct {
@@ -34,9 +36,14 @@ type eventLog struct {
 }
 
 func (l *eventLog) append(name string, data []byte, anchor string) Event {
+	return l.add(entry{name: name, data: data, anchor: anchor})
+}
+
+func (l *eventLog) add(e entry) Event {
 	l.last++
-	l.entries = append(l.entries, entry{seq: l.last, name: name, data: data, anchor: anchor})
-	l.size += len(data)
+	e.seq = l.last
+	l.entries = append(l.entries, e)
+	l.size += len(e.data)
 	if len(l.entries) > maxLogEntries || l.size > maxLogBytes {
 		drop := max(len(l.entries)/10, 1)
 		for _, e := range l.entries[:drop] {
@@ -97,11 +104,15 @@ func (l *eventLog) events(entries []entry) []Event {
 	return out
 }
 
-func (l *eventLog) anchor() string {
+func (l *eventLog) anchor() (string, time.Time) {
+	var since time.Time
 	for _, e := range l.entries {
 		if e.anchor != "" {
-			return e.anchor
+			return e.anchor, since
+		}
+		if since.IsZero() {
+			since = e.since
 		}
 	}
-	return ""
+	return "", since
 }
