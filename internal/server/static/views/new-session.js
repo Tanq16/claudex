@@ -413,7 +413,9 @@ views.newSession = (() => {
             body.inert = true;
             body.classList.add('opacity-60');
             paintFooter();
+            ui.cursor.busy(true);
             const r = await app.act('Launch', () => api.start(req), { success: `${req.name} is starting` });
+            ui.cursor.busy(false);
             s.launching = false;
             if (r.ok) {
                 const wasClosed = s.closed;
