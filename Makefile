@@ -16,6 +16,9 @@ MERMAID_VERSION     := 12.3.0
 PDFJS_VERSION       := 6.5.438
 XTERM_VERSION       := 6.0.0
 XTERM_ADDONS        := webgl:0.19.0 fit:0.11.0 clipboard:0.2.0 web-links:0.12.0 unicode11:0.9.0
+NERDFONT_VERSION    := 3.5.1
+FONTTOOLS_VERSION   := 4.69.1
+BROTLI_VERSION      := 1.2.1
 
 STATIC_DIR := internal/server/static
 JS_DIR     := $(STATIC_DIR)/js
@@ -28,6 +31,7 @@ STAMP      := $(STATIC_DIR)/.assets-stamp
 # Google Fonts serves woff2 only to a browser-shaped User-Agent; an unrecognized
 # one gets ttf, which is roughly twice the bytes.
 UA := Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+UVX := uv tool run
 
 CYAN := \033[0;36m
 GREEN := \033[0;32m
@@ -105,6 +109,13 @@ xterm:
 	@set -e; for a in $(XTERM_ADDONS); do \
 	  curl -sfL "https://cdn.jsdelivr.net/npm/@xterm/addon-$${a%%:*}@$${a##*:}/lib/addon-$${a%%:*}.js" -o "$(JS_DIR)/addon-$${a%%:*}.js"; \
 	done
+	@set -e; tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+	curl -sfL -o "$$tmp/symbols.tar.xz" \
+	  "https://github.com/ryanoasis/nerd-fonts/releases/download/v$(NERDFONT_VERSION)/NerdFontsSymbolsOnly.tar.xz"; \
+	tar -xJf "$$tmp/symbols.tar.xz" -C "$$tmp" SymbolsNerdFontMono-Regular.ttf; \
+	$(UVX) -q --from "fonttools[woff]==$(FONTTOOLS_VERSION)" --with "brotli==$(BROTLI_VERSION)" fonttools ttLib.woff2 compress \
+	  -o "$(FONTS_DIR)/SymbolsNerdFontMono-Regular.woff2" "$$tmp/SymbolsNerdFontMono-Regular.ttf" >/dev/null 2>&1 \
+	  || (echo "symbols font conversion failed, the xterm target needs uv" && exit 1)
 
 verify-assets: ## Fail early if the embedded tree is missing an asset
 	@test -s $(JS_DIR)/tailwind.js || (echo "tailwind.js missing, run 'make assets'" && exit 1)
