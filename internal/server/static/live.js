@@ -74,7 +74,7 @@ const live = (() => {
             }
             fn(data, e);
         });
-        // listen() records the time heard, which keeps the watchdog from reconnecting an idle stream.
+        // The empty ping handler still records the time heard, which keeps the watchdog from reconnecting an idle stream.
         listen('ping', () => {});
         listen('summary', (data) => applySummary(data));
         listen('reset', (data, e) => {

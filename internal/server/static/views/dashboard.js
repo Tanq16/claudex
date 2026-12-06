@@ -166,7 +166,7 @@ views.dashboard = {
             { icon: 'plug', label: 'MCP servers', value: p.mcp.length ? `${p.mcp.length} <span class="text-overlay1">${ui.esc(p.mcp.join(', '))}</span>` : '<span class="text-overlay1">None</span>' },
         ].filter(Boolean);
         return `<li>
-            <article data-action="dash-open" data-name="${name}" data-cursor="point" class="flex h-full cursor-pointer flex-col gap-3 rounded-3xl bg-mantle p-4 transition-colors hover:bg-base ${busy ? 'opacity-70' : ''}">
+            <article data-action="dash-open" data-name="${name}" class="flex h-full cursor-pointer flex-col gap-3 rounded-3xl bg-mantle p-4 transition-colors hover:bg-base ${busy ? 'opacity-70' : ''}">
                 <header class="flex items-center gap-3">
                     ${ui.tile(agy ? 'orbit' : 'messages-square')}
                     <div class="min-w-0 flex-1">

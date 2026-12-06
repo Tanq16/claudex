@@ -617,20 +617,21 @@ func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string
 	if s.acp != nil && !s.acp.prompting {
 		s.acpFlushLocked()
 	}
+	now := time.Now().UTC()
 	event, err := json.Marshal(map[string]any{
 		"type":               "user",
 		"uuid":               id,
 		"session_id":         s.r.snap.SessionID,
 		"parent_tool_use_id": nil,
-		"timestamp":          time.Now().UTC().Format(time.RFC3339Nano),
+		"timestamp":          now.Format(time.RFC3339Nano),
 		"message":            map[string]any{"role": "user", "content": shown},
 	})
 	if err == nil {
-		anchor := id
+		e := entry{name: "message", data: event, anchor: id}
 		if strings.HasPrefix(strings.TrimSpace(text), "/") {
-			anchor = ""
+			e.anchor, e.since = "", now.Truncate(time.Millisecond)
 		}
-		s.publishLocked(s.log.append("message", event, anchor))
+		s.publishLocked(s.log.add(e))
 	}
 	s.mu.Unlock()
 	if err != nil {

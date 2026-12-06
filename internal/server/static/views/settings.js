@@ -257,6 +257,7 @@ views.settings = (() => {
         if (!host) return render();
         host.innerHTML = keysView(s.defaults);
         ui.icons(host);
+        ui.cursor.resolveAt();
     };
 
     const remoteCard = (p) => {
@@ -380,6 +381,7 @@ views.settings = (() => {
             target?.focus();
             if (focus.range && target?.setSelectionRange) target.setSelectionRange(...focus.range);
         }
+        ui.cursor.resolveAt();
     };
 
     const loadSettings = async () => {

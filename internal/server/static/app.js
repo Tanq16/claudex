@@ -5,11 +5,6 @@ const store = {
     loading: false,
 };
 
-const prefs = {
-    get: (k) => localStorage.getItem(`claudex.${k}`) !== 'off',
-    set: (k, on) => { try { localStorage.setItem(`claudex.${k}`, on ? 'on' : 'off'); } catch {} },
-};
-
 const app = {
     current: null,
     params: [],
@@ -20,9 +15,18 @@ const app = {
         ui.initScrollObserver();
         ui.cursor.init();
         ui.caret.init();
-        ui.cursor.set(prefs.get('cursor'));
-        ui.caret.set(prefs.get('caret'));
-        app.renderPointerPrefs();
+        const files = (e) => e.dataTransfer?.types.includes('Files');
+        window.addEventListener('dragenter', (e) => {
+            if (files(e)) ui.cursor.show(false);
+        });
+        window.addEventListener('dragover', (e) => {
+            if (!files(e) || e.defaultPrevented) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'none';
+        });
+        window.addEventListener('drop', (e) => {
+            if (files(e)) e.preventDefault();
+        });
         app.renderNav();
         live.start();
         window.addEventListener('hashchange', () => app.route());
@@ -66,13 +70,14 @@ const app = {
     route() {
         const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
         const name = { project: 'project', settings: 'settings' }[parts[0]] || 'dashboard';
-        const el = document.getElementById('view');
         ui.popover.close();
         ui.tooltip.hide();
         views[app.current]?.unmount?.();
         app.current = name;
         app.params = parts.slice(1);
-        el.innerHTML = '';
+        const old = document.getElementById('view');
+        const el = old.cloneNode(false);
+        old.replaceWith(el);
         views[name].mount(el, app.params);
         app.renderNav();
         ui.icons(el);
@@ -101,12 +106,7 @@ const app = {
         ui.icons(navLinks);
         ui.icons(status);
         app.renderSessions();
-    },
-
-    renderPointerPrefs() {
-        const host = document.getElementById('pointer-prefs');
-        host.innerHTML = ui.iconButton('mouse-pointer-2', { tip: 'Pointer', action: 'pointer-prefs', attrs: 'data-tip-side="bottom"' });
-        ui.icons(host);
+        ui.cursor.resolveAt();
     },
 
     renderSessions() {
@@ -132,19 +132,6 @@ ui.on('app-home', () => {
     }
 });
 ui.on('new-session', () => views.newSession.open());
-ui.on('pointer-prefs', (b) => {
-    const pop = ui.popover.open(b, `<div class="flex flex-col">
-        ${ui.switch({ name: 'pref-cursor', label: 'Custom cursor', hint: 'Morphs over controls and fields', checked: ui.cursor.enabled })}
-        ${ui.switch({ name: 'pref-caret', label: 'Steady caret', hint: 'Thicker, never blinks', checked: ui.caret.enabled })}
-    </div>`, { align: 'end', width: 320 });
-    pop.addEventListener('ui-change', (e) => {
-        const [key, part] = { 'pref-cursor': ['cursor', ui.cursor], 'pref-caret': ['caret', ui.caret] }[e.detail.name] || [];
-        if (!part) return;
-        part.set(e.detail.value);
-        prefs.set(key, e.detail.value);
-    });
-});
-
 const column = {
     confined: localStorage.getItem('claudex.column') === 'confined',
     cls: () => (column.confined ? 'max-w-4xl' : 'max-w-full'),

@@ -367,6 +367,7 @@
         ui.icons(ul);
         ul.scrollTop = top;
         ensureTabStop();
+        ui.cursor.resolveAt();
     };
 
     const sameRow = (a, b) => ['kind', 'target', 'ignored', 'change', 'deleted'].every((k) => a[k] === b[k]);
@@ -419,6 +420,7 @@
         if (focused && !ul.contains(document.activeElement)) rowOf(focused)?.focus({ preventScroll: true });
         if (!shown && S.selected && rowOf(S.selected)) markSelected();
         ensureTabStop();
+        ui.cursor.resolveAt();
     };
 
     const setExpanded = (path, open) => {
@@ -755,6 +757,7 @@
     const renderViewer = (resetScroll) => {
         renderViewerHeader();
         renderViewerBody(resetScroll);
+        ui.cursor.resolveAt();
     };
 
     const resolvePath = (base, rel) => {
@@ -828,6 +831,7 @@
                 ${checksBadge(pr.checks)}
             </a>` : ''}`;
         ui.icons(host);
+        ui.cursor.resolveAt();
     };
 
     const loadGit = async () => {
@@ -1099,7 +1103,6 @@
         e.preventDefault();
         S.dragDepth++;
         showDrop(dropFolder(e));
-        ui.cursor.show(false);
     };
     const onDragOver = (e) => {
         if (!hasFiles(e) || !project()) return;
@@ -1133,10 +1136,10 @@
         }
     };
 
-    const holdProgress = () => {
-        ui.cursor.progress(true);
+    const hold = (count) => {
+        count(true);
         const release = () => {
-            if (holds.delete(release)) ui.cursor.progress(false);
+            if (holds.delete(release)) count(false);
         };
         holds.add(release);
         return release;
@@ -1193,7 +1196,7 @@
         const cur = S;
         const name = S.name;
         const job = uploadJob(files, folder);
-        const release = holdProgress();
+        const release = hold(ui.cursor.progress);
         const send = (overwrite) => api.upload(name, folder, files, { overwrite, onProgress: job.progress });
         try {
             try {
@@ -1220,7 +1223,9 @@
         S.busy = key;
         renderSession();
         const cur = S;
+        const release = hold(ui.cursor.busy);
         const r = await app.act(label, fn, opts);
+        release();
         if (S !== cur) return r;
         S.busy = null;
         renderSession();

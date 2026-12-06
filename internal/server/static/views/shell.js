@@ -72,6 +72,7 @@ views.shell = (() => {
             ui.icons(host);
             tick();
             if (follow) scroller.scrollTop = scroller.scrollHeight;
+            ui.cursor.resolveAt();
         };
         const tick = () => host.querySelectorAll('[data-start]').forEach((n) => { n.textContent = fmt.dur(Date.now() - Number(n.dataset.start)); });
         const ticker = setInterval(tick, 250);

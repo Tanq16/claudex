@@ -208,6 +208,10 @@ const ui = {
         return `<i data-lucide="loader-circle" class="${cls} animate-spin"></i>`;
     },
 
+    skeleton(cls = 'h-4 w-full') {
+        return `<span class="block rounded-full bg-linear-to-r from-surface0 from-25% via-surface1 via-50% to-surface0 to-75% bg-[length:200%_100%] [animation:shimmer_1.4s_linear_infinite] ${cls}"></span>`;
+    },
+
     meter(pct, tone = 'mauve', h = 'h-2') {
         return `<span class="block ${h} overflow-hidden rounded-full bg-surface0"><span class="block h-full rounded-full bg-${tone} transition-[width] duration-300" style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
     },
@@ -976,7 +980,6 @@ Object.assign(ui, {
     cursor: {
         el: null,
         shape: null,
-        enabled: true,
         on: false,
         x: 0,
         y: 0,
@@ -988,6 +991,9 @@ Object.assign(ui, {
         busyCount: 0,
         progressCount: 0,
         held: null,
+        selecting: false,
+        prose: null,
+        lineHeight: 20,
         pressed: false,
         glideUntil: 0,
         glideFor: 180,
@@ -998,7 +1004,7 @@ Object.assign(ui, {
         fine: matchMedia('(pointer: fine) and (hover: hover)'),
         calm: matchMedia('(prefers-reduced-motion: reduce)'),
         hiddenCls: ['cursor-none!', '[&_*]:cursor-none!'],
-        targets: `[data-cursor], ${TEXT_FIELD}, button, a[href], summary, [role="button"], [role="radio"], [role="checkbox"], [role="switch"], [role="option"], [role="menuitem"], [role="tab"], [data-tip]:has(> :disabled), [data-thumb], [data-ui="grip"], [role="separator"]`,
+        targets: `[data-cursor], ${TEXT_FIELD}, button, a[href], [data-action], summary, [role="button"], [role="radio"], [role="checkbox"], [role="switch"], [role="option"], [role="menuitem"], [role="tab"], [data-tip]:has(> :disabled), [data-thumb], [data-ui="grip"], [role="separator"]`,
 
         init() {
             const el = document.createElement('div');
@@ -1047,14 +1053,18 @@ Object.assign(ui, {
                 ui.cursor.pressed = true;
                 ui.cursor.el.dataset.pressed = 'true';
                 if (ui.cursor.state === 'grab') ui.cursor.held = ui.cursor.target;
+                ui.cursor.selecting = ui.cursor.state === 'text';
                 ui.cursor.request();
             }, true);
-            document.addEventListener('pointerup', () => {
+            const release = () => {
                 ui.cursor.pressed = false;
                 ui.cursor.el.dataset.pressed = 'false';
                 ui.cursor.held = null;
+                ui.cursor.selecting = false;
                 requestAnimationFrame(() => ui.cursor.resolveAt());
-            }, true);
+            };
+            document.addEventListener('pointerup', release, true);
+            document.addEventListener('pointercancel', release, true);
             document.addEventListener('scroll', () => ui.cursor.resolveAt(), { capture: true, passive: true });
             document.addEventListener('keydown', (e) => {
                 const typing = e.target.matches?.(TEXT_FIELD);
@@ -1064,20 +1074,18 @@ Object.assign(ui, {
             document.addEventListener('fullscreenchange', () => ui.layer().appendChild(el));
             window.addEventListener('blur', () => ui.cursor.show(false));
             window.addEventListener('resize', () => ui.cursor.resolveAt());
-            ui.cursor.fine.addEventListener('change', () => ui.cursor.set(ui.cursor.enabled));
-        },
-
-        set(enabled) {
-            const c = ui.cursor;
-            c.enabled = enabled;
-            const live = enabled && c.fine.matches;
-            c.hiddenCls.forEach((k) => document.body.classList.toggle(k, live));
-            if (!live) c.show(false);
+            const fit = () => {
+                const live = ui.cursor.fine.matches;
+                ui.cursor.hiddenCls.forEach((k) => document.body.classList.toggle(k, live));
+                if (!live) ui.cursor.show(false);
+            };
+            fit();
+            ui.cursor.fine.addEventListener('change', fit);
         },
 
         show(on) {
             const c = ui.cursor;
-            on = on && c.enabled && c.fine.matches;
+            on = on && c.fine.matches;
             if (on === c.on) return;
             c.on = on;
             c.el.dataset.on = String(on);
@@ -1117,8 +1125,10 @@ Object.assign(ui, {
 
         resolve(node) {
             const c = ui.cursor;
+            if (c.selecting) return;
             let state = 'dot';
             let target = null;
+            c.prose = null;
             const el = node?.closest?.(c.targets);
             if (c.busyCount) state = 'busy';
             else if (c.held?.isConnected) {
@@ -1140,17 +1150,56 @@ Object.assign(ui, {
                 const r = el.getBoundingClientRect();
                 state = r.width <= 240 && r.height <= 64 ? 'snap' : 'point';
                 target = el;
+            } else if (node?.nodeType === Node.ELEMENT_NODE && c.selectable(node)) {
+                const cs = getComputedStyle(node);
+                c.prose = node;
+                c.lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+                target = c.textAt();
+                if (target) state = 'text';
             }
             const external = Boolean(el?.matches('a[href]') && (el.target === '_blank' || el.origin !== location.origin));
             if (external !== c.external) {
                 c.external = external;
                 c.badge();
             }
+            c.enter(state, target);
+        },
+
+        selectable(node) {
+            for (let n = node; n && n !== document.documentElement; n = n.parentElement) {
+                const cs = getComputedStyle(n);
+                const v = cs.userSelect || cs.webkitUserSelect;
+                if (v === 'none') return false;
+                if (v === 'text' || v === 'all') return true;
+            }
+            return true;
+        },
+
+        textAt() {
+            const c = ui.cursor;
+            const p = document.caretPositionFromPoint?.(c.x, c.y);
+            const r = p ? null : document.caretRangeFromPoint?.(c.x, c.y);
+            const node = p ? p.offsetNode : r?.startContainer;
+            const at = p ? p.offset : r?.startOffset;
+            if (node?.nodeType !== Node.TEXT_NODE || !c.prose.contains(node)) return null;
+            const range = document.createRange();
+            for (const i of [at - 1, at]) {
+                if (i < 0 || i >= node.length) continue;
+                range.setStart(node, i);
+                range.setEnd(node, i + 1);
+                const b = range.getBoundingClientRect();
+                if (b.width && c.x >= b.left && c.x <= b.right && Math.abs(c.y - (b.top + b.bottom) / 2) <= c.lineHeight - b.height / 2) return node.parentElement;
+            }
+            return null;
+        },
+
+        enter(state, target) {
+            const c = ui.cursor;
             if (state === c.state && target === c.target) return;
             const hug = (s) => s === 'snap' || s === 'grab';
             if (hug(state)) c.radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 8;
             if (state === 'snap') c.rect = target.getBoundingClientRect();
-            if (state === 'text') c.fontSize = parseFloat(getComputedStyle(target).fontSize) || 14;
+            if (state === 'text') c.fontSize = parseFloat(getComputedStyle(target.dataset.cursor === 'text' ? target.querySelector(ui.caret.drawable) ?? target : target).fontSize) || 14;
             if (hug(c.state) && !hug(state)) c.glideUntil = performance.now() + c.glideFor;
             c.state = state;
             c.target = target;
@@ -1205,6 +1254,10 @@ Object.assign(ui, {
             c.frame = 0;
             const dt = c.last ? Math.min(64, now - c.last) : 16;
             c.last = now;
+            if (c.prose && !c.selecting) {
+                const t = c.textAt();
+                c.enter(t ? 'text' : 'dot', t);
+            }
             c.aim();
             const ease = (tau) => (tau <= 0 || c.calm.matches ? 1 : 1 - Math.exp(-dt / tau));
             const left = c.glideUntil - now;
@@ -1242,7 +1295,6 @@ Object.assign(ui, {
         mark: null,
         after: null,
         field: null,
-        enabled: true,
         jump: false,
         frame: 0,
         drawable: 'input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], textarea:not(.xterm-helper-textarea)',
@@ -1273,18 +1325,13 @@ Object.assign(ui, {
             document.addEventListener('pointerup', q, true);
             document.addEventListener('scroll', q, { capture: true, passive: true });
             window.addEventListener('resize', q);
-        },
-
-        set(enabled) {
-            const k = ui.caret;
-            k.enabled = enabled;
             k.attach(document.activeElement);
         },
 
         attach(f) {
             const k = ui.caret;
             if (k.field) k.field.style.caretColor = '';
-            k.field = k.enabled && f?.matches?.(k.drawable) && !f.readOnly && !f.disabled ? f : null;
+            k.field = f?.matches?.(k.drawable) && !f.readOnly && !f.disabled ? f : null;
             if (k.field) {
                 k.field.style.caretColor = 'transparent';
                 k.jump = true;
@@ -1335,7 +1382,7 @@ Object.assign(ui, {
             const hit = document.elementFromPoint(x + 1.25, y + p.h / 2);
             const seen = x >= r.left && x <= r.right - 2 && y >= r.top && y + p.h <= r.bottom + 1 && (hit === f || f.contains(hit));
             const calm = ui.cursor.calm.matches;
-            k.el.style.transition = k.jump || calm ? 'none' : 'transform 50ms cubic-bezier(0.16, 1, 0.3, 1), height 50ms cubic-bezier(0.16, 1, 0.3, 1)';
+            k.el.style.transition = k.jump || calm ? 'none' : 'transform 100ms cubic-bezier(0.16, 1, 0.3, 1), height 100ms cubic-bezier(0.16, 1, 0.3, 1)';
             k.el.style.height = `${p.h}px`;
             k.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
             k.el.style.opacity = seen ? '1' : '0';

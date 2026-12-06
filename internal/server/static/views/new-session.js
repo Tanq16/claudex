@@ -139,7 +139,7 @@ views.newSession = (() => {
         const reposHtml = () => {
             if (s.reposError) return `<li class="flex flex-col items-center gap-3 px-3 py-10 text-center text-sm text-red"><i data-lucide="circle-alert" class="size-5"></i><span>${ui.esc(s.reposError)}</span>${ui.button('Retry', { size: 'sm', icon: 'rotate-ccw', attrs: 'data-ns="retry-repos"' })}</li>`;
             if (!s.repos) {
-                return Array.from({ length: 6 }, (_, i) => `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5"><span class="size-4 shrink-0 animate-pulse rounded-full bg-surface0"></span><span class="flex min-w-0 flex-1 flex-col gap-1.5"><span class="h-3 animate-pulse rounded-full bg-surface0" style="width:${40 + ((i * 17) % 35)}%"></span><span class="h-2.5 w-1/2 animate-pulse rounded-full bg-surface0/60"></span></span></li>`).join('');
+                return Array.from({ length: 6 }, (_, i) => `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5">${ui.skeleton('size-4 shrink-0')}<span class="flex min-w-0 flex-1 flex-col gap-1.5">${ui.skeleton(`h-3 ${['w-2/5', 'w-3/5', 'w-1/2'][i % 3]}`)}${ui.skeleton('h-2.5 w-1/2')}</span></li>`).join('');
             }
             const q = s.repoQuery.trim();
             const items = q ? s.repos.map((r) => ({ r, score: ui.fuzzy(q, r.full) })).filter((x) => x.score >= 0).sort((a, b) => b.score - a.score).map((x) => x.r) : s.repos;
@@ -329,6 +329,7 @@ views.newSession = (() => {
             if (!r) return;
             r.innerHTML = html;
             ui.icons(r);
+            ui.cursor.resolveAt();
         };
 
         const nameInput = () => (s.source === 'existing' ? null : el.querySelector(`[data-name="ns-${s.source}-name"]`));
@@ -412,7 +413,9 @@ views.newSession = (() => {
             body.inert = true;
             body.classList.add('opacity-60');
             paintFooter();
+            ui.cursor.busy(true);
             const r = await app.act('Launch', () => api.start(req), { success: `${req.name} is starting` });
+            ui.cursor.busy(false);
             s.launching = false;
             if (r.ok) {
                 const wasClosed = s.closed;

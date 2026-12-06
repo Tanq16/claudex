@@ -33,6 +33,8 @@ views.chat = (() => {
     const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
     const LIVE = new Set(['idle', 'running', 'requires_action']);
     const BUSY = new Set(['running', 'requires_action']);
+    const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
+    const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
     const TASK_KINDS = {
         local_agent: ['bot', 'Agent'],
         local_bash: ['terminal', 'Background command'],
@@ -48,14 +50,29 @@ views.chat = (() => {
     };
     const boxes = new Map();
     const boxKey = (name) => `claudex.queue.${name}`;
+    const TAB = (() => {
+        let id = `${Date.now()}${Math.random()}`;
+        try {
+            id = sessionStorage.getItem('claudex.tab') || id;
+            sessionStorage.setItem('claudex.tab', id);
+        } catch {}
+        return id;
+    })();
+    const loadBox = (raw, mine = new Map()) => {
+        let stored = {};
+        try {
+            stored = JSON.parse(raw) || {};
+        } catch {}
+        const items = (stored.items || []).map((x) => (x.tab === TAB && mine.get(x.id)) || { id: x.id, text: x.text, tab: x.tab, files: [] }).filter((x) => x.text || x.files.length);
+        return { items, held: !!stored.held };
+    };
     const boxOf = (name) => {
         if (!boxes.has(name)) {
-            let stored = {};
+            let raw = null;
             try {
-                stored = JSON.parse(localStorage.getItem(boxKey(name))) || {};
+                raw = localStorage.getItem(boxKey(name));
             } catch {}
-            const items = (stored.items || []).filter((x) => x.text).map((x) => ({ id: x.id, text: x.text, files: [] }));
-            boxes.set(name, { items, held: !!stored.held, armed: false, waiting: false, sending: false, next: null, timer: 0 });
+            boxes.set(name, { ...loadBox(raw), armed: false, waiting: false, sending: false, next: null, timer: 0 });
         }
         return boxes.get(name);
     };
@@ -89,7 +106,16 @@ views.chat = (() => {
         el._html = html;
         el.innerHTML = html;
         ui.icons(el);
+        resolveCursor();
         return el;
+    };
+
+    let resolving = 0;
+    const resolveCursor = () => {
+        resolving ||= requestAnimationFrame(() => {
+            resolving = 0;
+            ui.cursor.resolveAt();
+        });
     };
 
     const parseId = (id) => {
@@ -537,16 +563,19 @@ views.chat = (() => {
         return [name, tag('command-args')].filter(Boolean).join(' ');
     };
 
+    const userKind = (t) => USER_KINDS.find(([start]) => t.startsWith(start))?.[1] || 'prompt';
+
     const prompt = (text, images, m, docs = []) => {
         const t = text.trimStart();
-        if (t.startsWith('<command-name>') || t.startsWith('<command-message>')) return userBubble(commandPrompt(t));
-        if (t.startsWith('<local-command-stdout>')) return commandTile(t.replace(/<\/?local-command-stdout>/g, '').trim());
-        if (t.startsWith('<local-command-caveat>') || t.startsWith('<system-reminder>')) return;
-        if (t.startsWith('<task-notification>')) {
+        const kind = userKind(t);
+        if (kind === 'command') return userBubble(commandPrompt(t));
+        if (kind === 'stdout') return commandTile(t.replace(/<\/?local-command-stdout>/g, '').trim());
+        if (kind === 'hidden') return;
+        if (kind === 'notification') {
             const summary = t.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.trim();
             return notice('bell', summary || 'A background task finished');
         }
-        if (t.startsWith('[Request interrupted')) return interrupted();
+        if (kind === 'interrupt') return interrupted();
         if (m.isCompactSummary) return notice('shrink', 'Conversation compacted');
         C.turn.interrupted = false;
         C.turn.tools = 0;
@@ -688,11 +717,6 @@ views.chat = (() => {
         if (C.todos.calls.has(c.tool_use_id)) return todoResult(m, c);
         const agent = C.agents.get(c.tool_use_id);
         if (agent) return agentResult(agent, m, c);
-        const wf = C.workflows.get(c.tool_use_id);
-        if (wf) {
-            wf.taskId ||= m.tool_use_result?.taskId || '';
-            return;
-        }
         const row = C.rows.get(c.tool_use_id);
         if (!row) return;
         const r = m.tool_use_result && typeof m.tool_use_result === 'object' ? m.tool_use_result : {};
@@ -729,7 +753,7 @@ views.chat = (() => {
         if (images.length) el.insertAdjacentHTML('beforeend', thumbs(images, 'pt-1 pb-2 pl-8'));
         if (!detail.innerHTML) el.querySelector('button').removeAttribute('data-action');
         ui.icons(el);
-        C.activity = '';
+        if (!m.parent_tool_use_id) C.activity = waiting();
         renderStatus();
         keepDown();
     };
@@ -769,12 +793,17 @@ views.chat = (() => {
         C.agents.set(block.id, { el, group, tone, done: false });
         group.querySelector('[data-agent-count]').textContent = fmt.plural(list.children.length, 'agent');
         group.setAttribute('data-live-task', '');
-        C.activity = `Waiting on ${fmt.plural(runningAgents(group), 'agent')}`;
+        C.activity = waiting();
         renderStatus();
         keepDown();
     };
 
     const runningAgents = (group) => [...C.agents.values()].filter((a) => a.group === group && !a.done).length;
+
+    const waiting = () => {
+        const left = [...C.agents.values()].filter((a) => !a.done).length;
+        return left ? `Waiting on ${fmt.plural(left, 'agent')}` : '';
+    };
 
     const agentBlock = (parent, block, m) => {
         const a = C.agents.get(parent);
@@ -815,8 +844,7 @@ views.chat = (() => {
         }
         ui.icons(a.el);
         if (!runningAgents(a.group)) a.group.removeAttribute('data-live-task');
-        const left = [...C.agents.values()].filter((x) => !x.done).length;
-        C.activity = left ? `Waiting on ${fmt.plural(left, 'agent')}` : '';
+        C.activity = waiting();
         renderStatus();
     };
 
@@ -834,12 +862,11 @@ views.chat = (() => {
             </header>
             <div data-wf-body class="mt-2 flex flex-col gap-2 empty:hidden"></div>
         </section></li>`);
-        C.workflows.set(block.id, { el: li, taskId: '', done: false, start });
+        C.workflows.set(block.id, { el: li, done: false });
         keepDown();
     };
 
     const workflowTask = (wf, m) => {
-        wf.taskId = m.task_id;
         if (m.description) wf.el.querySelector('[data-wf-title]').textContent = m.description;
         if (m.workflow_name) wf.el.querySelector('[data-wf-sub]').textContent = m.workflow_name;
         if (!wf.done) paint(wf.el.querySelector('[data-wf-stop]'), ui.iconButton('square', { tip: 'Stop workflow', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` }));
@@ -873,7 +900,7 @@ views.chat = (() => {
     const workflowDone = (wf, m) => {
         wf.done = true;
         workflowProgress(wf, m.workflow_progress);
-        const label = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] }[m.status] || ['Failed', 'red'];
+        const label = ENDED[m.status] || ['Failed', 'red'];
         paint(wf.el.querySelector('[data-wf-state]'), `${ui.chip(label[0], { tone: label[1] })}${m.usage?.duration_ms ? `<span>${fmt.dur(m.usage.duration_ms)}</span>` : ''}`);
         paint(wf.el.querySelector('[data-wf-stop]'), '');
         if (m.usage?.total_tokens) wf.el.querySelector('[data-wf-sub]').textContent = `${wf.el.querySelector('[data-wf-sub]').textContent.split(' · ')[0]} · ${fmt.tokens(m.usage.total_tokens)} tokens`;
@@ -898,7 +925,7 @@ views.chat = (() => {
     const bgDone = (card, status) => {
         if (!card.hasAttribute('data-live-task')) return;
         card.removeAttribute('data-live-task');
-        const label = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] }[status] || ['Failed', 'red'];
+        const label = ENDED[status] || ['Failed', 'red'];
         const start = Number(card.querySelector('[data-bg-state] [data-start]')?.dataset.start || 0);
         paint(card.querySelector('[data-bg-state]'), `${ui.chip(label[0], { tone: label[1] })}${start ? `<span>${fmt.dur((C.replaying ? C.lastTs : Date.now()) - start)}</span>` : ''}`);
         card.querySelector('[data-bg-stop]').remove();
@@ -1070,12 +1097,10 @@ views.chat = (() => {
             notice('shrink', meta.pre_tokens ? `Compacted ${fmt.tokens(meta.pre_tokens)} to ${fmt.tokens(meta.post_tokens || 0)}` : 'Compacted');
         },
         task_started(m) {
-            C.tasks.set(m.task_id, { type: m.task_type, description: m.description, toolUseId: m.tool_use_id });
+            C.tasks.set(m.task_id, { description: m.description });
             if (m.task_type === 'local_bash' && m.is_backgrounded !== false) bgStart(m);
             const wf = C.workflows.get(m.tool_use_id);
             if (wf) workflowTask(wf, m);
-            const a = C.agents.get(m.tool_use_id);
-            if (a) a.taskId = m.task_id;
         },
         task_progress(m) {
             const a = C.agents.get(m.tool_use_id);
@@ -1496,6 +1521,7 @@ views.chat = (() => {
         const footer = a.el.querySelector('[data-decide]');
         footer.innerHTML = `${note}${ui.chip(label, { tone, icon })}`;
         ui.icons(a.el);
+        ui.cursor.resolveAt();
     };
 
     const tick = () => {
@@ -1536,7 +1562,7 @@ views.chat = (() => {
     const saveBox = (name) => {
         const b = boxOf(name);
         try {
-            if (b.items.length) localStorage.setItem(boxKey(name), JSON.stringify({ held: b.held, items: b.items.map(({ id, text }) => ({ id, text })) }));
+            if (b.items.length) localStorage.setItem(boxKey(name), JSON.stringify({ held: b.held, items: b.items.map(({ id, text, tab }) => ({ id, text, tab })) }));
             else localStorage.removeItem(boxKey(name));
         } catch {}
         if (C?.name !== name) return;
@@ -1555,18 +1581,21 @@ views.chat = (() => {
     const flush = (name) => {
         const b = boxOf(name);
         if (!b.items.length || b.held || !b.armed || b.waiting || !LIVE.has(stateOf(name)) || turnOf(name)) return;
-        const [item] = b.items.splice(Math.max(0, b.items.findIndex((x) => x.id === b.next)), 1);
+        const next = b.items.findIndex((x) => x.id === b.next);
+        const i = next >= 0 ? next : b.items.findIndex((x) => x.tab === TAB);
+        if (i < 0) return;
+        const [item] = b.items.splice(i, 1);
         b.next = null;
         b.waiting = true;
         b.sending = true;
         clearTimeout(b.timer);
-        b.timer = setTimeout(() => {
-            b.waiting = false;
-            flush(name);
-        }, 10000);
         saveBox(name);
         api.prompt(name, item.text, item.files.map((f) => f.file)).then(() => {
             item.files.forEach((f) => URL.revokeObjectURL(f.url));
+            b.timer = setTimeout(() => {
+                b.waiting = false;
+                flush(name);
+            }, 10000);
         }, (err) => {
             b.items.unshift(item);
             b.held = true;
@@ -1584,7 +1613,7 @@ views.chat = (() => {
         const d = draftOf(C.name);
         if ((!text && !d.files.length) || !isLive()) return;
         const b = boxOf(C.name);
-        b.items.push({ id: `${Date.now()}${Math.random()}`, text, files: d.files });
+        b.items.push({ id: `${Date.now()}${Math.random()}`, text, tab: TAB, files: d.files });
         b.held = false;
         b.armed = true;
         C.input.value = '';
@@ -1602,7 +1631,7 @@ views.chat = (() => {
         const paused = b.held || !b.armed;
         const ok = isLive();
         const el = paint('[data-chat-outbox]', b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
-            <span data-tip="${paused ? 'Held, sends with your next message' : 'Sends when the current turn ends'}" class="flex shrink-0"><i data-lucide="${paused ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
+            <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : 'Sends when the current turn ends'}" class="flex shrink-0"><i data-lucide="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
             ${x.files.length ? `<span class="flex shrink-0 items-center gap-1 text-xs text-overlay1 tabular-nums"><i data-lucide="paperclip" class="size-3"></i>${x.files.length}</span>` : ''}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-outbox-send', attrs: `data-id="${ui.esc(x.id)}"` }) : ''}
@@ -1877,8 +1906,9 @@ views.chat = (() => {
         const content = m.message?.content;
         if (Array.isArray(content) && content.some((c) => c.type === 'tool_result')) return '';
         const t = textOf(content).trim();
-        if (!t || t.startsWith('[Request interrupted') || /^<(local-command-stdout|local-command-caveat|task-notification|system-reminder)>/.test(t)) return '';
-        return t.startsWith('<command-name>') || t.startsWith('<command-message>') ? commandPrompt(t) : t;
+        const kind = userKind(t);
+        if (kind === 'command') return commandPrompt(t);
+        return kind === 'prompt' ? t : '';
     };
 
     const conversationOf = (messages) => {
@@ -1981,6 +2011,8 @@ views.chat = (() => {
     ui.on('chat-outbox-send', (b) => {
         if (!C) return;
         const box = boxOf(C.name);
+        const item = box.items.find((x) => x.id === b.dataset.id);
+        if (item) item.tab = TAB;
         box.next = b.dataset.id;
         box.held = false;
         box.armed = true;
@@ -1999,6 +2031,15 @@ views.chat = (() => {
         saveBox(C.name);
     });
     document.addEventListener('live-summary', () => Object.keys(live.summary).forEach(observe));
+    window.addEventListener('storage', (e) => {
+        const name = e.key?.startsWith(boxKey('')) ? e.key.slice(boxKey('').length) : '';
+        const b = boxes.get(name);
+        if (!b) return;
+        b.items = loadBox(e.newValue, new Map(b.items.map((x) => [x.id, x]))).items;
+        if (C?.name !== name) return;
+        renderOutbox();
+        renderComposer();
+    });
     ui.on('chat-task-stop', (b) => stopTask(b.dataset.task));
     ui.on('chat-continue', () => C && views.newSession.open({ name: C.name, continue: true }));
     ui.on('chat-banner-dismiss', () => {
@@ -2039,7 +2080,6 @@ views.chat = (() => {
         copySession,
         modes: MODES,
         efforts: EFFORTS,
-        snapshot: (name) => (C?.name === name && C.loaded ? C.snap : null),
         saveScroll() {
             if (C) C.kept = nearBottom() ? null : C.scroller.scrollTop;
         },
