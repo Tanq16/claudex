@@ -5,7 +5,9 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"maps"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"syscall"
@@ -20,10 +22,11 @@ var ErrClosing = errors.New("claudex is shutting down")
 var noSession = []byte(`{"session":null,"init":null,"events":[]}`)
 
 type Summary struct {
-	State   string `json:"state"`
-	Turn    bool   `json:"turn"`
-	Pending int    `json:"pending"`
-	Epoch   string `json:"epoch"`
+	State     string `json:"state"`
+	Turn      bool   `json:"turn"`
+	Pending   int    `json:"pending"`
+	Epoch     string `json:"epoch"`
+	Scheduled bool   `json:"scheduled,omitzero"`
 }
 
 type Anchor struct {
@@ -42,6 +45,8 @@ const (
 	LineUnreadable
 	ContextRefreshFailed
 	SettingsRefreshFailed
+	UsageReadFailed
+	Panicked
 )
 
 type Report struct {
@@ -62,6 +67,11 @@ type Host struct {
 
 	watchMu  sync.Mutex
 	watchers map[chan struct{}]struct{}
+
+	usageMu      sync.Mutex
+	usageReading bool
+	usageAt      time.Time
+	limits       *agyLimits
 }
 
 func NewHost(store *images.Store, report func(Report)) *Host {
@@ -153,6 +163,12 @@ func (h *Host) Settings() map[string]Settings {
 	return out
 }
 
+func (h *Host) recovered(session string) {
+	if p := recover(); p != nil {
+		h.report(Report{Session: session, Kind: Panicked, Err: fmt.Errorf("%v\n%s", p, debug.Stack())})
+	}
+}
+
 func (h *Host) Busy() map[string][]string {
 	out := map[string][]string{}
 	for name, s := range h.list() {
@@ -167,7 +183,8 @@ func (h *Host) Summary() map[string]Summary {
 	out := map[string]Summary{}
 	for name, s := range h.list() {
 		s.mu.Lock()
-		out[name] = Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch}
+		t := s.r.snap.Schedule
+		out[name] = Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Scheduled: t != nil && !t.Paused}
 		s.mu.Unlock()
 	}
 	return out

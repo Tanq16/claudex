@@ -1,0 +1,147 @@
+package attached
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"regexp"
+	"time"
+
+	"github.com/tanq16/claudex/internal/agy"
+)
+
+const (
+	usageEvery   = 10 * time.Minute
+	usageTimeout = 30 * time.Second
+)
+
+var (
+	quotaResetAt    = regexp.MustCompile(`quotaResetTimeStamp"?\s*:\s*"?([^\s\]",}]+)`)
+	quotaResetDelay = regexp.MustCompile(`quotaResetDelay"?\s*:\s*"?((?:\d+(?:\.\d+)?(?:ns|us|µs|ms|h|m|s))+)`)
+)
+
+type limitWindow struct {
+	Utilization float64 `json:"utilization"`
+	ResetsAt    int64   `json:"resetsAt,omitzero"`
+}
+
+type quotaOut struct {
+	ResetsAt int64 `json:"resetsAt,omitzero"`
+}
+
+type agyLimits struct {
+	Windows   map[string]limitWindow `json:"unifiedWindows"`
+	Exhausted *quotaOut              `json:"exhausted,omitzero"`
+}
+
+func window(b *agy.Bucket) (limitWindow, bool) {
+	if b == nil {
+		return limitWindow{}, false
+	}
+	w := limitWindow{Utilization: 1 - b.Remaining}
+	if !b.ResetAt.IsZero() {
+		w.ResetsAt = b.ResetAt.Unix()
+	}
+	return w, true
+}
+
+func (h *Host) readUsage(force bool) {
+	h.usageMu.Lock()
+	if h.usageReading || (!force && time.Since(h.usageAt) < usageEvery) {
+		h.usageMu.Unlock()
+		return
+	}
+	h.usageReading, h.usageAt = true, time.Now()
+	h.usageMu.Unlock()
+	go func() {
+		defer h.recovered("")
+		ctx, cancel := context.WithTimeout(context.Background(), usageTimeout)
+		defer cancel()
+		u, err := agy.ReadUsage(ctx)
+		h.usageMu.Lock()
+		h.usageReading = false
+		h.usageMu.Unlock()
+		if err != nil {
+			h.report(Report{Kind: UsageReadFailed, Err: err})
+			return
+		}
+		l := &agyLimits{Windows: map[string]limitWindow{}}
+		if w, ok := window(u.FiveHour); ok {
+			l.Windows["five_hour"] = w
+		}
+		if w, ok := window(u.Weekly); ok {
+			l.Windows["seven_day"] = w
+		}
+		h.setLimits(func(*agyLimits) *agyLimits { return l })
+	}()
+}
+
+func (h *Host) quotaExhausted(reset time.Time) {
+	h.setLimits(func(cur *agyLimits) *agyLimits {
+		next := &agyLimits{Windows: map[string]limitWindow{}, Exhausted: &quotaOut{}}
+		if cur != nil {
+			next.Windows = cur.Windows
+		}
+		if !reset.IsZero() {
+			next.Exhausted.ResetsAt = reset.Unix()
+		}
+		return next
+	})
+}
+
+func (h *Host) quotaRecovered() {
+	h.usageMu.Lock()
+	out := h.limits != nil && h.limits.Exhausted != nil
+	h.usageMu.Unlock()
+	if out {
+		h.setLimits(func(cur *agyLimits) *agyLimits { return &agyLimits{Windows: cur.Windows} })
+	}
+}
+
+func (h *Host) setLimits(next func(cur *agyLimits) *agyLimits) {
+	h.usageMu.Lock()
+	h.limits = next(h.limits)
+	data := h.limitsLocked()
+	h.usageMu.Unlock()
+	for _, s := range h.list() {
+		if s.acp == nil {
+			continue
+		}
+		s.mu.Lock()
+		s.r.snap.Limits = data
+		s.changedLocked()
+		s.mu.Unlock()
+	}
+	h.notify()
+}
+
+func (h *Host) cachedLimits() jsontext.Value {
+	h.usageMu.Lock()
+	defer h.usageMu.Unlock()
+	return h.limitsLocked()
+}
+
+func (h *Host) limitsLocked() jsontext.Value {
+	if h.limits == nil {
+		return nil
+	}
+	data, err := json.Marshal(h.limits, json.Deterministic(true))
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+func quotaReset(msg string, now time.Time) time.Time {
+	if m := quotaResetAt.FindStringSubmatch(msg); m != nil {
+		if t, err := time.Parse(time.RFC3339, m[1]); err == nil {
+			return t
+		}
+	}
+	if m := quotaResetDelay.FindStringSubmatch(msg); m != nil {
+		if d, err := time.ParseDuration(m[1]); err == nil {
+			return now.Add(d)
+		}
+	}
+	return time.Time{}
+}

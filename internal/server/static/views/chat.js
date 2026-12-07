@@ -86,6 +86,7 @@ views.chat = (() => {
     const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
     const shortModel = (m) => String(m || '').replace(/^claude-/, '');
     const isLive = () => LIVE.has(C?.snap?.state);
+    const taskMode = (snap) => (snap?.schedule ? (snap.schedule.paused ? 'paused' : 'on') : '');
     const binary = () => (store.state?.projects.find((p) => p.name === C?.name)?.agent === 'antigravity' ? 'agy' : 'claude');
 
     const shortPath = (p) => {
@@ -476,7 +477,7 @@ views.chat = (() => {
         renderOutbox();
         paintLive();
         observe(C.name);
-        const key = [C.loaded, snap?.state, snap?.model, snap?.effort, snap?.permissionMode, !!C.init].join(':');
+        const key = [C.loaded, snap?.state, snap?.model, snap?.effort, snap?.permissionMode, !!C.init, taskMode(snap)].join(':');
         if (key !== C.stateKey) {
             C.stateKey = key;
             C.hooks.onSession?.();
@@ -562,7 +563,7 @@ views.chat = (() => {
         append(`<li class="flex items-center gap-3 text-xs text-${tone} ${rise()}"><span class="h-px flex-1 bg-surface0"></span><i data-lucide="${icon}" class="size-3.5 shrink-0"></i><span class="max-w-4/5 text-center wrap-anywhere">${ui.esc(text)}</span><span class="h-px flex-1 bg-surface0"></span></li>`);
     };
 
-    const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-base ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain transition-transform duration-300 group-hover:scale-105"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-crust/70 text-text backdrop-blur-sm ${ui.cls.reveal}"><i data-lucide="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
+    const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-base ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-crust/70 text-text backdrop-blur-sm ${ui.cls.reveal}"><i data-lucide="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
 
     const sourceUrls = (content, type) => (Array.isArray(content) ? content.filter((b) => b.type === type && b.source?.type === 'url' && b.source.url).map((b) => b.source.url) : []);
     const imageUrls = (content) => sourceUrls(content, 'image');
@@ -1429,9 +1430,11 @@ views.chat = (() => {
         const message = r.message ? `<p class="mb-3 text-sm leading-relaxed whitespace-pre-wrap text-subtext0">${ui.esc(ansi(r.message))}</p>` : '';
         let body = message;
         let footer;
+        const link = ['http:', 'https:'].includes(URL.parse(r.url || '')?.protocol) ? r.url : '';
         if (r.mode === 'url') {
-            body += r.url ? `<a href="${ui.esc(r.url)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline ${ui.cls.focus}">${ui.esc(r.url)}</a>` : '';
-            footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${r.url ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
+            if (link) body += `<a href="${ui.esc(link)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline ${ui.cls.focus}">${ui.esc(link)}</a>`;
+            else if (r.url) body += `<p class="rounded-2xl bg-base px-4 py-3 font-mono text-xs wrap-anywhere text-subtext0">${ui.esc(r.url)}</p>`;
+            footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${link ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
         } else {
             const schema = r.requested_schema || {};
             const props = schema.properties || {};
@@ -1481,7 +1484,7 @@ views.chat = (() => {
         li.addEventListener('click', (e) => {
             const b = e.target.closest('[data-el]');
             if (!b || b.disabled) return;
-            if (b.dataset.el === 'open') return window.open(r.url, '_blank', 'noopener,noreferrer');
+            if (b.dataset.el === 'open') return window.open(link, '_blank', 'noopener,noreferrer');
             decide(id, { action: b.dataset.el });
         });
         return li;
@@ -1581,6 +1584,7 @@ views.chat = (() => {
 
     const stateOf = (name) => (C?.name === name && C.loaded ? C.snap?.state : live.summary[name]?.state);
     const turnOf = (name) => !!(C?.name === name && C.loaded ? C.snap?.turn : live.summary[name]?.turn);
+    const scheduledOf = (name) => (C?.name === name && C.loaded ? taskMode(C.snap) === 'on' : !!live.summary[name]?.scheduled);
 
     const saveBox = (name) => {
         const b = boxOf(name);
@@ -1603,7 +1607,7 @@ views.chat = (() => {
 
     const flush = (name) => {
         const b = boxOf(name);
-        if (!b.items.length || b.held || !b.armed || b.waiting || !LIVE.has(stateOf(name)) || turnOf(name)) return;
+        if (!b.items.length || b.held || !b.armed || b.waiting || !LIVE.has(stateOf(name)) || turnOf(name) || scheduledOf(name)) return;
         const next = b.items.findIndex((x) => x.id === b.next);
         const i = next >= 0 ? next : b.items.findIndex((x) => x.tab === TAB);
         if (i < 0) return;
@@ -1712,10 +1716,11 @@ views.chat = (() => {
     const renderComposer = () => {
         if (!C) return;
         const snap = C.snap;
-        const ok = isLive();
+        const locked = taskMode(snap) === 'on' || (taskMode(snap) === 'paused' && !!snap.turn);
+        const ok = isLive() && !locked;
         const busy = BUSY.has(snap?.state);
         C.input.disabled = C.loaded && !ok;
-        C.input.placeholder = ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
+        C.input.placeholder = locked ? 'A scheduled task is running. Pause or stop it to send messages.' : ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
         const sending = boxOf(C.name).sending;
         const send = ui.iconButton(sending ? 'loader-circle' : 'arrow-up', { tip: snap?.turn ? 'Queue' : 'Send', variant: 'primary', size: 'sm', spin: sending, action: 'chat-send', disabled: !ok });
         paint('[data-chat-send]', busy ? `<span class="flex items-center gap-1.5">${ui.iconButton('square', { tip: 'Stop', variant: 'danger', size: 'sm', action: 'chat-interrupt' })}${send}</span>` : send);
@@ -1748,7 +1753,7 @@ views.chat = (() => {
         } else if (state === 'running') {
             if (!C.turn.start) C.turn.start = Date.now();
             const label = snap.status === 'compacting' ? 'Compacting' : C.activity || 'Working';
-            left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span class="min-w-0 truncate bg-linear-to-r from-subtext0 via-text to-subtext0 bg-[length:200%_100%] bg-clip-text text-transparent [animation:shimmer_2.4s_linear_infinite]">${ui.esc(label)}</span>
+            left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span class="min-w-0 truncate text-subtext0">${ui.esc(label)}</span>
                 <span data-turn-elapsed class="shrink-0 text-overlay1 tabular-nums"></span>
                 <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-lucide="arrow-down" class="size-3"></i><span></span></span>`;
         } else if (state === 'starting') {
@@ -1819,10 +1824,13 @@ views.chat = (() => {
             const pct = Math.round((win.utilization || 0) * 100);
             return `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span>${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, pct >= 90 ? 'red' : pct >= 80 ? 'peach' : 'mauve', 'h-1.5')}</div>`;
         };
-        const limits = w.five_hour || w.seven_day ? ui.section('Limits', `<div class="flex flex-col gap-3">${limit('5-hour', w.five_hour, fmt.time)}${limit('Weekly', w.seven_day, fmt.day)}</div>`) : '';
+        const out = s.limits?.exhausted;
+        const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-red"><i data-lucide="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
+        const limits = w.five_hour || w.seven_day || out ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${limit('5-hour', w.five_hour, fmt.time)}${limit('Weekly', w.seven_day, fmt.day)}</div>`) : '';
         const todos = s.todos || [];
+        const task = views.schedule.statusHtml(C.name, s.schedule, s.turn);
         const todoList = todos.length ? ui.section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
-        return `${context}${limits}${todoList}`;
+        return `${task}${context}${limits}${todoList}`;
     };
 
     const paintLive = () => {
@@ -2099,6 +2107,7 @@ views.chat = (() => {
         unmount,
         paintLive,
         copySession,
+        schedule: (name) => (C?.name === name ? C.snap?.schedule || null : null),
         modes: MODES,
         efforts: EFFORTS,
         saveScroll() {

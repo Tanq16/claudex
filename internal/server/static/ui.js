@@ -39,6 +39,9 @@ const ui = {
     },
 
     initDelegation() {
+        // WebKit bug 138816: iOS applies :active on touch only when a touchstart listener exists.
+        document.addEventListener('touchstart', () => {}, { passive: true });
+
         document.addEventListener('click', (e) => {
             const control = e.target.closest('[data-ui]');
             if (control && !control.hasAttribute('disabled')) ui.handleControl(control, e);
@@ -60,6 +63,11 @@ const ui = {
                 if (top && top.dismissible) top.close();
                 return;
             }
+            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target.matches?.('[data-number] input')) {
+                e.preventDefault();
+                ui.stepNumber(e.target, e.key === 'ArrowUp' ? 1 : -1);
+                return;
+            }
             const control = e.target.closest?.('[data-ui="radio"]');
             if (control && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
                 e.preventDefault();
@@ -72,6 +80,11 @@ const ui = {
         });
 
         document.addEventListener('input', (e) => {
+            if (e.target.matches('[data-number] input')) {
+                const [whole, ...frac] = e.target.value.replace(/[^\d.]/g, '').split('.');
+                const clean = `${/^\s*-/.test(e.target.value) ? '-' : ''}${whole}${frac.length ? `.${frac.join('')}` : ''}`;
+                if (clean !== e.target.value) e.target.value = clean;
+            }
             if (e.target.matches('input[data-name], textarea[data-name]')) ui.emit(e.target, e.target.value);
         });
 
@@ -121,6 +134,8 @@ const ui = {
         } else if (kind === 'select') {
             e.preventDefault();
             ui.openSelect(control);
+        } else if (kind === 'step') {
+            ui.stepNumber(control.closest('[data-number]').querySelector('input'), Number(control.dataset.step));
         } else if (kind === 'reveal') {
             const input = control.closest('.relative').querySelector('input');
             const show = input.type === 'password';
@@ -270,6 +285,24 @@ const ui = {
             <textarea name="${ui.esc(name)}" data-name="${ui.esc(name)}" data-scroll rows="${rows}" spellcheck="false" placeholder="${ui.esc(placeholder)}" class="${ui.cls.input} min-h-20 resize-none pr-6 leading-relaxed ${mono ? 'font-mono' : ''}" ${attrs}>${ui.esc(value)}</textarea>
             <span data-ui="grip" aria-hidden="true" class="absolute right-0.5 bottom-0.5 flex size-6 cursor-ns-resize touch-none items-center justify-center text-overlay0 transition-colors hover:text-overlay2"><svg viewBox="0 0 12 12" class="size-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10.5 1.5 1.5 10.5M10.5 6.5l-4 4"/></svg></span>
         </span>`;
+    },
+
+    number({ name, value = 0, min, max, step = 1, unit = '' }) {
+        return `<span data-number class="flex h-10 items-center rounded-2xl bg-surface0 pr-1 focus-within:ring-2 focus-within:ring-mauve/40">
+            <input inputmode="decimal" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${value}" ${min !== undefined ? `data-min="${min}"` : ''} ${max !== undefined ? `data-max="${max}"` : ''} data-step="${step}" spellcheck="false" autocomplete="off" class="w-full min-w-0 bg-transparent pl-4 text-sm text-text tabular-nums outline-none pointer-coarse:text-[16px]">
+            ${unit ? `<span class="pr-2 pl-1 text-xs text-overlay1">${ui.esc(unit)}</span>` : ''}
+            <span class="flex h-8 flex-col">${[[1, 'chevron-up'], [-1, 'chevron-down']].map(([d, ic]) => `<button type="button" data-ui="step" data-step="${d}" tabindex="-1" aria-label="${d > 0 ? 'Increase' : 'Decrease'}" class="grid w-7 flex-1 place-items-center rounded-lg text-overlay1 hover:bg-surface1 hover:text-text"><i data-lucide="${ic}" class="size-3.5"></i></button>`).join('')}</span>
+        </span>`;
+    },
+
+    stepNumber(input, dir) {
+        const { min, max, step } = input.dataset;
+        const s = Number(step);
+        let v = Math.round(((Number(input.value) || 0) + dir * s) / s) * s;
+        if (min !== undefined) v = Math.max(Number(min), v);
+        if (max !== undefined) v = Math.min(Number(max), v);
+        input.value = v.toFixed((step.split('.')[1] || '').length);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
     },
 
     invalid(input, message = '') {
@@ -1001,6 +1034,9 @@ Object.assign(ui, {
         pressed: false,
         glideUntil: 0,
         glideFor: 180,
+        scrolling: 0,
+        settleFor: 120,
+        movedAt: 0,
         rect: null,
         fontSize: 14,
         last: 0,
@@ -1035,8 +1071,13 @@ Object.assign(ui, {
             document.addEventListener('pointermove', (e) => {
                 const c = ui.cursor;
                 if (e.pointerType !== 'mouse') return c.show(false);
+                const moved = e.clientX !== c.x || e.clientY !== c.y;
                 c.x = e.clientX;
                 c.y = e.clientY;
+                if (moved) {
+                    c.movedAt = performance.now();
+                    c.settle(e.target);
+                }
                 if (!c.on) {
                     c.resolve(e.target);
                     c.aim();
@@ -1054,6 +1095,7 @@ Object.assign(ui, {
             });
             document.addEventListener('pointerdown', (e) => {
                 if (e.pointerType !== 'mouse') return;
+                ui.cursor.settle(e.target);
                 ui.cursor.pressed = true;
                 ui.cursor.el.dataset.pressed = 'true';
                 if (ui.cursor.state === 'grab') ui.cursor.held = ui.cursor.target;
@@ -1069,7 +1111,7 @@ Object.assign(ui, {
             };
             document.addEventListener('pointerup', release, true);
             document.addEventListener('pointercancel', release, true);
-            document.addEventListener('scroll', () => ui.cursor.resolveAt(), { capture: true, passive: true });
+            document.addEventListener('scroll', (e) => ui.cursor.scrolled(e.target), { capture: true, passive: true });
             document.addEventListener('keydown', (e) => {
                 const typing = e.target.matches?.(TEXT_FIELD);
                 if (typing && !e.metaKey && !e.ctrlKey && e.key.length === 1) ui.cursor.show(false);
@@ -1127,9 +1169,33 @@ Object.assign(ui, {
             c.request();
         },
 
+        scrolled(box) {
+            const c = ui.cursor;
+            if (!c.on) return;
+            if (c.pressed || performance.now() - c.movedAt < c.settleFor) return c.resolveAt();
+            if (box !== document) {
+                const r = box.getBoundingClientRect();
+                if (c.x < r.left || c.x > r.right || c.y < r.top || c.y > r.bottom) return;
+            }
+            if (!c.scrolling && (c.state === 'snap' || c.state === 'grab')) c.enter('dot', null);
+            clearTimeout(c.scrolling);
+            c.scrolling = setTimeout(() => {
+                c.scrolling = 0;
+                c.resolveAt();
+            }, c.settleFor);
+        },
+
+        settle(node) {
+            const c = ui.cursor;
+            if (!c.scrolling) return;
+            clearTimeout(c.scrolling);
+            c.scrolling = 0;
+            c.resolve(node);
+        },
+
         resolve(node) {
             const c = ui.cursor;
-            if (c.selecting) return;
+            if (c.selecting || c.scrolling) return;
             let state = 'dot';
             let target = null;
             c.prose = null;
@@ -1258,7 +1324,7 @@ Object.assign(ui, {
             c.frame = 0;
             const dt = c.last ? Math.min(64, now - c.last) : 16;
             c.last = now;
-            if (c.prose && !c.selecting) {
+            if (c.prose && !c.selecting && !c.scrolling) {
                 const t = c.textAt();
                 c.enter(t ? 'text' : 'dot', t);
             }
@@ -1327,7 +1393,9 @@ Object.assign(ui, {
             document.addEventListener('input', q, true);
             document.addEventListener('keydown', q, true);
             document.addEventListener('pointerup', q, true);
-            document.addEventListener('scroll', q, { capture: true, passive: true });
+            document.addEventListener('scroll', (e) => {
+                if (e.target === document || e.target.contains(k.field)) k.request();
+            }, { capture: true, passive: true });
             window.addEventListener('resize', q);
             k.attach(document.activeElement);
         },

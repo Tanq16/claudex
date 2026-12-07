@@ -6,6 +6,7 @@
     let sheet = null;
     let away = 0;
     let machine = null;
+    let release = null;
     let loading = false;
     let seq = 0;
 
@@ -39,11 +40,15 @@
     const bodyHtml = () => {
         if (!machine) return `<div class="flex flex-col gap-3 px-2 pt-2">${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-2/3')}</div>`;
         const m = machine;
+        const r = release;
+        const offer = r?.latest && r.latest !== r.version ? ui.button(`Update to ${r.latest}`, { icon: 'download', size: 'sm', variant: 'primary', action: 'term-update', attrs: `data-tag="${ui.esc(r.latest)}"` }) : '';
+        const failed = r?.error ? `<span data-tip="${ui.esc(r.error)}">${ui.status('Check failed', 'peach')}</span>` : '';
+        const self = r ? ui.section('claudex', `<ul class="flex flex-col">${agentRow('package', 'claudex', { version: r.version }, offer || failed)}</ul>`) : '';
         const agents = ui.section('Agents', `<ul class="flex flex-col">${agentRow('asterisk', 'Claude Code', m.claude, loginChip(m.claude.login))}${agentRow('orbit', 'Antigravity', m.agy)}</ul>`);
         const list = m.portsError
             ? `<p class="px-2 text-sm text-red">${ui.esc(m.portsError)}</p>`
             : m.ports.length ? `<ul class="flex flex-col">${m.ports.map(portRow).join('')}</ul>` : '<p class="px-2 text-sm text-overlay1">Nothing is listening</p>';
-        return agents + ui.section('Listening ports', list, m.ports.length ? ui.count(m.ports.length) : '');
+        return self + agents + ui.section('Listening ports', list, m.ports.length ? ui.count(m.ports.length) : '');
     };
 
     const paint = () => {
@@ -63,11 +68,11 @@
         const mine = ++seq;
         loading = true;
         paint();
-        try {
-            const m = await api.machine();
-            if (mine === seq) machine = m;
-        } catch (err) {
-            if (mine === seq) ui.toast(`Reading the machine status failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+        const [m, r] = await Promise.allSettled([api.machine(), api.checkUpdate()]);
+        if (mine === seq) {
+            if (m.status === 'fulfilled') machine = m.value;
+            else ui.toast(`Reading the machine status failed: ${m.reason.message}`, { tone: 'red', icon: 'circle-alert' });
+            release = r.status === 'fulfilled' ? r.value : null;
         }
         if (mine !== seq) return;
         loading = false;
@@ -95,6 +100,57 @@
         if (!panel.collapsed) load();
     });
     ui.on('term-machine-refresh', () => load());
+
+    const restartModal = async (tag) => {
+        const m = ui.modal.open({ title: `Updating to ${tag}`, icon: 'download', dismissible: false, body: '<div data-update class="text-sm leading-relaxed text-subtext0"></div>', footer: '<span data-update-actions class="flex gap-2"></span>' });
+        const say = (html, actions = '') => {
+            m.el.querySelector('[data-update]').innerHTML = html;
+            const a = m.el.querySelector('[data-update-actions]');
+            a.innerHTML = actions;
+            ui.icons(m.el);
+        };
+        const reload = ui.button('Reload', { icon: 'rotate-cw', variant: 'primary', attrs: 'data-reload' });
+        m.el.addEventListener('click', (e) => { if (e.target.closest('[data-reload]')) location.reload(); });
+        say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-mauve')}Downloading ${ui.esc(tag)}</p>`);
+        try {
+            await api.update(tag);
+        } catch (err) {
+            m.close();
+            ui.toast(`Update failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            return;
+        }
+        say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-mauve')}claudex is restarting. Reload the page once it answers to load the new frontend.</p>`);
+        const started = Date.now();
+        let late = false;
+        const poll = async () => {
+            const v = await api.version().then((x) => x.version, () => '');
+            if (v === tag) return say(`<p>claudex ${ui.esc(tag)} is running. Reload the page to load its frontend.</p>`, reload);
+            if (!late && Date.now() - started > 60000) {
+                late = true;
+                say(`<p>claudex ${ui.esc(tag)} has not answered for a minute. Check the terminal running claudex.</p>`, reload);
+            }
+            setTimeout(poll, 1000);
+        };
+        setTimeout(poll, 1000);
+    };
+
+    ui.on('term-update', async (b) => {
+        let r;
+        try {
+            r = await api.checkUpdate();
+        } catch (err) {
+            ui.toast(`Checking for an update failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            return;
+        }
+        release = r;
+        paint();
+        const tag = r.latest;
+        if (!tag || tag === r.version) return ui.toast(`claudex ${r.version} is the latest release`, { icon: 'circle-check' });
+        const busy = Object.entries(r.busy || {});
+        const cut = busy.length ? `<span class="mt-3 block">These sessions are busy, and their turns get cut off:</span><span class="mt-1.5 flex flex-col gap-1">${busy.map(([n, items]) => `<span class="block"><span class="text-text">${ui.esc(n)}</span>: ${ui.esc(items.join(', '))}</span>`).join('')}</span>` : '';
+        const yes = await ui.confirm({ title: `Update to ${tag}?`, icon: 'download', confirmLabel: 'Update', message: `claudex replaces its binary with ${ui.esc(tag)} and restarts in place. Running sessions respawn with --continue.${cut}` });
+        if (yes) restartModal(tag);
+    });
     ui.on('term-machine', () => {
         sheet = ui.modal.open({ title: 'Machine', icon: 'server', body: '<div data-machine-body class="flex flex-col gap-6 pb-2"></div>', onClose: () => { sheet = null; } });
         paint();

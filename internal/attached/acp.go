@@ -305,10 +305,12 @@ func (s *Session) acpStart() {
 	if s.r.snap.State == StateStarting {
 		s.r.snap.State = StateIdle
 	}
+	s.r.snap.Limits = s.host.cachedLimits()
 	s.changedLocked()
 	s.mu.Unlock()
 	s.host.notify()
 	s.host.persistLater()
+	s.host.readUsage(true)
 }
 
 func (s *Session) acpNewest(ctx context.Context) (string, error) {
@@ -543,7 +545,7 @@ func logErrors(path string) string {
 }
 
 func (s *Session) acpPrompt(text string, blocks []any) {
-	go func() {
+	s.background(func() {
 		s.acp.turn.Lock()
 		defer s.acp.turn.Unlock()
 		if strings.TrimSpace(text) == clearCommand && len(blocks) == 0 {
@@ -551,7 +553,7 @@ func (s *Session) acpPrompt(text string, blocks []any) {
 			return
 		}
 		s.acpTurn(text, blocks)
-	}()
+	})
 }
 
 func acpBlocks(text string, blocks []any) []any {
@@ -618,16 +620,21 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	}
 	json.Unmarshal(raw, &r, lenient)
 	subtype := "success"
+	exhausted, reset := false, time.Time{}
 	switch {
 	case err != nil:
 		s.acpWarnLocked(err.Error())
 		subtype = "error_during_execution"
+		if strings.Contains(err.Error(), "QUOTA_EXHAUSTED") {
+			exhausted, reset = true, quotaReset(err.Error(), time.Now())
+		}
 	case r.StopReason == "cancelled":
 		s.acpUserTextLocked("[Request interrupted by user]")
 		subtype = "error_during_execution"
 	case r.StopReason == "refusal":
 		s.acpWarnLocked("The model refused the request, or the account is out of quota.")
 		subtype = "error_during_execution"
+		exhausted = true
 	case r.StopReason == "max_tokens":
 		s.acpWarnLocked("The reply stopped at the output token limit.")
 		subtype = "error_during_execution"
@@ -651,6 +658,14 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	}
 	a.plan = nil
 	s.acpSettleLocked()
+	if exhausted {
+		s.background(func() { s.host.quotaExhausted(reset) })
+		return
+	}
+	if subtype == "success" {
+		s.background(s.host.quotaRecovered)
+	}
+	s.host.readUsage(false)
 }
 
 func (s *Session) acpWarnLocked(msg string) {
@@ -915,9 +930,9 @@ func (s *Session) acpAnswer(ctx context.Context, id string, payload jsontext.Val
 		return s.rpcReply(ctx, req.rpcID, result)
 	case "plan":
 		if a.Behavior == "allow" {
-			go s.acpPlanApproved()
+			s.background(s.acpPlanApproved)
 		} else {
-			go s.acpQueued(cmp.Or(a.Message, "Keep planning."))
+			s.background(func() { s.acpQueued(cmp.Or(a.Message, "Keep planning.")) })
 		}
 	}
 	return nil

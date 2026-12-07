@@ -26,17 +26,34 @@ The new-session dialog starts from an existing directory under the root, a new e
 
 A project's account is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
 
-A project page browses and renders the project's files, takes new files and uploads, runs shell commands in the project directory, and copies the conversation as Markdown. A file that `git status` reports as deleted shows in the tree in red, with any missing parent folders, and does not open. The page also holds restart, stop, Apply presets, and Clean, which [presets.md](presets.md) covers. Switching sessions from the header keeps the page's layout and reloads only the project's parts. Each project's open file, expanded folders, Chat or Preview pane, and chat scroll come back when its page opens again in the same tab.
+A project page browses and renders the project's files, takes new files and uploads, runs shell commands in the project directory, and copies the conversation as Markdown. A file that `git status` reports as deleted shows in the tree in red, with any missing parent folders, and does not open. The page also holds restart, stop, Apply presets, and Clean, which [presets.md](presets.md) covers. Apply presets shows only once Settings tracks a preset. Switching sessions from the header keeps the page's layout and reloads only the project's parts. Each project's open file, expanded folders, Chat or Preview pane, and chat scroll come back when its page opens again in the same tab.
 
 ## Chat
 
-A project page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, and other files go in through the file tree's Upload button. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`.
+A project page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, up to 32 MiB per message, and other files go in through the file tree's Upload button, up to 1 GiB per upload. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`.
+
+## Scheduled tasks
+
+Schedule in a running Claude session's sidebar or collapsed rail starts a task that resends one prompt. The prompt can be text, a slash command, or a skill, and each run shows in the chat.
+
+- **Goal:** sends the goal inside an instruction to reply `TASK ENDED` once it is met, and sends it again as soon as each turn ends.
+- **Interval:** sends the prompt, then waits the set number of minutes after each turn ends.
+- **Cron:** sends the prompt at each time of a five-field cron expression in local time. A time that arrives during a turn is skipped.
+- **Ending:** a task ends when a reply is exactly `TASK ENDED`, at its run cap, or on Stop.
+- **Context reset:** before a send, a context at or past the task's threshold runs the reset steps first, each as its own turn. The default step is `/compact`, and `/session-summary pause`, `/clear`, `/session-summary resume` also works. The prompt follows the last step.
+- **Composer:** stays locked while a task runs. Pause lets the current turn finish, then unlocks it.
+- **Pauses on its own:** when the composer's Stop interrupts a turn, when the session stops or restarts, when claudex restarts, and when a turn ends because the context is full.
+- **Editing:** a paused task opens prefilled from Edit schedule. Saving keeps its run count unless the prompt or timing changed.
+- **Storage:** the task lives in `state.json` with its project, and it runs inside claudex with no browser open.
+- **Antigravity:** not available.
 
 ## Terminal
 
 The Terminal page runs one login shell, `$SHELL -l`, in the home directory and shows it with xterm.js. Moving to another page keeps the shell running. A dropped connection ends it, and so does an hour spent on other pages. Opening the page again then starts a fresh shell. The button at the top right of the terminal stops the shell or starts a new one.
 
 The Machine panel beside the terminal shows the installed `claude` and `agy` versions, whether Claude is logged in, and the listening TCP ports with their processes. It reads them when it opens, and its login chip turns peach during the last week before the Claude login ends.
+
+The panel also shows the claudex version and checks GitHub for a newer release each time it opens. Update downloads the release binary for this platform, checks it against the release's SHA-256 digest, and replaces the running binary in place. claudex then restarts in the same process, terminal, and arguments, and running sessions respawn with `--continue`, cutting off any turn in progress. The page offers Reload once the new version answers. A local `go build` reports `dev-build` and is never offered an update. A binary in a folder claudex cannot write to, such as `/usr/local/bin` after `sudo mv`, is not offered one either.
 
 ## Antigravity
 
@@ -53,7 +70,8 @@ The new-session dialog picks Claude or Antigravity for a project, and a director
 - **MCP servers:** the project's `.mcp.json` servers go to `agy` with each session, and `agy` reads no other project MCP file.
 - **MCP transports:** `agy` takes stdio and `http` servers, so claudex leaves out any other `.mcp.json` entry, including the legacy `sse`.
 - **Images:** pasted and dropped images go inline.
-- **Not available:** Claude accounts, claude.ai connectors, and stopping background tasks.
+- **Usage limits:** the sidebar shows the Gemini 5-hour and weekly limits from `agy usage --json`. claudex reads them when a session starts and after a turn ends, at most once every 10 minutes. A turn that ends on a refusal or a `QUOTA_EXHAUSTED` error marks the quota exhausted at once.
+- **Not available:** Claude accounts, claude.ai connectors, stopping background tasks, and scheduled tasks.
 - **Logs:** each session logs to `~/.config/claudex/agy-logs/<project>.log`, and the error lines from its tail show when `agy` exits.
 - **Settings page:** an Antigravity card on the Accounts panel checks `~/.gemini/antigravity-cli/settings.json` against the claudex default `allowNonWorkspaceAccess: true` and applies it.
 

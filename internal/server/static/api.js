@@ -77,6 +77,10 @@ const api = (() => {
         setModel: (name, model) => put(`${project(name)}/model`, { model }),
         setEffort: (name, effort) => put(`${project(name)}/effort`, { effort }),
         setPermissionMode: (name, mode) => put(`${project(name)}/permission-mode`, { mode }),
+        setSchedule: (name, task) => put(`${project(name)}/schedule`, task),
+        pauseSchedule: (name) => post(`${project(name)}/schedule/pause`),
+        resumeSchedule: (name) => post(`${project(name)}/schedule/resume`),
+        stopSchedule: (name) => del(`${project(name)}/schedule`),
 
         tree: (name, path = '') => get(`${project(name)}/tree${path ? `?path=${enc(path)}` : ''}`),
         git: (name) => get(`${project(name)}/git`),
@@ -91,6 +95,9 @@ const api = (() => {
         },
 
         machine: () => get('/api/machine'),
+        version: () => get('/api/version'),
+        checkUpdate: () => get('/api/update'),
+        update: (tag) => post('/api/update', { tag }),
         agyModels: () => get('/api/agy/models'),
         agyApplyDefaults: () => post('/api/agy/apply-defaults'),
 

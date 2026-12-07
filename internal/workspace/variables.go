@@ -1,10 +1,6 @@
 package workspace
 
 import (
-	"encoding/json/v2"
-	"errors"
-	"fmt"
-	"os"
 	"regexp"
 
 	"github.com/tanq16/claudex/internal/fsutil"
@@ -16,15 +12,8 @@ func ValidVariableName(name string) bool { return variableName.MatchString(name)
 
 func LoadVariables(path string) (map[string]string, error) {
 	vars := map[string]string{}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return vars, nil
-	}
-	if err != nil {
+	if err := fsutil.ReadJSON(path, &vars); err != nil {
 		return nil, err
-	}
-	if err := json.Unmarshal(data, &vars); err != nil {
-		return nil, fmt.Errorf("%s is not valid JSON: %w", path, err)
 	}
 	return vars, nil
 }

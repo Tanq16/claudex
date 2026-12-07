@@ -398,8 +398,8 @@ func (s *Server) handleUpload(r *http.Request) (any, error) {
 		return nil, err
 	}
 	defer root.Close()
-	if err := r.ParseMultipartForm(maxUploadMem); err != nil {
-		return nil, fail(http.StatusBadRequest, "the upload is not a multipart form: %v", err)
+	if err := parseForm(r, maxUploadBody, "upload"); err != nil {
+		return nil, err
 	}
 	defer r.MultipartForm.RemoveAll()
 

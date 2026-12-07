@@ -6,6 +6,8 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
+
+	"github.com/tanq16/claudex/internal/schedule"
 )
 
 const (
@@ -59,6 +61,7 @@ type Snapshot struct {
 	Todos          []Todo           `json:"todos"`
 	Pending        []jsontext.Value `json:"pending"`
 	Exit           *Exit            `json:"exit,omitzero"`
+	Schedule       *schedule.Task   `json:"schedule,omitzero"`
 }
 
 type pendingRequest struct {
@@ -363,6 +366,7 @@ func (r *reduced) public() Snapshot {
 	s := r.snap
 	s.Tasks = slices.Clone(r.snap.Tasks)
 	s.Todos = slices.Clone(r.snap.Todos)
+	s.Schedule = cloneTask(r.snap.Schedule)
 	s.Pending = make([]jsontext.Value, len(r.pending))
 	for i, p := range r.pending {
 		s.Pending[i] = p.raw

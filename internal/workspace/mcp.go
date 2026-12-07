@@ -3,14 +3,14 @@ package workspace
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tanq16/claudex/internal/fsutil"
 )
 
 const PresetMCPName = "mcp.json"
@@ -19,18 +19,11 @@ var placeholder = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
 func (p Preset) MCPServers() (map[string]jsontext.Value, error) {
 	path := filepath.Join(p.Dir, PresetMCPName)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var doc struct {
 		MCPServers map[string]jsontext.Value `json:"mcpServers"`
 	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("%s is not valid JSON: %w", path, err)
+	if err := fsutil.ReadJSON(path, &doc); err != nil {
+		return nil, err
 	}
 	for name, v := range doc.MCPServers {
 		if v.Kind() != '{' {

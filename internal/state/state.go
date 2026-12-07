@@ -1,22 +1,19 @@
 package state
 
 import (
-	"encoding/json/v2"
-	"errors"
-	"fmt"
-	"os"
-
 	"github.com/tanq16/claudex/internal/fsutil"
+	"github.com/tanq16/claudex/internal/schedule"
 )
 
 const AgentAntigravity = "antigravity"
 
 type Project struct {
-	Account    string    `json:"account"`
-	Connectors bool      `json:"connectors"`
-	LastActive int64     `json:"lastActive,omitzero"`
-	Agent      string    `json:"agent,omitzero"`
-	Attached   *Attached `json:"attached,omitzero"`
+	Account    string         `json:"account"`
+	Connectors bool           `json:"connectors"`
+	LastActive int64          `json:"lastActive,omitzero"`
+	Agent      string         `json:"agent,omitzero"`
+	Attached   *Attached      `json:"attached,omitzero"`
+	Schedule   *schedule.Task `json:"schedule,omitzero"`
 }
 
 type Attached struct {
@@ -44,15 +41,8 @@ type State struct {
 
 func Load(path string) (*State, error) {
 	s := &State{}
-	data, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
+	if err := fsutil.ReadJSON(path, s); err != nil {
 		return nil, err
-	default:
-		if err := json.Unmarshal(data, s); err != nil {
-			return nil, fmt.Errorf("%s is not valid JSON: %w", path, err)
-		}
 	}
 	if s.Projects == nil {
 		s.Projects = map[string]Project{}

@@ -24,7 +24,7 @@ func Email(dir, defaultDir string) string {
 			EmailAddress string `json:"emailAddress"`
 		} `json:"oauthAccount"`
 	}
-	if err := readJSON(ClaudeJSON(dir, defaultDir), &doc); err != nil {
+	if err := fsutil.ReadJSON(ClaudeJSON(dir, defaultDir), &doc); err != nil {
 		return ""
 	}
 	return doc.OAuthAccount.EmailAddress

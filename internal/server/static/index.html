@@ -184,6 +184,10 @@
         --font-mono--font-feature-settings: "calt" 0;
         --breakpoint-3xl: 120rem;
       }
+      @custom-variant hover {
+        @media (hover: hover) { &:hover { @slot; } }
+        &:active { @slot; }
+      }
       @layer base {
         button:not(:disabled), [role="button"], [role="option"], a[href], summary { cursor: pointer; }
         button, [role="button"], [role="radio"], [role="checkbox"], [role="switch"], [role="slider"], [role="tab"], summary, #nav-links a, #nav-sessions a { user-select: none; -webkit-user-select: none; }
@@ -191,7 +195,7 @@
       }
     </style>
 </head>
-<body class="bg-crust text-subtext0 h-dvh overflow-hidden flex flex-col font-sans antialiased accent-mauve">
+<body class="bg-crust text-subtext0 h-dvh overflow-hidden flex flex-col font-sans antialiased accent-mauve [-webkit-tap-highlight-color:transparent]">
     <header class="shrink-0 flex flex-wrap items-center gap-3 px-3 pt-3 sm:flex-nowrap sm:px-4 sm:pt-4 lg:px-5 lg:pt-5">
         <a href="#/" data-action="app-home" aria-label="claudex" data-tip="Dashboard (refreshes)" draggable="false" class="flex items-center gap-2.5 font-display text-xl font-medium text-text max-sm:mr-auto">
             <img src="/static/icons/logo.svg" alt="" draggable="false" class="size-10 sm:size-11">
@@ -220,6 +224,7 @@
     <script src="/static/views/dashboard.js"></script>
     <script src="/static/views/new-session.js"></script>
     <script src="/static/views/chat.js"></script>
+    <script src="/static/views/schedule.js"></script>
     <script src="/static/views/shell.js"></script>
     <script src="/static/views/terminal.js"></script>
     <script src="/static/views/project.js"></script>

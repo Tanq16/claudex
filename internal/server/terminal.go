@@ -67,6 +67,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
+		defer logPanic()
 		tick := time.Tick(termPing)
 		for {
 			select {
@@ -135,7 +136,10 @@ func (t *termSession) start(cols, rows int) {
 	t.epoch++
 	t.cmd, t.tty = cmd, tty
 	t.send(termOut{T: "started", Epoch: t.epoch, Cols: int(size.Cols), Rows: int(size.Rows)})
-	go t.run(cmd, tty)
+	go func() {
+		defer logPanic()
+		t.run(cmd, tty)
+	}()
 }
 
 func (t *termSession) stop() {

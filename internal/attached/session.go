@@ -20,6 +20,8 @@ import (
 	"syscall"
 	"time"
 	"uuid"
+
+	"github.com/tanq16/claudex/internal/schedule"
 )
 
 const (
@@ -72,6 +74,7 @@ type Config struct {
 	MCP            []any
 	LogFile        string
 	ClientVersion  string
+	Schedule       *schedule.Task
 }
 
 type Settings struct {
@@ -80,6 +83,7 @@ type Settings struct {
 	PermissionMode string
 	PID            int
 	StartedAt      time.Time
+	Schedule       *schedule.Task
 }
 
 type reply struct {
@@ -114,6 +118,10 @@ type Session struct {
 	thinkingLine  []byte
 	thinkingSent  time.Time
 	thinkingTimer *time.Timer
+
+	taskTimer *time.Timer
+	taskGen   uint64
+	awaiting  bool
 }
 
 func spawn(h *Host, cfg Config) (*Session, error) {
@@ -152,6 +160,8 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	if cfg.Antigravity {
 		s.acp = newACP(cfg)
 		s.log.complete = true
+	} else if cfg.Schedule != nil {
+		s.r.snap.Schedule = restored(cfg.Schedule)
 	}
 	cmd.Stderr = &s.stderr
 
@@ -173,13 +183,13 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	s.startedAt = time.Now()
 	s.log.epoch = strconv.FormatInt(s.startedAt.UnixMilli(), 36)
 
-	go s.write(stdin)
-	go s.read(stdout)
-	go s.wait(stdout)
+	s.background(func() { s.write(stdin) })
+	s.background(func() { s.read(stdout) })
+	s.background(func() { s.wait(stdout) })
 	if s.acp != nil {
-		go s.acpStart()
+		s.background(s.acpStart)
 	} else {
-		go s.initialize()
+		s.background(s.initialize)
 	}
 	return s, nil
 }
@@ -279,6 +289,7 @@ func (s *Session) wait(stdout *os.File) {
 	s.mu.Lock()
 	s.r.snap.State, s.r.snap.Turn, s.r.snap.Exit, s.r.pending = StateExited, false, exit, nil
 	s.r.snap.Tasks = []Task{}
+	s.taskPauseLocked("The session stopped")
 	s.changedLocked()
 	s.mu.Unlock()
 	s.host.report(Report{Session: s.name, Kind: Exited, Code: exit.Code})
@@ -354,11 +365,15 @@ func (s *Session) handle(line []byte) {
 	if c.settings {
 		s.host.persistLater()
 	}
-	if kind == "result" || kind == "system/compact_boundary" {
-		go s.refreshContext()
-	}
-	if kind == "result" {
-		go s.refreshSettings()
+	switch kind {
+	case "result":
+		s.background(func() {
+			s.refreshContext()
+			s.taskTurnEnded(line)
+		})
+		s.background(s.refreshSettings)
+	case "system/compact_boundary":
+		s.background(s.refreshContext)
 	}
 }
 
@@ -388,6 +403,7 @@ func (s *Session) thinking(line []byte) {
 	}
 	if wait := thinkingEvery - time.Since(s.thinkingSent); wait > 0 {
 		s.thinkingTimer = time.AfterFunc(wait, func() {
+			defer s.host.recovered(s.name)
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			s.thinkingTimer = nil
@@ -568,6 +584,7 @@ func (s *Session) settings() (Settings, bool) {
 		PermissionMode: s.r.snap.PermissionMode,
 		PID:            s.cmd.Process.Pid,
 		StartedAt:      s.startedAt,
+		Schedule:       cloneTask(s.r.snap.Schedule),
 	}, true
 }
 
@@ -700,6 +717,13 @@ func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {
 	if s.acp != nil {
 		return s.acpInterrupt(ctx)
 	}
+	s.mu.Lock()
+	if t := s.r.snap.Schedule; t != nil && !t.Paused {
+		s.taskPauseLocked("Interrupted")
+		s.taskChangedLocked()
+	} else {
+		s.mu.Unlock()
+	}
 	return s.request(ctx, "interrupt", nil)
 }
 
@@ -725,7 +749,7 @@ func (s *Session) SetModel(ctx context.Context, model string) error {
 		return err
 	}
 	s.update(func(r *reduced) { r.snap.Model = model })
-	go s.refreshSettings()
+	s.background(s.refreshSettings)
 	return nil
 }
 
@@ -737,7 +761,7 @@ func (s *Session) SetEffort(ctx context.Context, effort string) error {
 		return err
 	}
 	s.update(func(r *reduced) { r.snap.Effort, r.snap.AppliedEffort = effort, effort })
-	go s.refreshSettings()
+	s.background(s.refreshSettings)
 	return nil
 }
 
@@ -802,6 +826,13 @@ func (s *Session) refreshSettings() {
 
 func (s *Session) report(kind ReportKind, err error) {
 	s.host.report(Report{Session: s.name, Kind: kind, Err: err})
+}
+
+func (s *Session) background(fn func()) {
+	go func() {
+		defer s.host.recovered(s.name)
+		fn()
+	}()
 }
 
 func (s *Session) update(fn func(r *reduced)) {

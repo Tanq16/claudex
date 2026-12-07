@@ -259,8 +259,13 @@
         const act = (key, icon, label, action, { tip = label, toggle = false, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
             ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', pressed, spin: !!key && S.busy === key, disabled })
             : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
+        const task = views.chat.schedule(p.name);
+        const scheduling = kind === 'rail' && !agy && p.active
+            ? ui.iconButton('calendar-clock', { tip: task ? (task.paused ? 'Edit schedule' : 'Scheduled task running') : 'Schedule', action: 'project-schedule', pressed: !!task && !task.paused, disabled: !!S.busy })
+            : '';
         return [
             kind === 'sheet' ? '' : kind === 'rail' ? railActions(p) : primary(p, 'sm'),
+            scheduling,
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
@@ -279,6 +284,12 @@
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
         const state = views.chat.state(p.name);
+        const task = views.chat.schedule(p.name);
+        const rows = [
+            !agy && p.active && !(task && !task.paused) ? actionRow('schedule', 'calendar-clock', task ? 'Edit schedule' : 'Schedule', 'project-schedule') : '',
+            store.state.presets.length ? actionRow('presets', 'layers', 'Apply presets', 'project-presets') : '',
+            p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : '',
+        ].join('');
         return `
             <section>
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 px-2 pt-1 text-sm">
@@ -290,10 +301,7 @@
                 </dl>
             </section>
             <div data-p-live class="flex flex-col gap-6 empty:hidden"></div>
-            <ul class="flex flex-col gap-0.5">
-                ${actionRow('presets', 'layers', 'Apply presets', 'project-presets')}
-                ${p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : ''}
-            </ul>`;
+            ${rows ? `<ul class="flex flex-col gap-0.5">${rows}</ul>` : ''}`;
     };
 
     const renderSession = () => {
@@ -1514,6 +1522,11 @@
         if (r.ok) app.go('#/');
     });
     ui.on('project-presets', openPresets);
+    ui.on('project-schedule', () => {
+        const task = views.chat.schedule(S.name);
+        if (!task || task.paused) return views.schedule.open(S.name, task);
+        if (S.tier !== 'mobile' && S.panels.details.collapsed) ui.actions['project-toggle-details']();
+    });
     ui.on('project-clean', clean);
     ui.on('project-toggle-tree', () => {
         if (S.tier === 'mobile') return setDrawer(!S.drawer);
