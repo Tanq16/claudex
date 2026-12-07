@@ -27,6 +27,7 @@ import (
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/state"
+	"github.com/tanq16/claudex/internal/update"
 	"github.com/tanq16/claudex/internal/workspace"
 )
 
@@ -66,11 +67,14 @@ type Server struct {
 	agyMu          sync.Mutex
 	agyModels      []agy.Model
 	agyFetched     time.Time
+	updater        *update.Client
+	updating       atomic.Bool
+	restart        chan string
 }
 
 func New(cfg Config) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Server{cfg: cfg, ctx: ctx, cancel: cancel, mux: http.NewServeMux()}
+	return &Server{cfg: cfg, ctx: ctx, cancel: cancel, mux: http.NewServeMux(), updater: update.New(cfg.Version), restart: make(chan string, 1)}
 }
 
 func (s *Server) Setup() (err error) {
@@ -174,6 +178,10 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("PUT /api/projects/{name}/model", s.api(s.handleSetting((*attached.Session).SetModel, "model")))
 	s.mux.HandleFunc("PUT /api/projects/{name}/effort", s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
 	s.mux.HandleFunc("PUT /api/projects/{name}/permission-mode", s.api(s.handlePermissionMode))
+	s.mux.HandleFunc("PUT /api/projects/{name}/schedule", s.api(s.handleSetSchedule))
+	s.mux.HandleFunc("POST /api/projects/{name}/schedule/pause", s.api(s.handleSchedule((*attached.Session).PauseSchedule)))
+	s.mux.HandleFunc("POST /api/projects/{name}/schedule/resume", s.api(s.handleSchedule((*attached.Session).ResumeSchedule)))
+	s.mux.HandleFunc("DELETE /api/projects/{name}/schedule", s.api(s.handleSchedule((*attached.Session).StopSchedule)))
 
 	s.mux.HandleFunc("GET /api/projects/{name}/tree", s.api(s.handleTree))
 	s.mux.HandleFunc("GET /api/projects/{name}/git", s.api(s.handleGit))
@@ -184,6 +192,9 @@ func (s *Server) Setup() (err error) {
 
 	s.mux.HandleFunc("GET /api/terminal", s.handleTerminal)
 	s.mux.HandleFunc("GET /api/machine", s.api(s.handleMachine))
+	s.mux.HandleFunc("GET /api/version", s.api(s.handleVersion))
+	s.mux.HandleFunc("GET /api/update", s.api(s.handleCheckUpdate))
+	s.mux.HandleFunc("POST /api/update", s.handleUpdate)
 	s.mux.HandleFunc("GET /api/agy/models", s.api(s.handleAgyModels))
 	s.mux.HandleFunc("POST /api/agy/apply-defaults", s.api(s.handleAgyApplyDefaults))
 	s.mux.HandleFunc("GET /api/settings", s.api(s.handleSettings))
@@ -225,7 +236,7 @@ func (s *Server) lockConfig() error {
 	return nil
 }
 
-func (s *Server) Run() error {
+func (s *Server) Run() (string, error) {
 	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
 		Handler:     http.NewCrossOriginProtection().Handler(s.mux),
@@ -242,12 +253,15 @@ func (s *Server) Run() error {
 		select {
 		case err := <-errc:
 			s.shutdown()
-			return err
+			return "", err
+		case exe := <-s.restart:
+			s.shutdown()
+			return exe, nil
 		case sig := <-signals:
 			busy := s.host.Busy()
 			if sig == syscall.SIGTERM || !s.cfg.Interactive || len(busy) == 0 || warned {
 				s.shutdown()
-				return nil
+				return "", nil
 			}
 			for _, name := range slices.Sorted(maps.Keys(busy)) {
 				slog.Warn("attached session is busy", "session", name, "busy", busy[name])
@@ -294,13 +308,13 @@ func statusOf(err error) int {
 	if _, ok := errors.AsType[*workspace.StopError](err); ok {
 		return http.StatusConflict
 	}
-	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing} {
+	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing, attached.ErrScheduleRunning} {
 		if errors.Is(err, target) {
 			return http.StatusConflict
 		}
 	}
 	switch {
-	case errors.Is(err, attached.ErrNoRequest):
+	case errors.Is(err, attached.ErrNoRequest), errors.Is(err, attached.ErrNoSchedule):
 		return http.StatusNotFound
 	case errors.Is(err, attached.ErrBadAnswer), errors.Is(err, attached.ErrUnsupported):
 		return http.StatusBadRequest

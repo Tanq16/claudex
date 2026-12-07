@@ -192,6 +192,9 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 			PermissionMode: cmp.Or(strings.TrimSpace(req.PermissionMode), last.PermissionMode),
 		},
 	}
+	if agent == "" {
+		p.Schedule = previous.Schedule
+	}
 	if err := s.startAttached(req.Name, dir, p, req.Continue); err != nil {
 		return nil, err
 	}
@@ -261,6 +264,9 @@ func (s *Server) handleStop(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if live, ok := s.host.Settings()[name]; ok {
+		p.Schedule = live.Schedule
+	}
 	if err := s.host.Stop(name); errors.Is(err, attached.ErrNotRunning) {
 		return nil, fail(http.StatusConflict, "%s is not running", name)
 	} else if err != nil {
@@ -285,6 +291,9 @@ func (s *Server) handleRestart(r *http.Request) (any, error) {
 	dir, p, err := s.project(st, name)
 	if err != nil {
 		return nil, err
+	}
+	if live, ok := s.host.Settings()[name]; ok {
+		p.Schedule = live.Schedule
 	}
 	if err := s.host.Stop(name); err != nil && !errors.Is(err, attached.ErrNotRunning) {
 		return nil, err

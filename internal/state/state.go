@@ -7,16 +7,18 @@ import (
 	"os"
 
 	"github.com/tanq16/claudex/internal/fsutil"
+	"github.com/tanq16/claudex/internal/schedule"
 )
 
 const AgentAntigravity = "antigravity"
 
 type Project struct {
-	Account    string    `json:"account"`
-	Connectors bool      `json:"connectors"`
-	LastActive int64     `json:"lastActive,omitzero"`
-	Agent      string    `json:"agent,omitzero"`
-	Attached   *Attached `json:"attached,omitzero"`
+	Account    string         `json:"account"`
+	Connectors bool           `json:"connectors"`
+	LastActive int64          `json:"lastActive,omitzero"`
+	Agent      string         `json:"agent,omitzero"`
+	Attached   *Attached      `json:"attached,omitzero"`
+	Schedule   *schedule.Task `json:"schedule,omitzero"`
 }
 
 type Attached struct {

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -47,6 +48,7 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 		Env:      accounts.Env(p.Account, s.defaultAccount),
 		Args:     session.SharedArgs(p.Connectors),
 		Continue: continueLast,
+		Schedule: p.Schedule,
 	}
 	return s.startHosted(cfg, p.Attached)
 }
@@ -100,6 +102,8 @@ func logAttached(r attached.Report) {
 		slog.Debug("context refresh failed", "session", r.Session, "err", r.Err)
 	case attached.SettingsRefreshFailed:
 		slog.Debug("settings refresh failed", "session", r.Session, "err", r.Err)
+	case attached.UsageReadFailed:
+		slog.Debug("agy usage read failed", "err", r.Err)
 	}
 }
 
@@ -122,15 +126,17 @@ func (s *Server) syncAttached() {
 			continue
 		}
 		var next state.Attached
+		task := p.Schedule
 		if running {
 			next = state.Attached{Model: cur.Model, Effort: cur.Effort, PermissionMode: cur.PermissionMode, PID: cur.PID, StartedAt: cur.StartedAt.UnixMilli()}
+			task = cur.Schedule
 		} else {
 			next = state.Attached{Model: p.Attached.Model, Effort: p.Attached.Effort, PermissionMode: p.Attached.PermissionMode}
 		}
-		if p.Attached != nil && *p.Attached == next {
+		if p.Attached != nil && *p.Attached == next && reflect.DeepEqual(p.Schedule, task) {
 			continue
 		}
-		p.Attached = &next
+		p.Attached, p.Schedule = &next, task
 		st.Projects[dir] = p
 		changed = true
 	}
@@ -332,6 +338,7 @@ func (s *Server) restartWithMode(name, mode string) error {
 	}
 	if live, ok := s.host.Settings()[name]; ok {
 		next.Model, next.Effort = live.Model, live.Effort
+		p.Schedule = live.Schedule
 	}
 	next.PermissionMode = mode
 	p.Attached = &next

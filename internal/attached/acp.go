@@ -305,10 +305,12 @@ func (s *Session) acpStart() {
 	if s.r.snap.State == StateStarting {
 		s.r.snap.State = StateIdle
 	}
+	s.r.snap.Limits = s.host.cachedLimits()
 	s.changedLocked()
 	s.mu.Unlock()
 	s.host.notify()
 	s.host.persistLater()
+	s.host.readUsage(true)
 }
 
 func (s *Session) acpNewest(ctx context.Context) (string, error) {
@@ -618,16 +620,21 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	}
 	json.Unmarshal(raw, &r, lenient)
 	subtype := "success"
+	exhausted, reset := false, time.Time{}
 	switch {
 	case err != nil:
 		s.acpWarnLocked(err.Error())
 		subtype = "error_during_execution"
+		if strings.Contains(err.Error(), "QUOTA_EXHAUSTED") {
+			exhausted, reset = true, quotaReset(err.Error(), time.Now())
+		}
 	case r.StopReason == "cancelled":
 		s.acpUserTextLocked("[Request interrupted by user]")
 		subtype = "error_during_execution"
 	case r.StopReason == "refusal":
 		s.acpWarnLocked("The model refused the request, or the account is out of quota.")
 		subtype = "error_during_execution"
+		exhausted = true
 	case r.StopReason == "max_tokens":
 		s.acpWarnLocked("The reply stopped at the output token limit.")
 		subtype = "error_during_execution"
@@ -651,6 +658,14 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	}
 	a.plan = nil
 	s.acpSettleLocked()
+	if exhausted {
+		go s.host.quotaExhausted(reset)
+		return
+	}
+	if subtype == "success" {
+		go s.host.quotaRecovered()
+	}
+	s.host.readUsage(false)
 }
 
 func (s *Session) acpWarnLocked(msg string) {

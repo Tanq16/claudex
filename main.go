@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"syscall"
 
 	"github.com/charmbracelet/x/term"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/server"
 )
 
-var Version = "dev-build"
+var Version = server.DevBuild
 
 func main() {
 	home, err := os.UserHomeDir()
@@ -45,8 +46,15 @@ func main() {
 		slog.Error("failed to set up server", "err", err)
 		os.Exit(1)
 	}
-	if err := srv.Run(); err != nil {
+	next, err := srv.Run()
+	if err != nil {
 		slog.Error("server stopped", "err", err)
+		os.Exit(1)
+	}
+	if next != "" {
+		slog.Info("restarting into the update", "path", next)
+		err := syscall.Exec(next, os.Args, os.Environ())
+		slog.Error("failed to restart into the update", "err", err)
 		os.Exit(1)
 	}
 	slog.Info("stopped")

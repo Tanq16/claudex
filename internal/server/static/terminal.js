@@ -60,6 +60,7 @@ const term = {
             cursorStyle: 'bar',
             cursorWidth: 2,
             cursorBlink: false,
+            cursorInactiveStyle: 'bar',
             scrollback: 5000,
             drawBoldTextInBrightColors: false,
             macOptionIsMeta: true,
