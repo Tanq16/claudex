@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/tanq16/claudex/internal/fsutil"
 )
 
 type Global struct {
@@ -98,7 +99,7 @@ func userMCPServers(path string) ([]string, error) {
 	var doc struct {
 		MCPServers map[string]jsontext.Value `json:"mcpServers"`
 	}
-	if err := readJSON(path, &doc); err != nil {
+	if err := fsutil.ReadJSON(path, &doc); err != nil {
 		return nil, err
 	}
 	return slices.Sorted(maps.Keys(doc.MCPServers)), nil
@@ -111,7 +112,7 @@ func userPlugins(path string) ([]Global, error) {
 			InstallPath string `json:"installPath"`
 		} `json:"plugins"`
 	}
-	if err := readJSON(path, &doc); err != nil {
+	if err := fsutil.ReadJSON(path, &doc); err != nil {
 		return nil, err
 	}
 	var found []Global
@@ -124,20 +125,6 @@ func userPlugins(path string) ([]Global, error) {
 		}
 	}
 	return found, nil
-}
-
-func readJSON(path string, v any) error {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if err := json.Unmarshal(data, v); err != nil {
-		return fmt.Errorf("%s is not valid JSON: %w", path, err)
-	}
-	return nil
 }
 
 func ClearGlobals(ctx context.Context, dir, defaultDir string, confirmed []Global) (int, error) {

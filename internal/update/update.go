@@ -97,6 +97,15 @@ func Executable() (string, error) {
 	return filepath.EvalSymlinks(exe)
 }
 
+func Writable(exe string) error {
+	f, err := os.CreateTemp(filepath.Dir(exe), ".claudex-update-*")
+	if err != nil {
+		return err
+	}
+	f.Close()
+	return os.Remove(f.Name())
+}
+
 func (c *Client) Install(ctx context.Context, rel Release, exe string) error {
 	want, ok := strings.CutPrefix(rel.Digest, "sha256:")
 	if !ok {

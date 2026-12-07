@@ -545,7 +545,7 @@ func logErrors(path string) string {
 }
 
 func (s *Session) acpPrompt(text string, blocks []any) {
-	go func() {
+	s.background(func() {
 		s.acp.turn.Lock()
 		defer s.acp.turn.Unlock()
 		if strings.TrimSpace(text) == clearCommand && len(blocks) == 0 {
@@ -553,7 +553,7 @@ func (s *Session) acpPrompt(text string, blocks []any) {
 			return
 		}
 		s.acpTurn(text, blocks)
-	}()
+	})
 }
 
 func acpBlocks(text string, blocks []any) []any {
@@ -659,11 +659,11 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	a.plan = nil
 	s.acpSettleLocked()
 	if exhausted {
-		go s.host.quotaExhausted(reset)
+		s.background(func() { s.host.quotaExhausted(reset) })
 		return
 	}
 	if subtype == "success" {
-		go s.host.quotaRecovered()
+		s.background(s.host.quotaRecovered)
 	}
 	s.host.readUsage(false)
 }
@@ -930,9 +930,9 @@ func (s *Session) acpAnswer(ctx context.Context, id string, payload jsontext.Val
 		return s.rpcReply(ctx, req.rpcID, result)
 	case "plan":
 		if a.Behavior == "allow" {
-			go s.acpPlanApproved()
+			s.background(s.acpPlanApproved)
 		} else {
-			go s.acpQueued(cmp.Or(a.Message, "Keep planning."))
+			s.background(func() { s.acpQueued(cmp.Or(a.Message, "Keep planning.")) })
 		}
 	}
 	return nil

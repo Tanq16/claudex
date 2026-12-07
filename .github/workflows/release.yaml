@@ -82,9 +82,8 @@ jobs:
 
       - name: Upload Release Asset
         run: |
-          gh release upload "${{ needs.create-release.outputs.version }}" \
-            "${{ github.event.repository.name }}-${{ matrix.os }}-${{ matrix.arch }}" \
-            --clobber
+          BINARY=$(ls *-${{ matrix.os }}-${{ matrix.arch }} 2>/dev/null | head -1)
+          gh release upload "${{ needs.create-release.outputs.version }}" "$BINARY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 

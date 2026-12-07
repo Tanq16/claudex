@@ -8,8 +8,8 @@ views.schedule = (() => {
 
     const statusHtml = (name, t, turn) => {
         if (!t) return '';
-        let now;
-        if (t.paused) now = `<span class="text-peach">${ui.esc(t.reason || 'Paused')}</span>`;
+        let now = '';
+        if (t.paused) now = t.reason ? `<span class="text-peach">${ui.esc(t.reason)}</span>` : '';
         else if (t.step > 0 && t.step <= t.reset.length) now = `Reset step ${t.step} of ${t.reset.length}: <span class="font-mono">${ui.esc(t.reset[t.step - 1])}</span>`;
         else if (t.nextAt && !turn) now = `Next send ${when(t.nextAt)}`;
         else now = 'Working';
@@ -20,7 +20,7 @@ views.schedule = (() => {
             <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
                 ${row('Pattern', patternText(t))}
                 ${row('Runs', `<span class="tabular-nums">${t.runs} / ${t.maxRuns}</span>`)}
-                ${row('Now', now)}
+                ${now ? row('Now', now) : ''}
             </dl>
             <div class="flex flex-wrap gap-2">
                 ${t.paused ? ui.button('Resume', { icon: 'play', size: 'sm', action: 'schedule-resume', attrs: who }) : ui.button('Pause', { icon: 'pause', size: 'sm', action: 'schedule-pause', attrs: who })}

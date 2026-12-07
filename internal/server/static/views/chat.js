@@ -1430,9 +1430,11 @@ views.chat = (() => {
         const message = r.message ? `<p class="mb-3 text-sm leading-relaxed whitespace-pre-wrap text-subtext0">${ui.esc(ansi(r.message))}</p>` : '';
         let body = message;
         let footer;
+        const link = ['http:', 'https:'].includes(URL.parse(r.url || '')?.protocol) ? r.url : '';
         if (r.mode === 'url') {
-            body += r.url ? `<a href="${ui.esc(r.url)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline ${ui.cls.focus}">${ui.esc(r.url)}</a>` : '';
-            footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${r.url ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
+            if (link) body += `<a href="${ui.esc(link)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline ${ui.cls.focus}">${ui.esc(link)}</a>`;
+            else if (r.url) body += `<p class="rounded-2xl bg-base px-4 py-3 font-mono text-xs wrap-anywhere text-subtext0">${ui.esc(r.url)}</p>`;
+            footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${link ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
         } else {
             const schema = r.requested_schema || {};
             const props = schema.properties || {};
@@ -1482,7 +1484,7 @@ views.chat = (() => {
         li.addEventListener('click', (e) => {
             const b = e.target.closest('[data-el]');
             if (!b || b.disabled) return;
-            if (b.dataset.el === 'open') return window.open(r.url, '_blank', 'noopener,noreferrer');
+            if (b.dataset.el === 'open') return window.open(link, '_blank', 'noopener,noreferrer');
             decide(id, { action: b.dataset.el });
         });
         return li;

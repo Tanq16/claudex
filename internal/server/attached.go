@@ -104,6 +104,8 @@ func logAttached(r attached.Report) {
 		slog.Debug("settings refresh failed", "session", r.Session, "err", r.Err)
 	case attached.UsageReadFailed:
 		slog.Debug("agy usage read failed", "err", r.Err)
+	case attached.Panicked:
+		slog.Error("recovered from a panic", "session", r.Session, "err", r.Err)
 	}
 }
 
@@ -204,8 +206,8 @@ func (s *Server) handlePrompt(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := r.ParseMultipartForm(maxUploadMem); err != nil {
-		return nil, fail(http.StatusBadRequest, "the prompt is not a multipart form: %v", err)
+	if err := parseForm(r, maxPromptBody, "prompt"); err != nil {
+		return nil, err
 	}
 	defer r.MultipartForm.RemoveAll()
 	text := r.FormValue("text")

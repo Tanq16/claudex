@@ -3,14 +3,14 @@ package mcp
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/tanq16/claudex/internal/fsutil"
 )
 
 const projectFile = ".mcp.json"
@@ -92,15 +92,8 @@ func pairs(m map[string]string) []map[string]string {
 
 func readProject(dir string) (map[string]jsontext.Value, error) {
 	doc := map[string]jsontext.Value{}
-	data, err := os.ReadFile(filepath.Join(dir, projectFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return doc, nil
-	}
-	if err != nil {
+	if err := fsutil.ReadJSON(filepath.Join(dir, projectFile), &doc); err != nil {
 		return nil, err
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("%s is not valid JSON: %w", projectFile, err)
 	}
 	return doc, nil
 }

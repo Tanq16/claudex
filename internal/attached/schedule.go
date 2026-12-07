@@ -154,6 +154,10 @@ func (s *Session) taskTurnEnded(line []byte) {
 		s.taskPauseLocked("The context filled up before a reset could run")
 	case strings.TrimSpace(m.Result) == schedule.EndMarker:
 		s.taskEndLocked("Claude replied " + schedule.EndMarker)
+	case !sent:
+		if t.NextAt <= time.Now().UnixMilli() {
+			s.taskFireLocked()
+		}
 	case t.Step > 0:
 		t.Step++
 		s.taskFireLocked()
@@ -199,7 +203,7 @@ func (s *Session) taskFireLocked() {
 
 func (s *Session) taskSendLocked(text string) {
 	s.awaiting = true
-	go func() {
+	s.background(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
 		defer cancel()
 		_, err := s.Prompt(ctx, text, nil)
@@ -210,7 +214,7 @@ func (s *Session) taskSendLocked(text string) {
 		s.awaiting = false
 		s.taskPauseLocked("Sending the prompt failed: " + err.Error())
 		s.taskChangedLocked()
-	}()
+	})
 }
 
 func (s *Session) taskWaitLocked(at time.Time) {
@@ -223,6 +227,7 @@ func (s *Session) taskWaitLocked(at time.Time) {
 	t.NextAt = at.UnixMilli()
 	gen := s.taskGen
 	s.taskTimer = time.AfterFunc(time.Until(at), func() {
+		defer s.host.recovered(s.name)
 		s.mu.Lock()
 		if gen == s.taskGen {
 			s.taskFireLocked()

@@ -5,7 +5,9 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"maps"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"syscall"
@@ -44,6 +46,7 @@ const (
 	ContextRefreshFailed
 	SettingsRefreshFailed
 	UsageReadFailed
+	Panicked
 )
 
 type Report struct {
@@ -158,6 +161,12 @@ func (h *Host) Settings() map[string]Settings {
 		}
 	}
 	return out
+}
+
+func (h *Host) recovered(session string) {
+	if p := recover(); p != nil {
+		h.report(Report{Session: session, Kind: Panicked, Err: fmt.Errorf("%v\n%s", p, debug.Stack())})
+	}
 }
 
 func (h *Host) Busy() map[string][]string {

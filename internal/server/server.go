@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -35,8 +36,10 @@ import (
 var staticFiles embed.FS
 
 const (
-	maxJSONBody = 32 << 20
-	gzipMin     = 1 << 10
+	maxJSONBody   = 32 << 20
+	maxPromptBody = 32 << 20
+	maxUploadBody = 1 << 30
+	gzipMin       = 1 << 10
 )
 
 type Config struct {
@@ -239,8 +242,9 @@ func (s *Server) lockConfig() error {
 func (s *Server) Run() (string, error) {
 	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
-		Handler:     http.NewCrossOriginProtection().Handler(s.mux),
-		BaseContext: func(net.Listener) context.Context { return s.ctx },
+		Handler:           http.NewCrossOriginProtection().Handler(s.mux),
+		BaseContext:       func(net.Listener) context.Context { return s.ctx },
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(s.ln) }()
@@ -363,6 +367,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
+func logPanic() {
+	if p := recover(); p != nil {
+		slog.Error("recovered from a panic", "panic", p, "stack", string(debug.Stack()))
+	}
+}
+
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
@@ -370,6 +380,18 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 func decode(r *http.Request, v any) error {
 	if err := json.UnmarshalRead(http.MaxBytesReader(nil, r.Body, maxJSONBody), v); err != nil {
 		return fail(http.StatusBadRequest, "the request body is not valid JSON: %v", err)
+	}
+	return nil
+}
+
+func parseForm(r *http.Request, limit int64, what string) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, limit)
+	err := r.ParseMultipartForm(maxUploadMem)
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return fail(http.StatusRequestEntityTooLarge, "the %s is over %d MiB", what, limit>>20)
+	}
+	if err != nil {
+		return fail(http.StatusBadRequest, "the %s is not a multipart form: %v", what, err)
 	}
 	return nil
 }

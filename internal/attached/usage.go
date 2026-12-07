@@ -54,6 +54,7 @@ func (h *Host) readUsage(force bool) {
 	h.usageReading, h.usageAt = true, time.Now()
 	h.usageMu.Unlock()
 	go func() {
+		defer h.recovered("")
 		ctx, cancel := context.WithTimeout(context.Background(), usageTimeout)
 		defer cancel()
 		u, err := agy.ReadUsage(ctx)

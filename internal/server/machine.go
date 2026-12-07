@@ -34,6 +34,7 @@ func (s *Server) handleMachine(r *http.Request) (any, error) {
 	var v machineView
 	var wg sync.WaitGroup
 	wg.Go(func() {
+		defer logPanic()
 		ports, err := machine.Ports(ctx)
 		if err != nil {
 			slog.Warn("failed to list listening ports", "err", err)
@@ -41,11 +42,20 @@ func (s *Server) handleMachine(r *http.Request) (any, error) {
 		}
 		v.Ports = ports
 	})
-	wg.Go(func() { v.Claude = agentVersion(ctx, "claude") })
-	wg.Go(func() { v.Agy = agentVersion(ctx, agy.Binary) })
+	wg.Go(func() {
+		defer logPanic()
+		v.Claude = agentVersion(ctx, "claude")
+	})
+	wg.Go(func() {
+		defer logPanic()
+		v.Agy = agentVersion(ctx, agy.Binary)
+	})
 	var login machine.Login
 	var loginErr error
-	wg.Go(func() { login, loginErr = machine.ClaudeLogin(ctx, accounts.Env(s.defaultAccount, s.defaultAccount)) })
+	wg.Go(func() {
+		defer logPanic()
+		login, loginErr = machine.ClaudeLogin(ctx, accounts.Env(s.defaultAccount, s.defaultAccount))
+	})
 	wg.Wait()
 	if v.Claude.Version != "" {
 		if loginErr != nil {

@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/tanq16/claudex/internal/update"
@@ -29,6 +31,17 @@ func (s *Server) handleVersion(r *http.Request) (any, error) {
 func (s *Server) handleCheckUpdate(r *http.Request) (any, error) {
 	v := updateView{Version: s.cfg.Version, Busy: s.host.Busy()}
 	if s.cfg.Version == DevBuild {
+		return v, nil
+	}
+	exe, err := update.Executable()
+	if err != nil {
+		slog.Warn("failed to locate the claudex binary", "err", err)
+		v.Error = "Locating the claudex binary failed"
+		return v, nil
+	}
+	if err := update.Writable(exe); err != nil {
+		slog.Warn("claudex cannot replace its own binary", "path", exe, "err", err)
+		v.Error = fmt.Sprintf("claudex cannot update itself because it cannot write to %s", s.abbrev(filepath.Dir(exe)))
 		return v, nil
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), checkTimeout)
