@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/tanq16/claudex/internal/agy"
@@ -57,7 +58,7 @@ func (h *Host) readUsage(force bool) {
 		defer h.recovered("")
 		ctx, cancel := context.WithTimeout(context.Background(), usageTimeout)
 		defer cancel()
-		u, err := agy.ReadUsage(ctx)
+		quotas, err := agy.ReadUsage(ctx)
 		h.usageMu.Lock()
 		h.usageReading = false
 		h.usageMu.Unlock()
@@ -66,11 +67,13 @@ func (h *Host) readUsage(force bool) {
 			return
 		}
 		l := &agyLimits{Windows: map[string]limitWindow{}}
-		if w, ok := window(u.FiveHour); ok {
-			l.Windows["five_hour"] = w
-		}
-		if w, ok := window(u.Weekly); ok {
-			l.Windows["seven_day"] = w
+		if i := slices.IndexFunc(quotas, func(q agy.Quota) bool { return q.Gemini }); i >= 0 {
+			if w, ok := window(quotas[i].FiveHour); ok {
+				l.Windows["five_hour"] = w
+			}
+			if w, ok := window(quotas[i].Weekly); ok {
+				l.Windows["seven_day"] = w
+			}
 		}
 		h.setLimits(func(*agyLimits) *agyLimits { return l })
 	}()

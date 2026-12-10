@@ -16,26 +16,29 @@ type Bucket struct {
 	ResetAt   time.Time
 }
 
-type Usage struct {
+type Quota struct {
+	Name     string
+	Gemini   bool
 	FiveHour *Bucket
 	Weekly   *Bucket
 }
 
-func ReadUsage(ctx context.Context) (Usage, error) {
+func ReadUsage(ctx context.Context) ([]Quota, error) {
 	cmd := exec.CommandContext(ctx, Binary, "usage", "--json")
 	cmd.Env = append(os.Environ(), NoAutoUpdate)
 	out, err := cmd.Output()
 	if err != nil {
 		if e, ok := errors.AsType[*exec.ExitError](err); ok && len(e.Stderr) > 0 {
-			return Usage{}, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(e.Stderr)))
+			return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(e.Stderr)))
 		}
-		return Usage{}, err
+		return nil, err
 	}
 	var r struct {
 		Status  string `json:"status"`
 		Command struct {
 			Data struct {
 				Groups []struct {
+					Name    string `json:"name"`
 					Buckets []struct {
 						ID        string    `json:"id"`
 						Window    string    `json:"window"`
@@ -47,28 +50,30 @@ func ReadUsage(ctx context.Context) (Usage, error) {
 		} `json:"command"`
 	}
 	if err := json.Unmarshal(out, &r); err != nil {
-		return Usage{}, err
+		return nil, err
 	}
 	if r.Status != "SUCCESS" {
-		return Usage{}, fmt.Errorf("agy usage reported %q", r.Status)
+		return nil, fmt.Errorf("agy usage reported %q", r.Status)
 	}
-	var u Usage
+	var quotas []Quota
 	for _, g := range r.Command.Data.Groups {
+		q := Quota{Name: g.Name}
 		for _, b := range g.Buckets {
-			if !strings.HasPrefix(b.ID, "gemini-") {
-				continue
-			}
 			bucket := &Bucket{Remaining: b.Remaining}
 			if b.Reset.Unix() > 0 {
 				bucket.ResetAt = b.Reset
 			}
+			if strings.HasPrefix(b.ID, "gemini-") {
+				q.Gemini = true
+			}
 			switch b.Window {
 			case "5h":
-				u.FiveHour = bucket
+				q.FiveHour = bucket
 			case "weekly":
-				u.Weekly = bucket
+				q.Weekly = bucket
 			}
 		}
+		quotas = append(quotas, q)
 	}
-	return u, nil
+	return quotas, nil
 }

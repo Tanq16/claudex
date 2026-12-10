@@ -1937,33 +1937,28 @@ views.chat = (() => {
             <span class="flex h-1.5 gap-px overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.5, (x.tokens / c.maxTokens) * 100)}%"></span>`).join('')}</span>
             <dl class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${used.map((x) => `<div class="flex min-w-0 items-center gap-1.5">${ui.dot(x.tone)}<dt class="truncate text-overlay1">${ui.esc(x.name)}</dt><dd class="ml-auto text-subtext0 tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl></div>`) : '';
         const w = s.limits?.unifiedWindows || {};
-        const limit = (label, win, when) => {
-            if (!win) return '';
-            const pct = Math.round((win.utilization || 0) * 100);
-            return `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span>${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, pct >= 90 ? 'red' : pct >= 80 ? 'peach' : 'mauve', 'h-1.5')}</div>`;
-        };
         const out = s.limits?.exhausted;
         const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-red"><i data-lucide="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
-        const limits = w.five_hour || w.seven_day || out ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${limit('5-hour', w.five_hour, fmt.time)}${limit('Weekly', w.seven_day, fmt.day)}</div>`) : '';
+        const limits = w.five_hour || w.seven_day || out ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${limitBar('5-hour', w.five_hour, fmt.time, 'px-2')}${limitBar('Weekly', w.seven_day, fmt.day, 'px-2')}</div>`) : '';
         const todos = s.todos || [];
         const task = views.schedule.statusHtml(C.name, s.schedule, s.turn);
         const todoList = todos.length ? ui.section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
         return `${task}${context}${limits}${todoList}`;
     };
 
-    const LIMITS = [['five_hour', '5-hour', fmt.time], ['seven_day', 'Weekly', fmt.day]];
+    const LIMITS = [['five_hour', '5-hour', '5h', fmt.time], ['seven_day', 'Weekly', 'W', fmt.day]];
 
     const paintRings = () => {
         const w = C.snap?.limits?.unifiedWindows || {};
-        const shown = LIMITS.filter(([key]) => w[key]).map(([key, label, when]) => {
+        const shown = LIMITS.filter(([key]) => w[key]).map(([key, label, mark, when]) => {
             const left = Math.max(0, 1 - (w[key].utilization || 0));
-            return { key, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}` };
+            return { key, mark, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}` };
         });
         const keys = shown.map((x) => x.key).join();
         document.querySelectorAll('[data-p-rail-limits]').forEach((host) => {
             if (host.dataset.keys !== keys) {
                 host.dataset.keys = keys;
-                host.innerHTML = shown.map((x) => `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="grid size-10 place-items-center">${ui.ring(x.left)}</span>`).join('');
+                host.innerHTML = shown.map((x) => `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="relative grid size-10 place-items-center">${ui.ring(x.left, { size: 'size-7', stroke: 2 })}<span class="absolute text-[10px] leading-none font-medium text-subtext0">${x.mark}</span></span>`).join('');
                 return;
             }
             for (const x of shown) {

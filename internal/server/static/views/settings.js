@@ -13,6 +13,8 @@ views.settings = (() => {
         error: '',
         defaults: null,
         defaultsError: '',
+        usage: null,
+        usageError: '',
         dmode: 'keys',
         dquery: '',
         open: new Set(),
@@ -43,7 +45,7 @@ views.settings = (() => {
     const agyAttention = () => Boolean(s.data?.antigravity?.installed && compliance(s.data.antigravity).tone !== 'green');
 
     const counts = () => ({
-        ...(s.data ? { accounts: s.data.accounts.length, presets: s.data.presets.length, variables: s.data.variables.length } : {}),
+        ...(s.data ? { accounts: s.data.accounts.length + (s.data.antigravity?.installed ? 1 : 0), presets: s.data.presets.length, variables: s.data.variables.length } : {}),
         ...(s.defaults ? { defaults: s.defaults.rows.filter((r) => r.active).length } : {}),
     });
 
@@ -161,7 +163,33 @@ views.settings = (() => {
         </li>`;
     };
 
+    const usageGrid = (inner) => `<div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-4 gap-y-3">${inner}</div>`;
+
+    const usageBody = (r) => {
+        if (!r.groups) return usageGrid(Array.from({ length: 2 }, () => `<div>${ui.skeleton('h-3 w-1/2')}${ui.skeleton('mt-2.5 h-1.5')}</div>`).join(''));
+        if (r.error) return `<p class="text-xs wrap-anywhere text-red">${esc(r.error)}</p>`;
+        if (!r.groups.length) return '<p class="text-xs text-overlay1">No plan limits</p>';
+        return r.groups.map((g) => `<div class="flex flex-col gap-2">${g.name ? `<p class="text-xs text-overlay1">${esc(g.name)}</p>` : ''}${usageGrid(`${limitBar('5-hour', g.fiveHour, fmt.time)}${limitBar('Weekly', g.weekly, fmt.day)}`)}</div>`).join('');
+    };
+
+    const usageRow = (r) => `<li class="flex flex-col gap-3 rounded-2xl bg-surface0/50 p-4">
+        <p class="flex min-w-0 items-center gap-2">${icon(r.antigravity ? 'orbit' : 'user-round', 'size-4 text-overlay1')}<span data-tip="${esc(r.label)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} text-sm text-text">${esc(r.label)}</span></p>
+        ${usageBody(r)}
+    </li>`;
+
+    const usageSection = () => {
+        const loading = busy('usage');
+        const waiting = [...s.data.accounts.map((a) => ({ label: a.label })), ...(s.data.antigravity?.installed ? [{ label: 'Antigravity', antigravity: true }] : [])];
+        const rows = s.usage?.rows || (s.usageError ? [] : waiting);
+        return `<section class="flex flex-col gap-1.5">
+            ${groupHeader('Usage', undefined, `${s.usage ? `<span class="text-xs text-overlay1">${ui.timeAgo(s.usage.fetchedAt)}</span>` : ''}${ui.iconButton('refresh-cw', { tip: 'Refresh usage', size: 'sm', action: 'settings-usage-refresh', spin: loading, disabled: loading })}`)}
+            ${s.usageError ? `<p role="alert" class="px-1 text-sm wrap-anywhere text-red">${esc(s.usageError)}</p>` : ''}
+            ${rows.length ? `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${rows.map(usageRow).join('')}</ul>` : ''}
+        </section>`;
+    };
+
     const accountsBody = () => `
+        ${usageSection()}
         <p class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3">
             <i data-lucide="folder-root" class="size-4 shrink-0 text-overlay1"></i>
             <span class="${ui.cls.label}">Projects root</span>
@@ -421,6 +449,20 @@ views.settings = (() => {
 
     const load = () => Promise.all([loadSettings(), loadDefaults()]);
 
+    const loadUsage = async (refresh = false) => {
+        if (busy('usage')) return;
+        s.pending.add('usage');
+        render();
+        try {
+            s.usage = await api.usage(refresh);
+            s.usageError = '';
+        } catch (err) {
+            s.usageError = err.message;
+        }
+        s.pending.delete('usage');
+        render();
+    };
+
     const update = () => {
         s.loading = load();
         return s.loading;
@@ -442,6 +484,7 @@ views.settings = (() => {
         s.section = next;
         history.pushState(null, '', `#/settings/${next}`);
         render();
+        if (next === 'accounts') loadUsage();
     };
 
     const track = async () => {
@@ -802,6 +845,7 @@ views.settings = (() => {
     });
 
     ui.on('settings-section', (el) => show(el.dataset.section));
+    ui.on('settings-usage-refresh', () => loadUsage(true));
     ui.on('settings-retry', () => {
         s.error = '';
         s.defaultsError = '';
@@ -1012,6 +1056,7 @@ views.settings = (() => {
             s.listeners.forEach(([type, fn]) => el.addEventListener(type, fn));
             render();
             update();
+            if (s.section === 'accounts' || matchMedia('(min-width: 120rem)').matches) loadUsage();
         },
 
         update,

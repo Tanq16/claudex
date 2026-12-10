@@ -70,6 +70,8 @@ type Server struct {
 	agyMu          sync.Mutex
 	agyModels      []agy.Model
 	agyFetched     time.Time
+	usageMu        sync.Mutex
+	usage          *usageView
 	updater        *update.Client
 	updating       atomic.Bool
 	restart        chan string
@@ -204,6 +206,7 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("GET /api/agy/models", s.api(s.handleAgyModels))
 	s.mux.HandleFunc("POST /api/agy/apply-defaults", s.api(s.handleAgyApplyDefaults))
 	s.mux.HandleFunc("GET /api/settings", s.api(s.handleSettings))
+	s.mux.HandleFunc("GET /api/usage", s.api(s.handleUsage))
 	s.mux.HandleFunc("POST /api/accounts/apply-defaults", s.api(s.handleApplyDefaults))
 	s.mux.HandleFunc("POST /api/accounts/adopt", s.api(s.handleAdoptKey))
 	s.mux.HandleFunc("POST /api/accounts/remove-key", s.api(s.handleRemoveKey))

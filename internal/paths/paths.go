@@ -102,3 +102,7 @@ func AgyLogFile(config, project string) string {
 func ProjectsDir(config string) string {
 	return filepath.Join(config, "projects")
 }
+
+func UsageProbeDir(config string) string {
+	return filepath.Join(config, "usage-probe")
+}
