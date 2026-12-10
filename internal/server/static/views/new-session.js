@@ -148,7 +148,7 @@ views.newSession = (() => {
                 const [owner, name] = r.full.split('/');
                 const on = r.full === s.repo;
                 return `<li><button type="button" role="option" aria-selected="${on}" data-ns="repo" data-repo="${ui.esc(r.full)}" class="group flex w-full items-center gap-3 ${ui.cls.row} px-3 py-2.5 text-left aria-selected:bg-surface0 aria-selected:hover:bg-surface0 ${ui.cls.focus}">
-                    <i data-lucide="${r.private ? 'lock' : 'book-marked'}" class="size-4 shrink-0 ${r.private ? 'text-yellow' : 'text-overlay1'} group-aria-selected:text-mauve"></i>
+                    <i data-lucide="${r.private ? 'lock' : 'book-marked'}" class="size-4 shrink-0 text-overlay1 group-aria-selected:text-mauve"></i>
                     <span class="min-w-0 flex-1">
                         <span class="block ${ui.cls.rowText} text-sm"><span class="text-overlay1">${ui.esc(owner)}/</span><span class="text-text">${ui.esc(name)}</span></span>
                         <span class="block truncate text-xs text-overlay1">${ui.esc(r.description)}</span>

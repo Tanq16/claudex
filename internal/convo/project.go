@@ -2,41 +2,37 @@ package convo
 
 import (
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
-func SessionIDs(configDir, projectPath string) ([]string, error) {
-	entries, err := os.ReadDir(ProjectDir(configDir, projectPath))
-	if errors.Is(err, os.ErrNotExist) {
+type Transcript struct {
+	Path    string
+	ModTime time.Time
+}
+
+func Transcripts(configDir, projectPath string) ([]Transcript, error) {
+	dir := ProjectDir(configDir, projectPath)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var ids []string
+	var files []Transcript
 	for _, e := range entries {
-		if id, ok := strings.CutSuffix(e.Name(), ".jsonl"); ok && e.Type().IsRegular() {
-			ids = append(ids, id)
-		}
-	}
-	return ids, nil
-}
-
-func LastActivity(configDir, projectPath string) time.Time {
-	entries, err := os.ReadDir(ProjectDir(configDir, projectPath))
-	if err != nil {
-		return time.Time{}
-	}
-	var latest time.Time
-	for _, e := range entries {
-		if !strings.HasSuffix(e.Name(), ".jsonl") {
+		if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
-		if info, err := e.Info(); err == nil && info.ModTime().After(latest) {
-			latest = info.ModTime()
+		if info, err := e.Info(); err == nil {
+			files = append(files, Transcript{filepath.Join(dir, e.Name()), info.ModTime()})
 		}
 	}
-	return latest
+	slices.SortFunc(files, func(a, b Transcript) int { return b.ModTime.Compare(a.ModTime) })
+	return files, nil
 }

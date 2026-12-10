@@ -1,9 +1,4 @@
 views.schedule = (() => {
-    const when = (ms) => {
-        const d = new Date(ms);
-        return d.toDateString() === new Date().toDateString() ? fmt.time(ms / 1000) : fmt.day(ms / 1000);
-    };
-
     const patternText = (t) => (t.pattern === 'goal' ? 'Goal' : t.pattern === 'interval' ? `Every ${fmt.plural(t.every, 'minute')}` : `Cron <span class="font-mono">${ui.esc(t.cron)}</span>`);
 
     const statusHtml = (name, t, turn) => {
@@ -11,7 +6,7 @@ views.schedule = (() => {
         let now = '';
         if (t.paused) now = t.reason ? `<span class="text-peach">${ui.esc(t.reason)}</span>` : '';
         else if (t.step > 0 && t.step <= t.reset.length) now = `Reset step ${t.step} of ${t.reset.length}: <span class="font-mono">${ui.esc(t.reset[t.step - 1])}</span>`;
-        else if (t.nextAt && !turn) now = `Next send ${when(t.nextAt)}`;
+        else if (t.nextAt && !turn) now = `Next send ${fmt.when(t.nextAt)}`;
         else now = 'Working';
         const who = `data-project="${ui.esc(name)}"`;
         const row = (label, value) => `<dt class="text-overlay1">${label}</dt><dd class="min-w-0 text-subtext1">${value}</dd>`;

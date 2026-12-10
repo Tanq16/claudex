@@ -962,10 +962,7 @@ const ui = {
             document.execCommand('copy');
             ta.remove();
         }
-        if (!button) {
-            ui.toast('Copied to clipboard', { tone: 'green', icon: 'clipboard-check', timeout: 1800 });
-            return;
-        }
+        if (!button) return;
         button.dataset.tipIdle ??= button.dataset.tip ?? '';
         button.innerHTML = '<i data-lucide="check" class="size-4 text-green"></i>';
         button.dataset.tip = 'Copied';

@@ -14,7 +14,7 @@ type Project struct {
 	Agent      string           `json:"agent,omitzero"`
 	Attached   *Attached        `json:"attached,omitzero"`
 	Schedule   *schedule.Task   `json:"schedule,omitzero"`
-	Later      []schedule.Later `json:"later,omitempty"`
+	Later      []schedule.Later `json:"later,omitzero"`
 }
 
 type Attached struct {

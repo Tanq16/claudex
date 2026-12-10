@@ -98,7 +98,7 @@ views.dashboard = {
                     <h2 class="flex-1 font-display text-[16px] font-medium text-text">Active sessions</h2>
                     ${ui.button('New session', { icon: 'plus', variant: 'primary', size: 'sm', action: 'new-session' })}
                 </header>
-                <div data-scroll="lane" class="-mr-3.5 min-h-0 flex-1 overflow-y-auto rounded-3xl">
+                <div data-scroll="lane" class="-mr-3.5 min-h-0 flex-1 overflow-y-auto rounded-3xl md:mr-0">
                     <ul data-list="active" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))]"></ul>
                 </div>
             </section>

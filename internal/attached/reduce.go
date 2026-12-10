@@ -62,7 +62,7 @@ type Snapshot struct {
 	Pending        []jsontext.Value `json:"pending"`
 	Exit           *Exit            `json:"exit,omitzero"`
 	Schedule       *schedule.Task   `json:"schedule,omitzero"`
-	Later          []schedule.Later `json:"later,omitempty"`
+	Later          []schedule.Later `json:"later,omitzero"`
 }
 
 type pendingRequest struct {

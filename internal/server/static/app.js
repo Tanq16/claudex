@@ -223,6 +223,11 @@ const fmt = {
     day(epochSec) {
         return new Date(epochSec * 1000).toLocaleDateString([], { weekday: 'short', hour: 'numeric' });
     },
+    when(ms) {
+        const d = new Date(ms);
+        const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return d.toDateString() === new Date().toDateString() ? `at ${time}` : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
+    },
     plural(n, word) {
         return `${n} ${word}${n === 1 ? '' : 's'}`;
     },
@@ -270,7 +275,7 @@ const md = {
 
     render(container, source, opts) {
         md.init();
-        container.innerHTML = DOMPurify.sanitize(marked.parse(source, opts));
+        container.innerHTML = DOMPurify.sanitize(marked.parse(source, opts), { FORBID_TAGS: ['form'] });
         container.querySelectorAll('table').forEach((table) => {
             const wrap = Object.assign(document.createElement('div'), { className: 'mb-6 overflow-x-auto' });
             wrap.dataset.scroll = '';

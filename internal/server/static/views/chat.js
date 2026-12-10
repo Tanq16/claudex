@@ -1696,7 +1696,7 @@ views.chat = (() => {
         const ok = isLive();
         const later = (C.snap?.later || []).toSorted((x, y) => x.at - y.at);
         const timed = later.map((m) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
-            <span data-tip="${m.held ? 'Overdue. Send it now or remove it' : `Sends ${sendAt(m.at)}`}" class="flex shrink-0"><i data-lucide="${m.held ? 'alarm-clock-off' : 'alarm-clock'}" class="size-3.5 ${m.held ? 'text-peach' : 'text-overlay1'}"></i></span>
+            <span data-tip="${m.held ? 'Overdue. Send it now or remove it' : `Sends ${fmt.when(m.at)}`}" class="flex shrink-0"><i data-lucide="${m.held ? 'alarm-clock-off' : 'alarm-clock'}" class="size-3.5 ${m.held ? 'text-peach' : 'text-overlay1'}"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(m.text)}</span>
             ${m.held ? ui.chip('Overdue', { tone: 'peach' }) : `<span data-later-at="${m.at}" class="shrink-0 text-xs text-overlay1 tabular-nums"></span>`}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-later-send', attrs: `data-id="${ui.esc(m.id)}"` }) : ''}
@@ -1713,12 +1713,6 @@ views.chat = (() => {
         tick();
     };
 
-    const sendAt = (ms) => {
-        const d = new Date(ms);
-        const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        return d.toDateString() === new Date().toDateString() ? `at ${time}` : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
-    };
-
     const sendLater = async (text, at) => {
         if (!C) return false;
         const name = C.name;
@@ -1733,7 +1727,7 @@ views.chat = (() => {
             saveDraft();
             slash.close();
         }
-        ui.toast(`Sends ${sendAt(at)}`, { tone: 'green', icon: 'alarm-clock' });
+        ui.toast(`Sends ${fmt.when(at)}`, { tone: 'green', icon: 'alarm-clock' });
         return true;
     };
 
@@ -1752,8 +1746,12 @@ views.chat = (() => {
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Schedule', { icon: 'alarm-clock', variant: 'primary', type: 'submit', attrs: 'form="later-form"' })}`,
         });
         const form = m.el.querySelector('form');
+        const picker = form.querySelector('[data-name="later-date"]');
         const sync = () => form.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== ui.value(form, 'later-kind'); });
-        m.el.addEventListener('ui-change', sync);
+        m.el.addEventListener('ui-change', (e) => {
+            sync();
+            if (e.detail.name === 'later-date' || e.detail.name === 'later-time') ui.invalid(picker);
+        });
         m.el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) m.close(); });
         m.el.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target); });
         form.addEventListener('submit', async (e) => {
@@ -1767,9 +1765,9 @@ views.chat = (() => {
             } else {
                 const date = ui.value(form, 'later-date');
                 const time = ui.value(form, 'later-time');
-                if (!date || !time) return ui.toast('Pick a date and a time', { tone: 'peach', icon: 'calendar-clock' });
+                if (!date || !time) return ui.invalid(picker, 'Pick a date and a time');
                 at = new Date(`${date}T${time}`).getTime();
-                if (at <= Date.now()) return ui.toast('That time has passed', { tone: 'peach', icon: 'calendar-clock' });
+                if (at <= Date.now()) return ui.invalid(picker, 'That time has passed');
             }
             if (await sendLater(text, at)) m.close();
         });
@@ -1782,7 +1780,7 @@ views.chat = (() => {
         if (!text) return ui.toast('Write the message first', { icon: 'alarm-clock' });
         const preset = (label, minutes) => {
             const at = Date.now() + minutes * 60000;
-            return { icon: 'timer', label, hint: `Sends ${sendAt(at)}`, onSelect: () => sendLater(text, Date.now() + minutes * 60000) };
+            return { icon: 'timer', label, hint: `Sends ${fmt.when(at)}`, onSelect: () => sendLater(text, Date.now() + minutes * 60000) };
         };
         ui.menu(b, [preset('In 15 minutes', 15), preset('In 1 hour', 60), preset('In 3 hours', 180), '-', { icon: 'calendar-clock', label: 'Pick a time', hint: 'Minutes from now, or a date and time', onSelect: () => pickLater(text) }]);
     };
@@ -2125,7 +2123,8 @@ views.chat = (() => {
         }
         const items = conversationOf(messages);
         if (!items.length) return ui.toast('The conversation is empty', { icon: 'message-square-dashed' });
-        ui.copy(items.map((x) => (tags ? `[${x.role}]\n${x.text}` : x.text)).join('\n\n'));
+        await ui.copy(items.map((x) => (tags ? `[${x.role}]\n${x.text}` : x.text)).join('\n\n'));
+        ui.toast('Copied to clipboard', { tone: 'green', icon: 'clipboard-check', timeout: 1800 });
     }
 
     ui.on('chat-copy-prompt', (b) => ui.copy(b.closest('li').dataset.text, b));

@@ -39,8 +39,8 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 		return fmt.Errorf("trusting %s for the account: %w", dir, err)
 	}
 	if continueLast {
-		ids, err := convo.SessionIDs(p.Account, dir)
-		continueLast = err == nil && len(ids) > 0
+		files, err := convo.Transcripts(p.Account, dir)
+		continueLast = err == nil && len(files) > 0
 	}
 	cfg := attached.Config{
 		Name:     name,
@@ -329,30 +329,19 @@ func (s *Server) handlePermissionMode(r *http.Request) (any, error) {
 func (s *Server) restartWithMode(name, mode string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, err := s.loadState()
-	if err != nil {
-		return err
-	}
-	dir, p, err := s.project(st, name)
-	if err != nil {
+	st, dir, p, err := s.stopProject(name)
+	if err != nil && !errors.Is(err, attached.ErrNotRunning) {
 		return err
 	}
 	next := state.Attached{}
 	if p.Attached != nil {
 		next = *p.Attached
 	}
-	if live, ok := s.host.Settings()[name]; ok {
-		next.Model, next.Effort = live.Model, live.Effort
-		p.Schedule, p.Later = live.Schedule, live.Later
-	}
 	next.PermissionMode = mode
 	p.Attached = &next
 	p.LastActive = time.Now().UnixMilli()
 	st.Projects[dir] = p
 	if err := s.saveState(st); err != nil {
-		return err
-	}
-	if err := s.host.Stop(name); err != nil && !errors.Is(err, attached.ErrNotRunning) {
 		return err
 	}
 	return s.startAttached(name, dir, p, true)

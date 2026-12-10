@@ -22,7 +22,7 @@
 
     const loginRow = (l) => `<li class="flex items-center gap-3 px-2 py-1.5">
         <span class="grid size-8 shrink-0 place-items-center text-overlay1"><i data-lucide="user-round" class="size-4"></i></span>
-        <div class="min-w-0 flex-1"><p data-tip="${ui.esc(l.label)}" data-tip-truncate class="truncate text-sm text-subtext0">${ui.esc(l.label)}</p><p class="truncate font-mono text-xs text-overlay1">${ui.esc(l.dir)}</p></div>
+        <div class="min-w-0 flex-1"><p data-tip="${ui.esc(l.label)}" data-tip-truncate class="${ui.cls.rowText} text-sm text-subtext0">${ui.esc(l.label)}</p><p class="truncate font-mono text-xs text-overlay1">${ui.esc(l.dir)}</p></div>
         ${l.error ? `<span data-tip="${ui.esc(l.error)}">${ui.status('Check failed', 'peach')}</span>` : loginChip(l)}
     </li>`;
 

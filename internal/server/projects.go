@@ -93,7 +93,10 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 		if active {
 			v.StartedAt = millis(run.StartedAt)
 		}
-		last := convo.LastActivity(p.Account, dir)
+		var last time.Time
+		if files, _ := convo.Transcripts(p.Account, dir); len(files) > 0 {
+			last = files[0].ModTime
+		}
 		if stored := time.UnixMilli(p.LastActive); p.LastActive > 0 && stored.After(last) {
 			last = stored
 		}
@@ -250,24 +253,35 @@ func (s *Server) prepareSource(r *http.Request, req startRequest, dir string) er
 	return nil
 }
 
+func (s *Server) stopProject(name string) (*state.State, string, state.Project, error) {
+	st, err := s.loadState()
+	if err != nil {
+		return nil, "", state.Project{}, err
+	}
+	dir, p, err := s.project(st, name)
+	if err != nil {
+		return nil, "", state.Project{}, err
+	}
+	if live, ok := s.host.Settings()[name]; ok {
+		next := state.Attached{}
+		if p.Attached != nil {
+			next = *p.Attached
+		}
+		next.Model, next.Effort, next.PermissionMode = live.Model, live.Effort, live.PermissionMode
+		p.Attached, p.Schedule, p.Later = &next, live.Schedule, live.Later
+	}
+	return st, dir, p, s.host.Stop(name)
+}
+
 func (s *Server) handleStop(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	dir, p, err := s.project(st, name)
-	if err != nil {
-		return nil, err
-	}
-	if live, ok := s.host.Settings()[name]; ok {
-		p.Schedule, p.Later = live.Schedule, live.Later
-	}
-	if err := s.host.Stop(name); errors.Is(err, attached.ErrNotRunning) {
+	st, dir, p, err := s.stopProject(name)
+	if errors.Is(err, attached.ErrNotRunning) {
 		return nil, fail(http.StatusConflict, "%s is not running", name)
-	} else if err != nil {
+	}
+	if err != nil {
 		return nil, err
 	}
 	p.LastActive = time.Now().UnixMilli()
@@ -282,18 +296,8 @@ func (s *Server) handleRestart(r *http.Request) (any, error) {
 	name := r.PathValue("name")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	dir, p, err := s.project(st, name)
-	if err != nil {
-		return nil, err
-	}
-	if live, ok := s.host.Settings()[name]; ok {
-		p.Schedule, p.Later = live.Schedule, live.Later
-	}
-	if err := s.host.Stop(name); err != nil && !errors.Is(err, attached.ErrNotRunning) {
+	st, dir, p, err := s.stopProject(name)
+	if err != nil && !errors.Is(err, attached.ErrNotRunning) {
 		return nil, err
 	}
 	if err := s.startAttached(name, dir, p, true); err != nil {

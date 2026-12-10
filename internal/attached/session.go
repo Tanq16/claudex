@@ -573,6 +573,10 @@ func (s *Session) running() bool {
 }
 
 func (s *Session) kill() {
+	if !s.running() {
+		<-s.finished
+		return
+	}
 	pid := s.cmd.Process.Pid
 	syscall.Kill(-pid, syscall.SIGTERM)
 	select {
