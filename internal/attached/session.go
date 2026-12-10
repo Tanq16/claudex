@@ -75,6 +75,7 @@ type Config struct {
 	LogFile        string
 	ClientVersion  string
 	Schedule       *schedule.Task
+	Later          []schedule.Later
 }
 
 type Settings struct {
@@ -84,6 +85,7 @@ type Settings struct {
 	PID            int
 	StartedAt      time.Time
 	Schedule       *schedule.Task
+	Later          []schedule.Later
 }
 
 type reply struct {
@@ -122,6 +124,11 @@ type Session struct {
 	taskTimer *time.Timer
 	taskGen   uint64
 	awaiting  bool
+
+	laterTimer   *time.Timer
+	laterGen     uint64
+	laterSending string
+	laterTurn    bool
 }
 
 func spawn(h *Host, cfg Config) (*Session, error) {
@@ -160,9 +167,11 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	if cfg.Antigravity {
 		s.acp = newACP(cfg)
 		s.log.complete = true
-	} else if cfg.Schedule != nil {
+	}
+	if cfg.Schedule != nil {
 		s.r.snap.Schedule = restored(cfg.Schedule)
 	}
+	s.r.snap.Later = restoredLater(cfg.Later, time.Now())
 	cmd.Stderr = &s.stderr
 
 	stdin, err := cmd.StdinPipe()
@@ -180,6 +189,7 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 		return nil, err
 	}
 	pw.Close()
+	s.laterArmLocked()
 	s.startedAt = time.Now()
 	s.log.epoch = strconv.FormatInt(s.startedAt.UnixMilli(), 36)
 
@@ -290,6 +300,7 @@ func (s *Session) wait(stdout *os.File) {
 	s.r.snap.State, s.r.snap.Turn, s.r.snap.Exit, s.r.pending = StateExited, false, exit, nil
 	s.r.snap.Tasks = []Task{}
 	s.taskPauseLocked("The session stopped")
+	s.stopLaterTimerLocked()
 	s.changedLocked()
 	s.mu.Unlock()
 	s.host.report(Report{Session: s.name, Kind: Exited, Code: exit.Code})
@@ -309,6 +320,7 @@ func (s *Session) initialize() {
 	if s.r.snap.State == StateStarting {
 		s.r.snap.State = StateIdle
 	}
+	s.laterKickLocked()
 	s.changedLocked()
 	s.mu.Unlock()
 	s.host.notify()
@@ -369,7 +381,7 @@ func (s *Session) handle(line []byte) {
 	case "result":
 		s.background(func() {
 			s.refreshContext()
-			s.taskTurnEnded(line)
+			s.turnEnded(line)
 		})
 		s.background(s.refreshSettings)
 	case "system/compact_boundary":
@@ -561,6 +573,10 @@ func (s *Session) running() bool {
 }
 
 func (s *Session) kill() {
+	if !s.running() {
+		<-s.finished
+		return
+	}
 	pid := s.cmd.Process.Pid
 	syscall.Kill(-pid, syscall.SIGTERM)
 	select {
@@ -585,6 +601,7 @@ func (s *Session) settings() (Settings, bool) {
 		PID:            s.cmd.Process.Pid,
 		StartedAt:      s.startedAt,
 		Schedule:       cloneTask(s.r.snap.Schedule),
+		Later:          slices.Clone(s.r.snap.Later),
 	}, true
 }
 
@@ -714,15 +731,15 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 }
 
 func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {
-	if s.acp != nil {
-		return s.acpInterrupt(ctx)
-	}
 	s.mu.Lock()
 	if t := s.r.snap.Schedule; t != nil && !t.Paused {
 		s.taskPauseLocked("Interrupted")
 		s.taskChangedLocked()
 	} else {
 		s.mu.Unlock()
+	}
+	if s.acp != nil {
+		return s.acpInterrupt(ctx)
 	}
 	return s.request(ctx, "interrupt", nil)
 }

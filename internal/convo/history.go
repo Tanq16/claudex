@@ -47,7 +47,7 @@ type transcriptEntry struct {
 
 func History(configDir, projectPath, before string, since time.Time) (Conversation, error) {
 	conv := Conversation{Messages: []Message{}}
-	files, err := transcripts(ProjectDir(configDir, projectPath))
+	files, err := Transcripts(configDir, projectPath)
 	if err != nil || len(files) == 0 {
 		return conv, err
 	}
@@ -90,46 +90,17 @@ func History(configDir, projectPath, before string, since time.Time) (Conversati
 	return conv, nil
 }
 
-func holding(files []string, anchor string) (string, []byte, error) {
+func holding(files []Transcript, anchor string) (string, []byte, error) {
 	if anchor == "" {
-		data, err := os.ReadFile(files[0])
-		return files[0], data, err
+		data, err := os.ReadFile(files[0].Path)
+		return files[0].Path, data, err
 	}
 	for _, f := range files {
-		if data, err := os.ReadFile(f); err == nil && bytes.Contains(data, []byte(anchor)) {
-			return f, data, nil
+		if data, err := os.ReadFile(f.Path); err == nil && bytes.Contains(data, []byte(anchor)) {
+			return f.Path, data, nil
 		}
 	}
 	return "", nil, nil
-}
-
-func transcripts(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	type file struct {
-		path string
-		mod  time.Time
-	}
-	var files []file
-	for _, e := range entries {
-		if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".jsonl") {
-			continue
-		}
-		if info, err := e.Info(); err == nil {
-			files = append(files, file{filepath.Join(dir, e.Name()), info.ModTime()})
-		}
-	}
-	slices.SortFunc(files, func(a, b file) int { return b.mod.Compare(a.mod) })
-	paths := make([]string, len(files))
-	for i, f := range files {
-		paths[i] = f.path
-	}
-	return paths, nil
 }
 
 func mainChain(data []byte) []transcriptEntry {

@@ -15,43 +15,45 @@ const term = {
     palette() {
         const css = getComputedStyle(document.documentElement);
         const v = (n) => css.getPropertyValue(`--ctp-${n}`).trim();
+        const light = ui.theme?.light();
         return {
             background: v('crust'),
             foreground: v('text'),
-            cursor: v('mauve'),
+            cursor: light ? `${v('mauve')}99` : v('mauve'),
             cursorAccent: v('crust'),
             selectionBackground: `${v('mauve')}59`,
             selectionInactiveBackground: `${v('overlay0')}40`,
             scrollbarSliderBackground: `${v('overlay0')}99`,
             scrollbarSliderHoverBackground: v('overlay1'),
             scrollbarSliderActiveBackground: v('overlay1'),
-            black: v('surface1'),
+            black: v(light ? 'subtext1' : 'surface1'),
             red: v('red'),
             green: v('green'),
             yellow: v('yellow'),
             blue: v('blue'),
             magenta: v('pink'),
             cyan: v('teal'),
-            white: v('subtext0'),
-            brightBlack: v('surface2'),
+            white: v(light ? 'surface2' : 'subtext0'),
+            brightBlack: v(light ? 'subtext0' : 'surface2'),
             brightRed: v('maroon'),
             brightGreen: v('green'),
             brightYellow: v('peach'),
             brightBlue: v('sapphire'),
             brightMagenta: v('mauve'),
             brightCyan: v('sky'),
-            brightWhite: v('subtext1'),
+            brightWhite: v(light ? 'surface1' : 'subtext1'),
         };
     },
 
     async create() {
         await Promise.all(['"JetBrains Mono"', '"Symbols Nerd Font Mono"'].map((f) => document.fonts.load(`${term.font}px ${f}`)));
         const frame = document.createElement('section');
-        frame.className = 'relative h-full overflow-hidden rounded-3xl bg-crust ring-1 ring-surface0';
+        frame.className = 'group/term relative h-full overflow-hidden rounded-3xl bg-crust ring-1 ring-surface0';
         frame.innerHTML = `
             <div class="absolute inset-0 py-3 pr-1.5 pl-4"><div data-term-host data-cursor="text" class="size-full text-[14px]"></div></div>
-            <div data-term-controls class="absolute top-3 right-3 z-10 flex gap-0.5 rounded-full bg-mantle p-1 ring-1 ring-surface0"></div>`;
+            <div data-term-pill class="absolute top-3 right-3 z-10 flex gap-0.5 rounded-full bg-mantle p-1 ring-1 ring-surface0 transition-opacity duration-300 group-data-quiet/term:opacity-30 md:group-data-docked/term:hidden"><span class="md:hidden">${ui.iconButton('server', { tip: 'Machine', size: 'sm', action: 'term-machine', attrs: 'data-tip-side="left"' })}</span><span data-term-controls></span></div>`;
         term.frame = frame;
+        ui.icons(frame.querySelector('[data-term-pill]'));
 
         const x = new Terminal({
             fontFamily: '"JetBrains Mono", "Symbols Nerd Font Mono", monospace',
@@ -67,7 +69,7 @@ const term = {
             macOptionClickForcesSelection: true,
             rescaleOverlappingGlyphs: true,
             allowProposedApi: true,
-            minimumContrastRatio: 1,
+            minimumContrastRatio: ui.theme?.light() ? 3 : 1,
             theme: term.palette(),
         });
         term.xterm = x;
@@ -82,6 +84,7 @@ const term = {
                 const focused = x.textarea === document.activeElement;
                 await ui.copy(text);
                 if (focused) x.focus();
+                ui.toast('Copied from the terminal', { tone: 'green', icon: 'clipboard-check' });
             },
         }));
         for (const osc of [10, 11, 12]) x.parser.registerOscHandler(osc, (data) => data !== '?');
@@ -110,9 +113,12 @@ const term = {
             return false;
         });
         term.bar(frame);
+        term.fade(frame);
         new ResizeObserver(() => requestAnimationFrame(() => term.frame.isConnected && term.fit.fit())).observe(frame);
-        term.controls();
-        term.connect();
+        window.addEventListener('themechange', () => {
+            x.options.theme = term.palette();
+            x.options.minimumContrastRatio = ui.theme?.light() ? 3 : 1;
+        });
     },
 
     send(msg) {
@@ -159,24 +165,46 @@ const term = {
         term.xterm.write('\x1b[?25h');
         term.send({ t: 'resize', cols: term.xterm.cols, rows: term.xterm.rows, e: epoch });
         term.controls();
-        if (term.frame.isConnected) term.xterm.focus();
+        term.xterm.focus();
     },
 
     ended(epoch) {
         term.epoch = epoch;
         term.alive = false;
+        delete term.frame.dataset.quiet;
         term.xterm.write('\x1b[0m\r\n\x1b[2m[session ended]\x1b[0m\r\n\x1b[?25l');
         term.xterm.scrollToBottom();
         term.controls();
     },
 
     controls() {
-        const host = term.frame.querySelector('[data-term-controls]');
-        host.innerHTML = `<span class="md:hidden">${ui.iconButton('server', { tip: 'Machine', size: 'sm', action: 'term-machine', attrs: 'data-tip-side="left"' })}</span>${term.alive
-            ? ui.iconButton('square', { tip: 'Stop session', size: 'sm', variant: 'danger', action: 'term-stop', attrs: 'data-tip-side="left"' })
-            : ui.iconButton('play', { tip: 'Start session', size: 'sm', variant: 'primary', action: 'term-start', attrs: 'data-tip-side="left"' })}`;
-        ui.icons(host);
+        for (const host of new Set([...term.frame.querySelectorAll('[data-term-controls]'), ...document.querySelectorAll('[data-term-controls]')])) {
+            const look = { size: host.dataset.size || 'sm', attrs: `data-tip-side="${host.dataset.tipSide || 'left'}"` };
+            host.innerHTML = term.alive
+                ? ui.iconButton('square', { tip: 'Stop session', variant: 'danger', action: 'term-stop', ...look })
+                : ui.iconButton('play', { tip: 'Start session', variant: 'primary', action: 'term-start', ...look });
+            ui.icons(host);
+        }
         ui.cursor.resolveAt();
+    },
+
+    fade(frame) {
+        let timer;
+        const pill = frame.querySelector('[data-term-pill]');
+        const quiet = () => {
+            clearTimeout(timer);
+            if (term.alive && !pill.matches(':hover, :has(:focus-visible)')) frame.dataset.quiet = '';
+        };
+        const wake = () => {
+            delete frame.dataset.quiet;
+            clearTimeout(timer);
+            timer = setTimeout(quiet, 1500);
+        };
+        frame.addEventListener('pointermove', wake);
+        frame.addEventListener('pointerdown', wake);
+        frame.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && quiet());
+        frame.addEventListener('focusin', (e) => pill.contains(e.target) && wake());
+        frame.addEventListener('keydown', (e) => pill.contains(e.target) || quiet(), true);
     },
 
     bar(frame) {

@@ -24,6 +24,7 @@ import (
 const (
 	maxAge      = 7 * 24 * time.Hour
 	thumbHeight = 288
+	thumbPixels = 50_000_000
 )
 
 var (
@@ -95,7 +96,7 @@ func (s *Store) Thumb(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if (format != "png" && format != "jpeg") || cfg.Height <= thumbHeight {
+	if (format != "png" && format != "jpeg") || cfg.Height <= thumbHeight || cfg.Width*cfg.Height > thumbPixels {
 		return path, nil
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))

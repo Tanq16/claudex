@@ -31,6 +31,8 @@ const (
 	compactCommand = "/compact"
 	proceedPrompt  = "Proceed with the plan."
 	logTailBytes   = 64 << 10
+	agyQuota       = "QUOTA_EXHAUSTED"
+	agyOverflow    = "the input token count exceeds the maximum number of tokens allowed"
 )
 
 var (
@@ -122,6 +124,7 @@ type acpSession struct {
 	tools     map[string]*acpTool
 	text      strings.Builder
 	thought   strings.Builder
+	reply     string
 	user      []any
 	replaying bool
 	prompting bool
@@ -305,6 +308,7 @@ func (s *Session) acpStart() {
 	if s.r.snap.State == StateStarting {
 		s.r.snap.State = StateIdle
 	}
+	s.laterKickLocked()
 	s.r.snap.Limits = s.host.cachedLimits()
 	s.changedLocked()
 	s.mu.Unlock()
@@ -599,7 +603,7 @@ func (s *Session) acpTurn(text string, blocks []any) {
 
 func (s *Session) acpBeginLocked() {
 	a := s.acp
-	a.prompting, a.turnStart, a.agents = true, time.Now(), nil
+	a.prompting, a.turnStart, a.agents, a.reply = true, time.Now(), nil, ""
 	s.acpEmitLocked("system/init", map[string]any{"type": "system", "subtype": "init", "session_id": a.sessionID, "model": s.r.snap.Model})
 	s.acpSettleLocked()
 }
@@ -619,13 +623,13 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 		} `json:"usage"`
 	}
 	json.Unmarshal(raw, &r, lenient)
-	subtype := "success"
+	subtype, reply := "success", a.reply
 	exhausted, reset := false, time.Time{}
 	switch {
 	case err != nil:
 		s.acpWarnLocked(err.Error())
-		subtype = "error_during_execution"
-		if strings.Contains(err.Error(), "QUOTA_EXHAUSTED") {
+		subtype, reply = "error_during_execution", err.Error()
+		if strings.Contains(err.Error(), agyQuota) {
 			exhausted, reset = true, quotaReset(err.Error(), time.Now())
 		}
 	case r.StopReason == "cancelled":
@@ -650,6 +654,7 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 		"num_turns":   1,
 		"duration_ms": time.Since(a.turnStart).Milliseconds(),
 		"session_id":  a.sessionID,
+		"result":      reply,
 		"usage":       map[string]any{"input_tokens": r.Usage.InputTokens, "output_tokens": r.Usage.OutputTokens},
 	})
 	a.prompting = false
@@ -1110,4 +1115,7 @@ func (s *Session) acpEmitLocked(kind string, m map[string]any) {
 		}
 	}
 	s.ingestLocked(kind, line)
+	if kind == "result" {
+		s.background(func() { s.turnEnded(line) })
+	}
 }

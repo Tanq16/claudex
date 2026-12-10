@@ -22,6 +22,7 @@ views.settings = (() => {
         revealed: new Set(),
         pending: new Set(),
         track: { repo: '', path: '', error: '' },
+        presetErrors: {},
         editor: null,
         listeners: [],
     };
@@ -93,6 +94,19 @@ views.settings = (() => {
         rule: { label: 'Rules', chip: 'rule', icon: 'scroll-text' },
         mcp: { label: 'MCP servers', chip: 'MCP', icon: 'server' },
         plugin: { label: 'Plugins', chip: 'plugin', icon: 'puzzle' },
+        style: { label: 'Output styles', chip: 'style', icon: 'palette' },
+        workflow: { label: 'Workflows', chip: 'workflow', icon: 'workflow' },
+        theme: { label: 'Themes', chip: 'theme', icon: 'swatch-book' },
+        marketplace: { label: 'Marketplaces', chip: 'marketplace', icon: 'store' },
+        setting: { label: 'Settings keys', chip: 'setting', icon: 'file-cog' },
+    };
+
+    const globalsGroup = (globals, key, attrs = '') => {
+        const clearing = busy(key);
+        return globals.length ? `<section class="flex flex-col gap-1.5">
+            ${groupHeader('Globals', globals.length, ui.button(clearing ? 'Clearing' : 'Clear', { icon: clearing ? 'loader-circle' : 'eraser', spin: clearing, disabled: clearing, size: 'sm', variant: 'danger', action: key === 'agy-globals' ? 'settings-agy-clear-globals' : 'settings-clear-globals', attrs }))}
+            <ul class="flex flex-col gap-1.5">${globals.map(globalRow).join('')}</ul>
+        </section>` : '';
     };
 
     const globalRow = (g) => `<li class="flex items-center gap-2 rounded-xl bg-surface0/50 px-3 py-1.5">
@@ -106,9 +120,7 @@ views.settings = (() => {
     const accountCard = (a) => {
         const c = compliance(a);
         const pending = busy(`apply:${a.dir}`);
-        const clearing = busy(`globals:${a.dir}`);
         const unmanaged = a.unmanaged || [];
-        const globals = a.globals || [];
         return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
             <header class="flex items-center gap-3">
                 ${ui.tile('user-round', 'neutral')}
@@ -124,10 +136,7 @@ views.settings = (() => {
                 ${groupHeader('Not in the defaults', unmanaged.length)}
                 <ul class="flex flex-col gap-1.5">${unmanaged.map((k) => unmanagedRow(a, k)).join('')}</ul>
             </section>` : ''}
-            ${globals.length ? `<section class="flex flex-col gap-1.5">
-                ${groupHeader('Globals', globals.length, ui.button(clearing ? 'Clearing' : 'Clear', { icon: clearing ? 'loader-circle' : 'eraser', spin: clearing, disabled: clearing, size: 'sm', variant: 'danger', action: 'settings-clear-globals', attrs: `data-dir="${esc(a.dir)}"` }))}
-                <ul class="flex flex-col gap-1.5">${globals.map(globalRow).join('')}</ul>
-            </section>` : ''}
+            ${globalsGroup(a.globals || [], `globals:${a.dir}`, `data-dir="${esc(a.dir)}"`)}
             ${a.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(a.dir)}/settings.json</span>.</p>`}
             ${c.tone === 'green' ? '' : `<footer class="mt-auto flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-apply', attrs: `data-dir="${esc(a.dir)}"` })}</footer>`}
         </li>`;
@@ -146,6 +155,7 @@ views.settings = (() => {
             </header>
             <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${ui.chip(fmt.plural(g.projects, 'project'), { icon: 'folder' })}</p>
             ${g.drift.length ? `<ul class="flex flex-col gap-1.5">${g.drift.map(driftRow).join('')}</ul>` : ''}
+            ${globalsGroup(g.globals || [], 'agy-globals')}
             ${g.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(g.dir)}/settings.json</span>.</p>`}
             ${c.tone === 'green' ? '' : `<footer class="mt-auto flex justify-end">${ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', action: 'settings-agy-apply' })}</footer>`}
         </li>`;
@@ -274,9 +284,10 @@ views.settings = (() => {
                 ${ui.iconButton(removing ? 'loader-circle' : 'trash-2', { tip: 'Remove', variant: 'danger', size: 'sm', action: 'settings-preset-remove', spin: removing, disabled: removing || updating, attrs })}
             </header>
             <p class="text-sm text-subtext0">${esc(p.description)}</p>
+            ${s.presetErrors[p.name] ? `<p role="alert" class="flex items-start gap-2 text-sm text-red">${icon('circle-alert', 'size-4 mt-0.5')}<span class="min-w-0 wrap-anywhere">${esc(s.presetErrors[p.name])}</span></p>` : ''}
             <footer class="mt-auto flex flex-wrap items-center gap-2">
                 <span class="mr-auto inline-flex items-center gap-1.5 text-xs text-overlay1">${icon('clock', 'size-3.5')}Updated ${ui.timeAgo(p.updatedAt)}</span>
-                ${ui.button(updating ? 'Updating' : 'Update now', { icon: updating ? 'loader-circle' : 'refresh-cw', spin: updating, disabled: updating || removing, size: 'sm', action: 'settings-preset-update', attrs })}
+                ${ui.button(updating ? 'Updating' : 'Update now', { icon: updating ? 'loader-circle' : 'refresh-cw', spin: updating, disabled: updating || removing || busy('update-all'), size: 'sm', action: 'settings-preset-update', attrs })}
             </footer>
         </li>`;
     };
@@ -302,7 +313,7 @@ views.settings = (() => {
     const presetsBody = () => {
         const list = s.data.presets;
         return `<section class="flex flex-col gap-2">
-            ${groupHeader('Tracked from GitHub', list.length)}
+            ${groupHeader('Tracked from GitHub', list.length, list.length ? ui.button(busy('update-all') ? 'Updating' : 'Update all', { icon: busy('update-all') ? 'loader-circle' : 'refresh-cw', spin: busy('update-all'), disabled: busy('update-all') || list.some((p) => busy(`update:${p.name}`) || busy(`remove:${p.name}`)), size: 'sm', action: 'settings-preset-update-all' }) : '')}
             ${trackForm()}
             ${list.length
                 ? `<ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${list.map(remoteCard).join('')}</ul>`
@@ -825,29 +836,29 @@ views.settings = (() => {
         if (ok) await run(`apply:${dir}`, 'Apply defaults', () => api.applyDefaults(dir), `${dir} matches the defaults`);
     });
 
-    const confirmClear = (dir, globals) => new Promise((resolve) => {
+    const confirmClear = ({ title, typed, scope }, globals) => new Promise((resolve) => {
         const groups = Object.keys(kinds).map((kind) => ({ kind, items: globals.filter((g) => g.kind === kind) })).filter((g) => g.items.length);
         const selected = new Set(groups.map((g) => g.kind));
-        const shown = (g) => (g.kind === 'mcp' || g.kind === 'plugin' ? g.name : g.path);
+        const shown = (g) => (['mcp', 'plugin', 'marketplace'].includes(g.kind) ? g.name : g.kind === 'setting' ? `${g.name} in ${g.path}` : g.path);
         let answered = false;
         const m = ui.modal.open({
-            title: `Clear globals in ${dir}`,
+            title,
             icon: 'eraser',
             tone: 'red',
             size: 'sm',
-            body: `<p class="text-sm leading-relaxed text-subtext0">Deletes the checked groups for every project on this account. A symlink loses only its link.</p>
+            body: `<p class="text-sm leading-relaxed text-subtext0">Deletes the checked groups for every ${scope}. A symlink loses only its link.</p>
                 <ul class="my-3 flex flex-col gap-2">${groups.map(({ kind, items }) => `<li class="${ui.cls.well} pb-2.5">
                     ${ui.checkbox({ name: `clear-kind:${kind}`, label: kinds[kind].label, checked: true })}
                     <ul class="flex flex-col gap-1 pr-3 pl-11 font-mono text-xs text-subtext1">${items.map((g) => `<li class="break-all">${esc(shown(g))}</li>`).join('')}</ul>
                 </li>`).join('')}</ul>
-                <p class="mb-2 text-sm text-subtext0">Type <span class="font-mono text-text">${esc(dir)}</span> to confirm.</p>
-                <input name="clear-globals-confirm" data-typed placeholder="${esc(dir)}" aria-label="Account directory" autocomplete="off" spellcheck="false" class="${ui.cls.input} font-mono" autofocus>`,
+                <p class="mb-2 text-sm text-subtext0">Type <span class="font-mono text-text">${esc(typed)}</span> to confirm.</p>
+                <input name="clear-globals-confirm" data-typed placeholder="${esc(typed)}" aria-label="Confirmation" autocomplete="off" spellcheck="false" class="${ui.cls.input} font-mono" autofocus>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Clear', { icon: 'eraser', variant: 'danger-solid', disabled: true, attrs: 'data-clear' })}`,
             onClose: () => { if (!answered) resolve(null); },
         });
         const input = m.el.querySelector('[data-typed]');
         const go = m.el.querySelector('[data-clear]');
-        const sync = () => { go.disabled = input.value.trim() !== dir || !selected.size; };
+        const sync = () => { go.disabled = input.value.trim() !== typed || !selected.size; };
         input.addEventListener('input', sync);
         m.el.addEventListener('ui-change', (e) => {
             const kind = e.detail.name?.match(/^clear-kind:(.+)$/)?.[1];
@@ -870,14 +881,48 @@ views.settings = (() => {
         const dir = el.dataset.dir;
         const globals = s.data.accounts.find((a) => a.dir === dir)?.globals || [];
         if (!globals.length) return;
-        const items = await confirmClear(dir, globals);
+        const items = await confirmClear({ title: `Clear globals in ${dir}`, typed: dir, scope: 'project on this account' }, globals);
         if (!items) return;
         await run(`globals:${dir}`, 'Clear globals', () => api.clearGlobals(dir, items), (r) => `Cleared ${fmt.plural(r.removed, 'global item')} from ${r.dir}`);
     });
 
+    ui.on('settings-agy-clear-globals', async () => {
+        const globals = s.data.antigravity?.globals || [];
+        if (!globals.length) return;
+        const items = await confirmClear({ title: 'Clear Antigravity globals', typed: '~/.gemini', scope: 'Antigravity session on this machine' }, globals);
+        if (!items) return;
+        await run('agy-globals', 'Clear globals', () => api.agyClearGlobals(items), (r) => `Cleared ${fmt.plural(r.removed, 'global item')} from ~/.gemini`);
+    });
+
     ui.on('settings-preset-update', (el) => {
         const name = el.dataset.name;
+        delete s.presetErrors[name];
         run(`update:${name}`, 'Update preset', () => api.updateRemotePreset(name), (r) => `${r.name} is up to date`);
+    });
+
+    ui.on('settings-preset-update-all', async () => {
+        if (busy('update-all')) return;
+        const names = s.data.presets.map((p) => p.name);
+        let updated = 0;
+        s.pending.add('update-all');
+        for (const name of names) {
+            delete s.presetErrors[name];
+            s.pending.add(`update:${name}`);
+            render();
+            try {
+                await api.updateRemotePreset(name);
+                updated++;
+            } catch (err) {
+                s.presetErrors[name] = err.message;
+            }
+            s.pending.delete(`update:${name}`);
+        }
+        s.pending.delete('update-all');
+        await app.refresh();
+        await s.loading;
+        render();
+        const all = updated === names.length;
+        ui.toast(all ? `Updated ${fmt.plural(updated, 'preset')}` : `Updated ${updated} of ${names.length} presets`, { tone: all ? 'green' : 'peach', icon: all ? 'circle-check' : 'triangle-alert' });
     });
 
     ui.on('settings-preset-remove', async (el) => {

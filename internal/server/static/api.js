@@ -81,6 +81,9 @@ const api = (() => {
         pauseSchedule: (name) => post(`${project(name)}/schedule/pause`),
         resumeSchedule: (name) => post(`${project(name)}/schedule/resume`),
         stopSchedule: (name) => del(`${project(name)}/schedule`),
+        sendLater: (name, text, at) => post(`${project(name)}/later`, { text, at }),
+        sendLaterNow: (name, id) => post(`${project(name)}/later/${enc(id)}/send`),
+        removeLater: (name, id) => del(`${project(name)}/later/${enc(id)}`),
 
         tree: (name, path = '') => get(`${project(name)}/tree${path ? `?path=${enc(path)}` : ''}`),
         git: (name) => get(`${project(name)}/git`),
@@ -100,6 +103,7 @@ const api = (() => {
         update: (tag) => post('/api/update', { tag }),
         agyModels: () => get('/api/agy/models'),
         agyApplyDefaults: () => post('/api/agy/apply-defaults'),
+        agyClearGlobals: (items) => post('/api/agy/clear-globals', { items }),
 
         settings: () => get('/api/settings'),
         applyDefaults: (dir) => post('/api/accounts/apply-defaults', { dir }),

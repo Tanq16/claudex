@@ -81,6 +81,7 @@ const app = {
         const name = { project: 'project', settings: 'settings', terminal: 'terminal' }[parts[0]] || 'dashboard';
         ui.popover.close();
         ui.tooltip.hide();
+        viewer.current?.close();
         if (name === app.current && views[name].swap) {
             app.params = parts.slice(1);
             views[name].swap(app.params);
@@ -163,6 +164,44 @@ const column = {
 };
 ui.on('column-toggle', () => column.toggle());
 
+const viewer = {
+    current: null,
+
+    divider: '<span class="mx-1 h-5 w-px bg-surface1"></span>',
+
+    bar: (title, tools = '', close = 'viewer-close') => `<div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 p-3 *:pointer-events-auto">
+        <span class="flex h-10 min-w-0 items-center rounded-full bg-surface0 px-4 max-sm:hidden"><span data-tip="${ui.esc(title)}" data-tip-truncate class="truncate text-sm text-text">${ui.esc(title)}</span></span>
+        ${tools ? `<span class="ml-auto flex h-10 shrink-0 items-center gap-0.5 rounded-full bg-surface0 p-1">${tools}</span>` : '<span class="ml-auto"></span>'}
+        ${ui.iconButton('x', { tip: 'Close', variant: 'secondary', action: close })}
+    </div>`,
+
+    open(html, { cls = '', onClose } = {}) {
+        viewer.current?.close();
+        const el = document.createElement('section');
+        el.className = `fixed inset-0 z-40 bg-base ${cls}`;
+        el.innerHTML = html;
+        ui.layer().appendChild(el);
+        ui.icons(el);
+        const keys = new AbortController();
+        const entry = {
+            el,
+            close() {
+                if (viewer.current !== entry) return;
+                viewer.current = null;
+                keys.abort();
+                ui.tooltip.hide();
+                el.remove();
+                onClose?.();
+            },
+        };
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !ui.popover.current && !ui.modal.stack.length) entry.close();
+        }, { capture: true, signal: keys.signal });
+        viewer.current = entry;
+        return entry;
+    },
+};
+
 const fmt = {
     tokens(n) {
         if (n < 1000) return String(n);
@@ -183,6 +222,11 @@ const fmt = {
     },
     day(epochSec) {
         return new Date(epochSec * 1000).toLocaleDateString([], { weekday: 'short', hour: 'numeric' });
+    },
+    when(ms) {
+        const d = new Date(ms);
+        const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return d.toDateString() === new Date().toDateString() ? `at ${time}` : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
     },
     plural(n, word) {
         return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -231,7 +275,7 @@ const md = {
 
     render(container, source, opts) {
         md.init();
-        container.innerHTML = DOMPurify.sanitize(marked.parse(source, opts));
+        container.innerHTML = DOMPurify.sanitize(marked.parse(source, opts), { FORBID_TAGS: ['form'] });
         container.querySelectorAll('table').forEach((table) => {
             const wrap = Object.assign(document.createElement('div'), { className: 'mb-6 overflow-x-auto' });
             wrap.dataset.scroll = '';

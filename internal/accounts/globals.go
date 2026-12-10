@@ -28,7 +28,7 @@ func Globals(dir, defaultDir string) ([]Global, error) {
 		found = append(found, Global{Kind: kind, Name: filepath.Base(path), Path: path})
 	}
 	addEntries := func(kind, root string) error {
-		list, err := visible(root)
+		list, err := Visible(root)
 		for _, e := range list {
 			add(kind, filepath.Join(root, e.Name()))
 		}
@@ -36,7 +36,7 @@ func Globals(dir, defaultDir string) ([]Global, error) {
 	}
 
 	skills := filepath.Join(dir, "skills")
-	top, err := visible(skills)
+	top, err := Visible(skills)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func Globals(dir, defaultDir string) ([]Global, error) {
 			add("skill", path)
 			continue
 		}
-		buckets, err := visible(path)
+		buckets, err := Visible(path)
 		if err != nil {
 			return nil, err
 		}
@@ -92,7 +92,28 @@ func Globals(dir, defaultDir string) ([]Global, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(found, plugins...), nil
+	found = append(found, plugins...)
+
+	for _, d := range [][2]string{{"style", "output-styles"}, {"workflow", "workflows"}, {"theme", "themes"}} {
+		if err := addEntries(d[0], filepath.Join(dir, d[1])); err != nil {
+			return nil, err
+		}
+	}
+
+	if settings, err := readSettings(dir); err == nil {
+		path := filepath.Join(dir, "settings.json")
+		if m, ok := settings["extraKnownMarketplaces"].(map[string]any); ok {
+			for _, name := range slices.Sorted(maps.Keys(m)) {
+				found = append(found, Global{Kind: "marketplace", Name: name, Path: path})
+			}
+		}
+		for _, key := range []string{"hooks", "statusLine"} {
+			if _, ok := settings[key]; ok {
+				found = append(found, Global{Kind: "setting", Name: key, Path: path})
+			}
+		}
+	}
+	return found, nil
 }
 
 func userMCPServers(path string) ([]string, error) {
@@ -143,6 +164,10 @@ func ClearGlobals(ctx context.Context, dir, defaultDir string, confirmed []Globa
 			err = runClaude(ctx, dir, defaultDir, "mcp", "remove", "--scope", "user", g.Name)
 		case "plugin":
 			err = runClaude(ctx, dir, defaultDir, "plugin", "uninstall", "--scope", "user", g.Name)
+		case "marketplace":
+			err = removeMarketplace(ctx, dir, defaultDir, g.Name)
+		case "setting":
+			err = RemoveKey(dir, g.Name)
 		default:
 			err = os.RemoveAll(g.Path)
 		}
@@ -152,6 +177,26 @@ func ClearGlobals(ctx context.Context, dir, defaultDir string, confirmed []Globa
 		removed++
 	}
 	return removed, nil
+}
+
+func removeMarketplace(ctx context.Context, dir, defaultDir, name string) error {
+	var known map[string]jsontext.Value
+	if err := fsutil.ReadJSON(filepath.Join(dir, "plugins", "known_marketplaces.json"), &known); err != nil {
+		return err
+	}
+	if _, ok := known[name]; ok {
+		return runClaude(ctx, dir, defaultDir, "plugin", "marketplace", "remove", "--scope", "user", name)
+	}
+	settings, err := readSettings(dir)
+	if err != nil {
+		return err
+	}
+	declared, _ := settings["extraKnownMarketplaces"].(map[string]any)
+	delete(declared, name)
+	if len(declared) == 0 {
+		delete(settings, "extraKnownMarketplaces")
+	}
+	return writeSettings(dir, settings)
 }
 
 func runClaude(ctx context.Context, dir, defaultDir string, args ...string) error {
@@ -164,7 +209,7 @@ func runClaude(ctx context.Context, dir, defaultDir string, args ...string) erro
 	return nil
 }
 
-func visible(dir string) ([]os.DirEntry, error) {
+func Visible(dir string) ([]os.DirEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -12,13 +13,21 @@ import (
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/machine"
+	"github.com/tanq16/claudex/internal/paths"
 )
 
 type agentStatus struct {
 	Version string         `json:"version,omitzero"`
 	Missing bool           `json:"missing,omitzero"`
 	Error   string         `json:"error,omitzero"`
-	Login   *machine.Login `json:"login,omitzero"`
+	Logins  []accountLogin `json:"logins,omitzero"`
+}
+
+type accountLogin struct {
+	machine.Login
+	Dir   string `json:"dir"`
+	Label string `json:"label"`
+	Error string `json:"error,omitzero"`
 }
 
 type machineView struct {
@@ -50,19 +59,24 @@ func (s *Server) handleMachine(r *http.Request) (any, error) {
 		defer logPanic()
 		v.Agy = agentVersion(ctx, agy.Binary)
 	})
-	var login machine.Login
-	var loginErr error
-	wg.Go(func() {
-		defer logPanic()
-		login, loginErr = machine.ClaudeLogin(ctx, accounts.Env(s.defaultAccount, s.defaultAccount))
-	})
+	dirs := paths.DiscoverAccounts(s.cfg.Home)
+	logins := make([]accountLogin, len(dirs))
+	for i, dir := range dirs {
+		logins[i] = accountLogin{Dir: s.abbrev(dir), Label: cmp.Or(accounts.Email(dir, s.defaultAccount), s.abbrev(dir))}
+		wg.Go(func() {
+			defer logPanic()
+			login, err := machine.ClaudeLogin(ctx, accounts.Env(dir, s.defaultAccount))
+			if err != nil {
+				slog.Warn("failed to read the claude login state", "account", dir, "err", err)
+				logins[i].Error = "claude auth status failed"
+				return
+			}
+			logins[i].Login = login
+		})
+	}
 	wg.Wait()
 	if v.Claude.Version != "" {
-		if loginErr != nil {
-			slog.Warn("failed to read the claude login state", "err", loginErr)
-		} else {
-			v.Claude.Login = &login
-		}
+		v.Claude.Logins = logins
 	}
 	return v, nil
 }

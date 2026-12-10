@@ -105,20 +105,31 @@ func (c *Cron) Next(after time.Time) time.Time {
 	t := after.Truncate(time.Minute).Add(time.Minute)
 	limit := t.AddDate(5, 0, 0)
 	for t.Before(limit) {
+		next := t.Add(time.Minute)
 		switch {
 		case c.month&(1<<int(t.Month())) == 0:
-			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, t.Location())
+			next = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, t.Location())
 		case !c.dayMatches(t):
-			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, t.Location())
+			next = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, t.Location())
 		case c.hour&(1<<t.Hour()) == 0:
-			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, t.Location())
-		case c.minute&(1<<t.Minute()) == 0:
-			t = t.Add(time.Minute)
-		default:
+			next = t.Add(time.Duration(60-t.Minute()) * time.Minute)
+		case c.minute&(1<<t.Minute()) != 0 && !repeated(t):
 			return t
+		}
+		if next.After(t) {
+			t = next
+		} else {
+			t = t.Add(time.Minute)
 		}
 	}
 	return time.Time{}
+}
+
+func repeated(t time.Time) bool {
+	_, now := t.Zone()
+	_, before := t.Add(-3 * time.Hour).Zone()
+	e := t.Add(time.Duration(now-before) * time.Second)
+	return before > now && e.Day() == t.Day() && e.Hour() == t.Hour() && e.Minute() == t.Minute()
 }
 
 func (c *Cron) dayMatches(t time.Time) bool {
