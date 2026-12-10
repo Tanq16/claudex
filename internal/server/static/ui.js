@@ -134,6 +134,12 @@ const ui = {
         } else if (kind === 'select') {
             e.preventDefault();
             ui.openSelect(control);
+        } else if (kind === 'date') {
+            e.preventDefault();
+            ui.openDate(control);
+        } else if (kind === 'time') {
+            e.preventDefault();
+            ui.openTime(control);
         } else if (kind === 'step') {
             ui.stepNumber(control.closest('[data-number]').querySelector('input'), Number(control.dataset.step));
         } else if (kind === 'reveal') {
@@ -155,7 +161,7 @@ const ui = {
         if (!el) return undefined;
         const kind = el.dataset.ui;
         if (kind === 'checkbox' || kind === 'switch') return el.getAttribute('aria-checked') === 'true';
-        if (kind === 'radiogroup' || kind === 'select') return el.dataset.value ?? '';
+        if (['radiogroup', 'select', 'date', 'time'].includes(kind)) return el.dataset.value ?? '';
         if (el.matches('input, textarea')) return el.value;
         return undefined;
     },
@@ -229,6 +235,12 @@ const ui = {
 
     meter(pct, tone = 'mauve', h = 'h-2') {
         return `<span class="block ${h} overflow-hidden rounded-full bg-surface0"><span class="block h-full rounded-full bg-${tone} transition-[width] duration-300" style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
+    },
+
+    level: (left) => (left <= 0.1 ? 'out' : left <= 0.25 ? 'low' : 'ok'),
+
+    ring(left, { size = 'size-[18px]', stroke = 2.5 } = {}) {
+        return `<svg viewBox="0 0 20 20" aria-hidden="true" class="${size} shrink-0 -rotate-90"><circle cx="10" cy="10" r="${10 - stroke / 2 - 0.5}" fill="none" stroke-width="${stroke}" class="stroke-surface1"/><circle data-arc data-level="${ui.level(left)}" cx="10" cy="10" r="${10 - stroke / 2 - 0.5}" fill="none" stroke-width="${stroke}" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - left * 100}" class="stroke-text transition-[stroke-dashoffset] duration-700 data-[level=low]:stroke-peach data-[level=out]:stroke-red"/></svg>`;
     },
 
     job({ verb, name, context = '' }) {
@@ -371,6 +383,202 @@ const ui = {
             <span data-select-label ${collapse ? 'data-label' : ''} class="min-w-0 flex-1 truncate ${hide} ${current ? 'text-text' : 'text-overlay0'}">${ui.esc(label)}</span>
             <i data-lucide="chevrons-up-down" class="${sm ? 'size-3.5' : 'size-4'} shrink-0 text-overlay1 ${hide}"></i>
         </button>`;
+    },
+
+    datePicker({ name, value = '', placeholder = 'Pick a date', pill = false, attrs = '' }) {
+        return `<button type="button" data-ui="date" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" aria-haspopup="dialog" aria-expanded="false" class="flex ${pill ? 'h-10 w-auto rounded-full' : 'w-full rounded-2xl'} items-center gap-2.5 bg-surface0 px-4 py-2.5 text-left text-sm transition-colors hover:bg-surface1 aria-expanded:bg-surface1 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
+            <i data-lucide="calendar" class="size-4 shrink-0 text-overlay1"></i>
+            <span data-date-label data-placeholder="${ui.esc(placeholder)}" class="min-w-0 flex-1 truncate ${value ? 'text-text' : 'text-overlay0'}">${value ? ui.fmtDate(value) : ui.esc(placeholder)}</span>
+        </button>`;
+    },
+
+    fmtDate(v) {
+        return new Date(`${v}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    },
+
+    ymd(d) {
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    },
+
+    openDate(button) {
+        const value = button.dataset.value;
+        let month = value ? new Date(`${value}T00:00`) : new Date();
+        month = new Date(month.getFullYear(), month.getMonth(), 1);
+        let view = 'days';
+        button.setAttribute('aria-expanded', 'true');
+        const pop = ui.popover.open(button, '', { width: 296, onClose: () => button.setAttribute('aria-expanded', 'false') });
+
+        const draw = () => {
+            const now = new Date();
+            const today = ui.ymd(now);
+            const chosen = button.dataset.value ? new Date(`${button.dataset.value}T00:00`) : null;
+            const y = month.getFullYear();
+            const first = y - 4;
+            const cell = (label, attr, on, current) => `<button type="button" ${attr} class="h-15 rounded-2xl text-sm tabular-nums transition-colors ${on ? 'bg-mauve font-medium text-crust' : current ? 'text-mauve hover:bg-surface0' : 'text-text hover:bg-surface0'}">${label}</button>`;
+            let title;
+            let body;
+            if (view === 'days') {
+                const start = new Date(y, month.getMonth(), 1 - month.getDay());
+                const days = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+                const day = (d) => {
+                    const v = ui.ymd(d);
+                    const tone = v === button.dataset.value ? 'bg-mauve font-medium text-crust'
+                        : v === today ? 'text-mauve hover:bg-surface0'
+                        : d.getMonth() === month.getMonth() ? 'text-text hover:bg-surface0' : 'text-overlay0 hover:bg-surface0';
+                    return `<button type="button" data-set="${v}" class="h-9 rounded-full text-sm tabular-nums transition-colors ${tone}">${d.getDate()}</button>`;
+                };
+                title = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+                body = `<div class="mb-1 grid grid-cols-7 text-center text-[11px] text-overlay0">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="py-1">${d}</span>`).join('')}</div>
+                    <div class="grid grid-cols-7 gap-0.5">${days.map(day).join('')}</div>`;
+            } else if (view === 'months') {
+                title = String(y);
+                body = `<div class="grid grid-cols-3 gap-1">${Array.from({ length: 12 }, (_, m) => cell(new Date(y, m, 1).toLocaleDateString(undefined, { month: 'short' }), `data-month="${m}"`, chosen?.getFullYear() === y && chosen.getMonth() === m, now.getFullYear() === y && now.getMonth() === m)).join('')}</div>`;
+            } else {
+                title = `${first} to ${first + 11}`;
+                body = `<div class="grid grid-cols-3 gap-1">${Array.from({ length: 12 }, (_, i) => cell(first + i, `data-year="${first + i}"`, chosen?.getFullYear() === first + i, now.getFullYear() === first + i)).join('')}</div>`;
+            }
+            const up = view !== 'years';
+            const step = { days: 'month', months: 'year', years: 'decade' }[view];
+            pop.innerHTML = `<div class="p-1.5">
+                <div class="mb-2 flex items-center gap-1">
+                    ${up ? `<button type="button" data-up class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 text-left font-display text-sm font-medium text-text transition-colors hover:bg-surface0 ${ui.cls.focus}"><span class="truncate">${title}</span><i data-lucide="chevron-down" class="size-3.5 shrink-0 text-overlay1"></i></button>` : `<span class="flex-1 px-2 font-display text-sm font-medium text-text">${title}</span>`}
+                    ${ui.iconButton('chevron-left', { tip: `Previous ${step}`, size: 'sm', attrs: 'data-nav="-1"' })}${ui.iconButton('chevron-right', { tip: `Next ${step}`, size: 'sm', attrs: 'data-nav="1"' })}
+                </div>
+                ${body}
+                <div class="mt-2 flex justify-between">${ui.button('Clear', { variant: 'ghost', size: 'sm', attrs: 'data-set=""' })}${ui.button('Today', { variant: 'ghost', size: 'sm', attrs: `data-set="${today}"` })}</div>
+            </div>`;
+            ui.icons(pop);
+        };
+        pop.addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            if (b.dataset.nav) {
+                const n = Number(b.dataset.nav);
+                const by = { days: [0, n], months: [n, 0], years: [12 * n, 0] }[view];
+                month = new Date(month.getFullYear() + by[0], month.getMonth() + by[1], 1);
+            } else if (b.hasAttribute('data-up')) view = view === 'days' ? 'months' : 'years';
+            else if (b.dataset.month) {
+                month = new Date(month.getFullYear(), Number(b.dataset.month), 1);
+                view = 'days';
+            } else if (b.dataset.year) {
+                month = new Date(Number(b.dataset.year), month.getMonth(), 1);
+                view = 'months';
+            } else if (b.dataset.set !== undefined) {
+                const v = b.dataset.set;
+                button.dataset.value = v;
+                const label = button.querySelector('[data-date-label]');
+                label.textContent = v ? ui.fmtDate(v) : label.dataset.placeholder;
+                label.classList.toggle('text-overlay0', !v);
+                label.classList.toggle('text-text', !!v);
+                ui.popover.close();
+                button.focus();
+                ui.emit(button, v);
+                return;
+            } else return;
+            draw();
+        });
+        draw();
+    },
+
+    timePicker({ name, value = '', placeholder = 'Pick a time', hour12 = false, pill = false, attrs = '' }) {
+        return `<button type="button" data-ui="time" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" data-hour12="${hour12}" aria-haspopup="dialog" aria-expanded="false" class="flex ${pill ? 'h-10 w-auto rounded-full' : 'w-full rounded-2xl'} items-center gap-2.5 bg-surface0 px-4 py-2.5 text-left text-sm transition-colors hover:bg-surface1 aria-expanded:bg-surface1 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
+            <i data-lucide="clock" class="size-4 shrink-0 text-overlay1"></i>
+            <span data-time-label data-placeholder="${ui.esc(placeholder)}" class="min-w-0 flex-1 truncate tabular-nums ${value ? 'text-text' : 'text-overlay0'}">${value ? ui.fmtTime(value, hour12) : ui.esc(placeholder)}</span>
+        </button>`;
+    },
+
+    fmtTime(v, hour12) {
+        const [h, m] = v.split(':').map(Number);
+        const mm = String(m).padStart(2, '0');
+        return hour12 ? `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}` : `${String(h).padStart(2, '0')}:${mm}`;
+    },
+
+    parseTime(text) {
+        const t = text.trim().toLowerCase().match(/^(\d{1,2})(?:[:.\s]?(\d{2}))?\s*([ap])?\.?\s*m?\.?$/);
+        if (!t) return null;
+        let h = Number(t[1]);
+        const m = Number(t[2] || 0);
+        if (t[3]) {
+            if (h < 1 || h > 12) return null;
+            h = (h % 12) + (t[3] === 'p' ? 12 : 0);
+        }
+        if (h > 23 || m > 59) return null;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    },
+
+    openTime(button) {
+        const hour12 = button.dataset.hour12 === 'true';
+        button.setAttribute('aria-expanded', 'true');
+        const pop = ui.popover.open(button, '', { width: hour12 ? 276 : 236, onClose: () => button.setAttribute('aria-expanded', 'false') });
+        const now = () => {
+            const d = new Date();
+            return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        };
+        const parts = () => {
+            const v = button.dataset.value;
+            return v ? v.split(':').map(Number) : [null, null];
+        };
+        const set = (v, close) => {
+            button.dataset.value = v;
+            const label = button.querySelector('[data-time-label]');
+            label.textContent = v ? ui.fmtTime(v, hour12) : label.dataset.placeholder;
+            label.classList.toggle('text-overlay0', !v);
+            label.classList.toggle('text-text', !!v);
+            ui.emit(button, v);
+            if (close) {
+                ui.popover.close();
+                button.focus();
+            } else draw(false);
+        };
+        const cell = (label, attr, on) => `<li><button type="button" ${attr} class="h-8 w-full rounded-xl font-mono text-sm tabular-nums transition-colors ${on ? 'bg-mauve font-medium text-crust' : 'text-subtext0 hover:bg-surface0 hover:text-text'}">${label}</button></li>`;
+        const col = (key, items) => `<ul data-col="${key}" data-scroll="lane" class="flex max-h-56 flex-col gap-0.5 overflow-y-auto overscroll-contain">${items}</ul>`;
+        const draw = (first) => {
+            const [h, m] = parts();
+            const kept = first ? null : [...pop.querySelectorAll('[data-col]')].map((c) => c.scrollTop);
+            const hours = hour12
+                ? Array.from({ length: 12 }, (_, i) => i + 1).map((d) => cell(d, `data-h12="${d}"`, h !== null && (h % 12 || 12) === d)).join('')
+                : Array.from({ length: 24 }, (_, d) => cell(String(d).padStart(2, '0'), `data-h="${d}"`, h === d)).join('');
+            const mins = Array.from({ length: 60 }, (_, i) => i).map((d) => cell(String(d).padStart(2, '0'), `data-m="${d}"`, m === d)).join('');
+            const half = hour12 ? col('ap', ['AM', 'PM'].map((p) => cell(p, `data-ap="${p}"`, h !== null && (h < 12) === (p === 'AM'))).join('')) : '';
+            pop.innerHTML = `<div class="flex flex-col gap-2 p-1.5">
+                <input name="${ui.esc(button.dataset.name)}-typed" data-typed spellcheck="false" autocomplete="off" placeholder="${hour12 ? '9:30 AM' : '09:30'}" value="${button.dataset.value ? ui.fmtTime(button.dataset.value, hour12) : ''}" class="${ui.cls.input} font-mono">
+                <div class="grid ${hour12 ? 'grid-cols-3' : 'grid-cols-2'} gap-1">${col('h', hours)}${col('m', mins)}${half}</div>
+                <div class="flex justify-between">${ui.button('Clear', { variant: 'ghost', size: 'sm', attrs: 'data-clear' })}${ui.button('Now', { variant: 'ghost', size: 'sm', attrs: 'data-now' })}</div>
+            </div>`;
+            ui.icons(pop);
+            const cols = [...pop.querySelectorAll('[data-col]')];
+            requestAnimationFrame(() => cols.forEach((c, i) => {
+                const on = c.querySelector('.bg-mauve');
+                if (kept) c.scrollTop = kept[i];
+                else if (on) c.scrollTop = on.offsetTop - c.offsetTop - (c.clientHeight - on.offsetHeight) / 2;
+            }));
+            const typed = pop.querySelector('[data-typed]');
+            if (first) requestAnimationFrame(() => typed.select());
+            typed.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                const v = ui.parseTime(typed.value);
+                if (v) set(v, true);
+                else typed.setAttribute('aria-invalid', 'true');
+            });
+            typed.addEventListener('input', () => typed.removeAttribute('aria-invalid'));
+        };
+        pop.addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            const [h, m] = parts();
+            const hh = h ?? 9;
+            const mm = m ?? 0;
+            const fmt = (x, y) => `${String(x).padStart(2, '0')}:${String(y).padStart(2, '0')}`;
+            if (b.dataset.h) set(fmt(Number(b.dataset.h), mm), false);
+            else if (b.dataset.h12) set(fmt((Number(b.dataset.h12) % 12) + (h !== null && h >= 12 ? 12 : 0), mm), false);
+            else if (b.dataset.ap) set(fmt((hh % 12) + (b.dataset.ap === 'PM' ? 12 : 0), mm), false);
+            else if (b.dataset.m) set(fmt(hh, Number(b.dataset.m)), true);
+            else if (b.hasAttribute('data-clear')) set('', true);
+            else if (b.hasAttribute('data-now')) set(now(), true);
+        });
+        draw(true);
     },
 
     openSelect(button) {
@@ -606,6 +814,7 @@ const ui = {
             ui.popover.close();
             items[Number(b.dataset.menuIndex)].onSelect?.();
         });
+        return el;
     },
 
     modal: {
@@ -829,6 +1038,10 @@ const ui = {
             }
             wide = ['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollWidth - el.clientWidth > 1;
             tall = el.scrollHeight - el.clientHeight > 1;
+            for (const [prop, scrolls] of [['overscrollBehaviorX', wide], ['overscrollBehaviorY', tall]]) {
+                const v = scrolls ? '' : 'auto';
+                if (el.style[prop] !== v) el.style[prop] = v;
+            }
             const above = el.offsetTop;
             const below = host.clientHeight - el.offsetTop - el.offsetHeight;
             const corner = Math.max(px(el, 'borderBottomRightRadius') / 2, px(host, 'borderBottomRightRadius') / 2 - below);
@@ -1367,6 +1580,8 @@ Object.assign(ui, {
         field: null,
         jump: false,
         frame: 0,
+        at: { x: 0, y: 0 },
+        watch: null,
         drawable: 'input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], textarea:not(.xterm-helper-textarea)',
         copied: ['boxSizing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'fontVariantNumeric', 'fontFeatureSettings', 'fontKerning', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent', 'textAlign', 'tabSize'],
 
@@ -1389,6 +1604,7 @@ Object.assign(ui, {
             document.addEventListener('focusout', () => k.attach(null));
             document.addEventListener('fullscreenchange', () => ui.layer().append(k.el, k.mirror));
             const q = () => k.request();
+            k.watch = new ResizeObserver(q);
             document.addEventListener('selectionchange', q);
             document.addEventListener('input', q, true);
             document.addEventListener('keydown', q, true);
@@ -1396,6 +1612,11 @@ Object.assign(ui, {
             document.addEventListener('scroll', (e) => {
                 if (e.target === document || e.target.contains(k.field)) k.request();
             }, { capture: true, passive: true });
+            const moving = (e) => {
+                if (e.target.contains(k.field)) k.request();
+            };
+            document.addEventListener('animationstart', moving, true);
+            document.addEventListener('transitionrun', moving, true);
             window.addEventListener('resize', q);
             k.attach(document.activeElement);
         },
@@ -1403,10 +1624,12 @@ Object.assign(ui, {
         attach(f) {
             const k = ui.caret;
             if (k.field) k.field.style.caretColor = '';
+            k.watch.disconnect();
             k.field = f?.matches?.(k.drawable) && !f.readOnly && !f.disabled ? f : null;
             if (k.field) {
                 k.field.style.caretColor = 'transparent';
                 k.jump = true;
+                for (let n = k.field.parentElement; n && n !== document.body; n = n.parentElement) k.watch.observe(n);
             }
             k.request();
         },
@@ -1447,6 +1670,8 @@ Object.assign(ui, {
                 return;
             }
             const r = f.getBoundingClientRect();
+            const moved = r.left !== k.at.x || r.top !== k.at.y;
+            k.at = { x: r.left, y: r.top };
             const p = k.measure(f);
             const dpr = devicePixelRatio || 1;
             const x = Math.round((r.left + p.x - 1.25) * dpr) / dpr;
@@ -1454,11 +1679,12 @@ Object.assign(ui, {
             const hit = document.elementFromPoint(x + 1.25, y + p.h / 2);
             const seen = x >= r.left && x <= r.right - 2 && y >= r.top && y + p.h <= r.bottom + 1 && (hit === f || f.contains(hit));
             const calm = ui.cursor.calm.matches;
-            k.el.style.transition = k.jump || calm ? 'none' : 'transform 120ms cubic-bezier(0.25, 1, 0.4, 1), height 120ms cubic-bezier(0.25, 1, 0.4, 1)';
+            k.el.style.transition = k.jump || moved || calm ? 'none' : 'transform 120ms cubic-bezier(0.25, 1, 0.4, 1), height 120ms cubic-bezier(0.25, 1, 0.4, 1)';
             k.el.style.height = `${p.h}px`;
             k.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
             k.el.style.opacity = seen ? '1' : '0';
             k.jump = false;
+            if (document.getAnimations().some((a) => a.playState === 'running' && a.effect?.target?.contains(f) && a.effect.getComputedTiming().endTime !== Infinity)) k.request();
         },
     },
 });

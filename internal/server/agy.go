@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/agy"
+	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/state"
 )
 
@@ -18,11 +20,12 @@ const (
 )
 
 type agySettings struct {
-	Installed     bool             `json:"installed"`
-	Dir           string           `json:"dir"`
-	SettingsFound bool             `json:"settingsFound"`
-	Drift         []accounts.Drift `json:"drift"`
-	Projects      int              `json:"projects"`
+	Installed     bool              `json:"installed"`
+	Dir           string            `json:"dir"`
+	SettingsFound bool              `json:"settingsFound"`
+	Drift         []accounts.Drift  `json:"drift"`
+	Projects      int               `json:"projects"`
+	Globals       []accounts.Global `json:"globals"`
 }
 
 func (s *Server) handleAgyModels(r *http.Request) (any, error) {
@@ -41,9 +44,9 @@ func (s *Server) handleAgyModels(r *http.Request) (any, error) {
 	return models, nil
 }
 
-func (s *Server) agySettings(st *state.State) agySettings {
+func (s *Server) agySettings(st *state.State) (agySettings, error) {
 	dir := agy.DataDir(s.cfg.Home)
-	_, err := exec.LookPath(agy.Binary)
+	_, missing := exec.LookPath(agy.Binary)
 	report := accounts.Audit(dir, agy.Defaults(), nil)
 	count := 0
 	for _, p := range st.Projects {
@@ -51,7 +54,31 @@ func (s *Server) agySettings(st *state.State) agySettings {
 			count++
 		}
 	}
-	return agySettings{Installed: err == nil, Dir: s.abbrev(dir), SettingsFound: report.Found, Drift: report.Drift, Projects: count}
+	globals, err := agy.Globals(s.cfg.Home)
+	if err != nil {
+		return agySettings{}, fmt.Errorf("listing Antigravity globals failed: %w", err)
+	}
+	for i := range globals {
+		globals[i].Path = s.abbrev(globals[i].Path)
+	}
+	return agySettings{Installed: missing == nil, Dir: s.abbrev(dir), SettingsFound: report.Found, Drift: report.Drift, Projects: count, Globals: globals}, nil
+}
+
+func (s *Server) handleAgyClearGlobals(r *http.Request) (any, error) {
+	var req struct {
+		Items []accounts.Global `json:"items"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	for i := range req.Items {
+		req.Items[i].Path = paths.Expand(s.cfg.Home, req.Items[i].Path)
+	}
+	removed, err := agy.ClearGlobals(s.cfg.Home, req.Items)
+	if err != nil {
+		return nil, fmt.Errorf("clearing Antigravity globals stopped after %d removed: %w", removed, err)
+	}
+	return map[string]any{"removed": removed}, nil
 }
 
 func (s *Server) handleAgyApplyDefaults(r *http.Request) (any, error) {

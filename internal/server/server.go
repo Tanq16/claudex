@@ -185,6 +185,9 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/projects/{name}/schedule/pause", s.api(s.handleSchedule((*attached.Session).PauseSchedule)))
 	s.mux.HandleFunc("POST /api/projects/{name}/schedule/resume", s.api(s.handleSchedule((*attached.Session).ResumeSchedule)))
 	s.mux.HandleFunc("DELETE /api/projects/{name}/schedule", s.api(s.handleSchedule((*attached.Session).StopSchedule)))
+	s.mux.HandleFunc("POST /api/projects/{name}/later", s.api(s.handleAddLater))
+	s.mux.HandleFunc("POST /api/projects/{name}/later/{id}/send", s.api(s.handleLater((*attached.Session).SendLaterNow)))
+	s.mux.HandleFunc("DELETE /api/projects/{name}/later/{id}", s.api(s.handleLater((*attached.Session).RemoveLater)))
 
 	s.mux.HandleFunc("GET /api/projects/{name}/tree", s.api(s.handleTree))
 	s.mux.HandleFunc("GET /api/projects/{name}/git", s.api(s.handleGit))
@@ -205,6 +208,7 @@ func (s *Server) Setup() (err error) {
 	s.mux.HandleFunc("POST /api/accounts/adopt", s.api(s.handleAdoptKey))
 	s.mux.HandleFunc("POST /api/accounts/remove-key", s.api(s.handleRemoveKey))
 	s.mux.HandleFunc("POST /api/accounts/clear-globals", s.api(s.handleClearGlobals))
+	s.mux.HandleFunc("POST /api/agy/clear-globals", s.api(s.handleAgyClearGlobals))
 	s.mux.HandleFunc("GET /api/defaults", s.api(s.handleDefaults))
 	s.mux.HandleFunc("PUT /api/defaults", s.api(s.handleSetDefault))
 	s.mux.HandleFunc("PUT /api/defaults/document", s.api(s.handleReplaceDefaults))
@@ -318,7 +322,7 @@ func statusOf(err error) int {
 		}
 	}
 	switch {
-	case errors.Is(err, attached.ErrNoRequest), errors.Is(err, attached.ErrNoSchedule):
+	case errors.Is(err, attached.ErrNoRequest), errors.Is(err, attached.ErrNoSchedule), errors.Is(err, attached.ErrNoLater):
 		return http.StatusNotFound
 	case errors.Is(err, attached.ErrBadAnswer), errors.Is(err, attached.ErrUnsupported):
 		return http.StatusBadRequest

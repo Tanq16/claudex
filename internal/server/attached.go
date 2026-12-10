@@ -49,6 +49,7 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 		Args:     session.SharedArgs(p.Connectors),
 		Continue: continueLast,
 		Schedule: p.Schedule,
+		Later:    p.Later,
 	}
 	return s.startHosted(cfg, p.Attached)
 }
@@ -74,6 +75,8 @@ func (s *Server) startAgy(name, dir string, p state.Project, continueLast bool) 
 		MCP:           servers,
 		LogFile:       logFile,
 		ClientVersion: s.cfg.Version,
+		Schedule:      p.Schedule,
+		Later:         p.Later,
 	}
 	return s.startHosted(cfg, p.Attached)
 }
@@ -128,17 +131,17 @@ func (s *Server) syncAttached() {
 			continue
 		}
 		var next state.Attached
-		task := p.Schedule
+		task, later := p.Schedule, p.Later
 		if running {
 			next = state.Attached{Model: cur.Model, Effort: cur.Effort, PermissionMode: cur.PermissionMode, PID: cur.PID, StartedAt: cur.StartedAt.UnixMilli()}
-			task = cur.Schedule
+			task, later = cur.Schedule, cur.Later
 		} else {
 			next = state.Attached{Model: p.Attached.Model, Effort: p.Attached.Effort, PermissionMode: p.Attached.PermissionMode}
 		}
-		if p.Attached != nil && *p.Attached == next && reflect.DeepEqual(p.Schedule, task) {
+		if p.Attached != nil && *p.Attached == next && reflect.DeepEqual(p.Schedule, task) && reflect.DeepEqual(p.Later, later) {
 			continue
 		}
-		p.Attached, p.Schedule = &next, task
+		p.Attached, p.Schedule, p.Later = &next, task, later
 		st.Projects[dir] = p
 		changed = true
 	}
@@ -340,7 +343,7 @@ func (s *Server) restartWithMode(name, mode string) error {
 	}
 	if live, ok := s.host.Settings()[name]; ok {
 		next.Model, next.Effort = live.Model, live.Effort
-		p.Schedule = live.Schedule
+		p.Schedule, p.Later = live.Schedule, live.Later
 	}
 	next.PermissionMode = mode
 	p.Attached = &next

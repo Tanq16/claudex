@@ -1,7 +1,6 @@
 package accounts
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"maps"
@@ -9,8 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/tanq16/claudex/internal/fsutil"
 )
 
 func Configure(dir string, d *Defaults) error {
@@ -36,12 +33,7 @@ func Configure(dir string, d *Defaults) error {
 		setPath(settings, key, value)
 	}
 
-	out, err := json.Marshal(settings, jsontext.WithIndent("  "), json.Deterministic(true))
-	if err != nil {
-		return err
-	}
-	out = append(out, '\n')
-	if err := fsutil.WriteFileAtomic(settingsPath, out, 0o644); err != nil {
+	if err := writeSettings(dir, settings); err != nil {
 		return err
 	}
 	d.Written[dir] = slices.Sorted(maps.Keys(d.Settings))

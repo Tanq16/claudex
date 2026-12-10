@@ -251,6 +251,39 @@ views.chat = (() => {
             e.preventDefault();
             submit();
         });
+        const sendHost = pane.querySelector('[data-chat-send]');
+        const sendButton = (e) => e.target.closest('[data-action="chat-send"]:not(:disabled)');
+        let press = 0;
+        let held = false;
+        let opened = 0;
+        const openLater = (b) => {
+            if (performance.now() - opened < 800) return;
+            opened = performance.now();
+            laterMenu(b);
+        };
+        sendHost.addEventListener('contextmenu', (e) => {
+            const b = sendButton(e);
+            if (!b) return;
+            e.preventDefault();
+            openLater(b);
+        });
+        sendHost.addEventListener('pointerdown', (e) => {
+            const b = sendButton(e);
+            if (!b || e.pointerType !== 'touch') return;
+            held = false;
+            clearTimeout(press);
+            press = setTimeout(() => {
+                held = true;
+                openLater(b);
+            }, 500);
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => sendHost.addEventListener(type, () => clearTimeout(press)));
+        sendHost.addEventListener('click', (e) => {
+            if (!held) return;
+            held = false;
+            e.preventDefault();
+            e.stopPropagation();
+        }, true);
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
         C.resize = new ResizeObserver(() => {
@@ -1556,6 +1589,10 @@ views.chat = (() => {
         C.pane.querySelectorAll('[data-start]').forEach((n) => { n.textContent = fmt.dur(now - Number(n.dataset.start)); });
         const t = C.pane.querySelector('[data-turn-elapsed]');
         if (t && C.turn.start) t.textContent = fmt.dur(now - C.turn.start);
+        C.pane.querySelectorAll('[data-later-at]').forEach((n) => {
+            const left = Number(n.dataset.laterAt) - now;
+            n.textContent = left > 0 ? `in ${fmt.dur(left)}` : 'Due';
+        });
     };
 
     const saveDraft = () => {
@@ -1657,14 +1694,97 @@ views.chat = (() => {
         const b = boxOf(C.name);
         const paused = b.held || !b.armed;
         const ok = isLive();
+        const later = (C.snap?.later || []).toSorted((x, y) => x.at - y.at);
+        const timed = later.map((m) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
+            <span data-tip="${m.held ? 'Overdue. Send it now or remove it' : `Sends ${sendAt(m.at)}`}" class="flex shrink-0"><i data-lucide="${m.held ? 'alarm-clock-off' : 'alarm-clock'}" class="size-3.5 ${m.held ? 'text-peach' : 'text-overlay1'}"></i></span>
+            <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(m.text)}</span>
+            ${m.held ? ui.chip('Overdue', { tone: 'peach' }) : `<span data-later-at="${m.at}" class="shrink-0 text-xs text-overlay1 tabular-nums"></span>`}
+            ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-later-send', attrs: `data-id="${ui.esc(m.id)}"` }) : ''}
+            ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-later-remove', attrs: `data-id="${ui.esc(m.id)}"` })}
+        </li>`).join('');
         const el = paint('[data-chat-outbox]', b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
             <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : 'Sends when the current turn ends'}" class="flex shrink-0"><i data-lucide="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
             ${x.files.length ? `<span class="flex shrink-0 items-center gap-1 text-xs text-overlay1 tabular-nums"><i data-lucide="paperclip" class="size-3"></i>${x.files.length}</span>` : ''}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-outbox-send', attrs: `data-id="${ui.esc(x.id)}"` }) : ''}
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-outbox-remove', attrs: `data-id="${ui.esc(x.id)}"` })}
-        </li>`).join(''));
-        el.hidden = !b.items.length;
+        </li>`).join('') + timed);
+        el.hidden = !b.items.length && !later.length;
+        tick();
+    };
+
+    const sendAt = (ms) => {
+        const d = new Date(ms);
+        const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return d.toDateString() === new Date().toDateString() ? `at ${time}` : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
+    };
+
+    const sendLater = async (text, at) => {
+        if (!C) return false;
+        const name = C.name;
+        try {
+            await api.sendLater(name, text, at);
+        } catch (err) {
+            ui.toast(`Send later failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            return false;
+        }
+        if (C?.name === name && C.input.value.trim() === text) {
+            C.input.value = '';
+            saveDraft();
+            slash.close();
+        }
+        ui.toast(`Sends ${sendAt(at)}`, { tone: 'green', icon: 'alarm-clock' });
+        return true;
+    };
+
+    const pickLater = (text) => {
+        const two = (n) => String(n).padStart(2, '0');
+        const soon = new Date(Date.now() + 3600000);
+        const m = ui.modal.open({
+            title: 'Send later',
+            icon: 'alarm-clock',
+            size: 'sm',
+            body: `<form id="later-form" novalidate class="flex flex-col gap-4 pt-1">
+                ${ui.field('When', ui.segmented({ name: 'later-kind', value: 'in', full: true, options: [{ value: 'in', label: 'In minutes', icon: 'timer' }, { value: 'at', label: 'At a time', icon: 'calendar-clock' }] }), { group: true })}
+                <div data-for="in">${ui.field('Minutes', ui.number({ name: 'later-minutes', value: 30, min: 1, unit: 'minutes' }))}</div>
+                <div data-for="at" hidden>${ui.field('Date and time', `<div class="grid grid-cols-[1fr_8.5rem] gap-2">${ui.datePicker({ name: 'later-date', value: ui.ymd(soon) })}${ui.timePicker({ name: 'later-time', value: `${two(soon.getHours())}:${two(soon.getMinutes())}` })}</div>`, { group: true })}</div>
+            </form>`,
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Schedule', { icon: 'alarm-clock', variant: 'primary', type: 'submit', attrs: 'form="later-form"' })}`,
+        });
+        const form = m.el.querySelector('form');
+        const sync = () => form.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== ui.value(form, 'later-kind'); });
+        m.el.addEventListener('ui-change', sync);
+        m.el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) m.close(); });
+        m.el.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target); });
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            let at;
+            if (ui.value(form, 'later-kind') === 'in') {
+                const field = form.querySelector('[data-name="later-minutes"]');
+                const minutes = Number(field.value);
+                if (!Number.isInteger(minutes) || minutes < 1) return ui.invalid(field, 'Enter a whole number of minutes');
+                at = Date.now() + minutes * 60000;
+            } else {
+                const date = ui.value(form, 'later-date');
+                const time = ui.value(form, 'later-time');
+                if (!date || !time) return ui.toast('Pick a date and a time', { tone: 'peach', icon: 'calendar-clock' });
+                at = new Date(`${date}T${time}`).getTime();
+                if (at <= Date.now()) return ui.toast('That time has passed', { tone: 'peach', icon: 'calendar-clock' });
+            }
+            if (await sendLater(text, at)) m.close();
+        });
+    };
+
+    const laterMenu = (b) => {
+        if (!C) return;
+        const text = C.input.value.trim();
+        if (draftOf(C.name).files.length) return ui.toast('Send later takes text only. Remove the images first.', { tone: 'peach', icon: 'image-off' });
+        if (!text) return ui.toast('Write the message first', { icon: 'alarm-clock' });
+        const preset = (label, minutes) => {
+            const at = Date.now() + minutes * 60000;
+            return { icon: 'timer', label, hint: `Sends ${sendAt(at)}`, onSelect: () => sendLater(text, Date.now() + minutes * 60000) };
+        };
+        ui.menu(b, [preset('In 15 minutes', 15), preset('In 1 hour', 60), preset('In 3 hours', 180), '-', { icon: 'calendar-clock', label: 'Pick a time', hint: 'Minutes from now, or a date and time', onSelect: () => pickLater(text) }]);
     };
 
     const interrupt = async () => {
@@ -1833,10 +1953,36 @@ views.chat = (() => {
         return `${task}${context}${limits}${todoList}`;
     };
 
+    const LIMITS = [['five_hour', '5-hour', fmt.time], ['seven_day', 'Weekly', fmt.day]];
+
+    const paintRings = () => {
+        const w = C.snap?.limits?.unifiedWindows || {};
+        const shown = LIMITS.filter(([key]) => w[key]).map(([key, label, when]) => {
+            const left = Math.max(0, 1 - (w[key].utilization || 0));
+            return { key, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}` };
+        });
+        const keys = shown.map((x) => x.key).join();
+        document.querySelectorAll('[data-p-rail-limits]').forEach((host) => {
+            if (host.dataset.keys !== keys) {
+                host.dataset.keys = keys;
+                host.innerHTML = shown.map((x) => `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="grid size-10 place-items-center">${ui.ring(x.left)}</span>`).join('');
+                return;
+            }
+            for (const x of shown) {
+                const span = host.querySelector(`[data-limit="${x.key}"]`);
+                const arc = span.querySelector('[data-arc]');
+                span.dataset.tip = x.tip;
+                arc.setAttribute('stroke-dashoffset', String(100 - x.left * 100));
+                arc.dataset.level = ui.level(x.left);
+            }
+        });
+    };
+
     const paintLive = () => {
         if (!C) return;
         const markup = liveHtml();
         document.querySelectorAll('[data-p-live]').forEach((el) => paint(el, markup));
+        paintRings();
     };
 
     const slash = {
@@ -2002,32 +2148,8 @@ views.chat = (() => {
         b.setAttribute('aria-expanded', String(open));
     });
 
-    const viewerBar =(title, close) => `<div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 p-3 *:pointer-events-auto">
-        <span class="flex h-10 min-w-0 items-center rounded-full bg-surface0 px-4 max-sm:hidden"><span data-tip="${ui.esc(title)}" data-tip-truncate class="truncate text-sm text-text">${ui.esc(title)}</span></span>
-        <span class="ml-auto"></span>
-        ${ui.iconButton('x', { tip: 'Close', variant: 'secondary', action: close })}
-    </div>`;
-
-    let imageViewer = null;
-    ui.on('chat-image', (b) => {
-        imageViewer?.close();
-        const el = document.createElement('section');
-        el.className = 'fixed inset-0 z-40 flex items-center justify-center bg-base';
-        el.innerHTML = `<img src="${ui.esc(b.dataset.src)}" alt="" class="max-h-full max-w-full object-contain">${viewerBar('Image', 'chat-image-close')}`;
-        ui.layer().appendChild(el);
-        ui.icons(el);
-        const keys = new AbortController();
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') imageViewer?.close(); }, { signal: keys.signal });
-        imageViewer = {
-            close() {
-                keys.abort();
-                ui.tooltip.hide();
-                el.remove();
-                imageViewer = null;
-            },
-        };
-    });
-    ui.on('chat-image-close', () => imageViewer?.close());
+    ui.on('chat-image', (b) => viewer.open(`<img src="${ui.esc(b.dataset.src)}" alt="" class="max-h-full max-w-full object-contain">${viewer.bar('Image', '', 'chat-image-close')}`, { cls: 'flex items-center justify-center' }));
+    ui.on('chat-image-close', () => viewer.current?.close());
     ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
     ui.on('chat-send', () => C && submit());
     ui.on('chat-file-remove', (b) => {
@@ -2048,6 +2170,20 @@ views.chat = (() => {
         saveBox(C.name);
         if (!turnOf(C.name)) return flush(C.name);
         api.interrupt(C.name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
+    });
+    ui.on('chat-later-send', async (b) => {
+        if (!C) return;
+        const name = C.name;
+        try {
+            await api.sendLaterNow(name, b.dataset.id);
+        } catch (err) {
+            return ui.toast(`Send failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+        }
+        if (turnOf(name)) api.interrupt(name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
+    });
+    ui.on('chat-later-remove', (b) => {
+        if (!C) return;
+        api.removeLater(C.name, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
     });
     ui.on('chat-outbox-remove', (b) => {
         if (!C) return;
@@ -2094,7 +2230,7 @@ views.chat = (() => {
             findBarOpen = false;
             return;
         }
-        if (!C || app.current !== 'project' || ui.modal.stack.length || ui.popover.current || imageViewer) return;
+        if (!C || app.current !== 'project' || ui.modal.stack.length || ui.popover.current || viewer.current) return;
         if (!C.pane.checkVisibility() || (e.target !== document.body && !C.pane.contains(e.target))) return;
         if (!BUSY.has(C.snap?.state)) return;
         e.preventDefault();

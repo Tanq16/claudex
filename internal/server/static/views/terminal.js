@@ -20,6 +20,12 @@
         return `<span ${l.loginExpiresAt ? `data-tip="Login ends ${day(l.loginExpiresAt)}"` : ''}>${ui.status('Logged in', 'green')}</span>`;
     };
 
+    const loginRow = (l) => `<li class="flex items-center gap-3 px-2 py-1.5">
+        <span class="grid size-8 shrink-0 place-items-center text-overlay1"><i data-lucide="user-round" class="size-4"></i></span>
+        <div class="min-w-0 flex-1"><p data-tip="${ui.esc(l.label)}" data-tip-truncate class="truncate text-sm text-subtext0">${ui.esc(l.label)}</p><p class="truncate font-mono text-xs text-overlay1">${ui.esc(l.dir)}</p></div>
+        ${l.error ? `<span data-tip="${ui.esc(l.error)}">${ui.status('Check failed', 'peach')}</span>` : loginChip(l)}
+    </li>`;
+
     const agentRow = (icon, label, a, chip = '') => {
         const meta = a.missing ? 'Not installed' : a.error ? `<span class="text-red">${ui.esc(a.error)}</span>` : ui.esc(a.version);
         return `<li class="flex items-center gap-3 px-2 py-1.5">
@@ -41,21 +47,28 @@
         if (!machine) return `<div class="flex flex-col gap-3 px-2 pt-2">${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-2/3')}</div>`;
         const m = machine;
         const r = release;
-        const offer = r?.latest && r.latest !== r.version ? ui.button(`Update to ${r.latest}`, { icon: 'download', size: 'sm', variant: 'primary', action: 'term-update', attrs: `data-tag="${ui.esc(r.latest)}"` }) : '';
+        const offer = offered() ? ui.button(`Update to ${r.latest}`, { icon: 'download', size: 'sm', variant: 'primary', action: 'term-update' }) : '';
         const failed = r?.error ? `<span data-tip="${ui.esc(r.error)}">${ui.status('Check failed', 'peach')}</span>` : '';
         const self = r ? ui.section('claudex', `<ul class="flex flex-col">${agentRow('package', 'claudex', { version: r.version }, offer || failed)}</ul>`) : '';
-        const agents = ui.section('Agents', `<ul class="flex flex-col">${agentRow('asterisk', 'Claude Code', m.claude, loginChip(m.claude.login))}${agentRow('orbit', 'Antigravity', m.agy)}</ul>`);
+        const agents = ui.section('Agents', `<ul class="flex flex-col">${agentRow('asterisk', 'Claude Code', m.claude)}${(m.claude.logins || []).map(loginRow).join('')}${agentRow('orbit', 'Antigravity', m.agy)}</ul>`);
         const list = m.portsError
             ? `<p class="px-2 text-sm text-red">${ui.esc(m.portsError)}</p>`
             : m.ports.length ? `<ul class="flex flex-col">${m.ports.map(portRow).join('')}</ul>` : '<p class="px-2 text-sm text-overlay1">Nothing is listening</p>';
         return self + agents + ui.section('Listening ports', list, m.ports.length ? ui.count(m.ports.length) : '');
     };
 
+    const offered = () => (release?.latest && release.latest !== release.version ? release.latest : '');
+
     const paint = () => {
         document.querySelectorAll('[data-machine-body]').forEach((n) => {
             n.innerHTML = bodyHtml();
             ui.icons(n);
         });
+        const update = el?.querySelector('[data-rail-update]');
+        if (update) {
+            update.innerHTML = offered() ? ui.iconButton('download', { tip: `Update to ${offered()}`, variant: 'primary', action: 'term-update', attrs: 'data-tip-side="left"' }) : '';
+            ui.icons(update);
+        }
         const tools = el?.querySelector('[data-machine-refresh]');
         if (tools) {
             tools.innerHTML = ui.iconButton(loading ? 'loader-circle' : 'refresh-cw', { tip: 'Refresh', size: 'sm', spin: loading, disabled: loading, action: 'term-machine-refresh' });
@@ -79,18 +92,27 @@
         paint();
     };
 
+    const checkRelease = async () => {
+        const mine = seq;
+        const r = await api.checkUpdate().catch(() => null);
+        if (mine !== seq || !r) return;
+        release = r;
+        paint();
+    };
+
     const layout = () => `
         <div class="flex h-full min-h-0">
             <div data-term-main class="min-w-0 flex-1 md:data-rail-right:mr-14"><div data-term-slot class="h-full"></div></div>
             <aside data-machine aria-label="Machine" class="ml-4 flex flex-col rounded-3xl bg-mantle max-md:hidden">
                 <header class="flex h-14 min-w-60 shrink-0 items-center gap-1 pr-2 pl-5 md:h-16">
                     <h2 class="min-w-0 flex-1 truncate font-display text-[16px] font-medium text-text">Machine</h2>
+                    <span data-term-controls></span>
                     <span data-machine-refresh></span>
                     ${ui.iconButton('panel-right-close', { tip: 'Hide machine panel', size: 'sm', action: 'term-machine-toggle' })}
                 </header>
                 <section data-scroll="lane" class="min-h-0 min-w-60 flex-1 overflow-y-auto px-3 pb-5"><div data-machine-body class="flex flex-col gap-6"></div></section>
             </aside>
-            <nav data-rail aria-label="Machine" class="-ml-10 flex w-10 shrink-0 flex-col items-center gap-1 pt-3 max-md:hidden">${ui.iconButton('panel-right-open', { tip: 'Show machine panel', action: 'term-machine-toggle' })}</nav>
+            <nav data-rail aria-label="Machine" class="-ml-10 flex w-10 shrink-0 flex-col items-center gap-1 pt-3 max-md:hidden">${ui.iconButton('panel-right-open', { tip: 'Show machine panel', action: 'term-machine-toggle' })}<span data-term-controls data-size="md"></span><span data-rail-update class="empty:hidden"></span></nav>
         </div>`;
 
     ui.on('term-machine-toggle', () => {
@@ -175,15 +197,18 @@
             panel.onToggle = sync;
             sync();
             paint();
-            if (!panel.collapsed && !ui.media.mobile()) load();
+            if (!ui.media.mobile()) {
+                if (panel.collapsed) checkRelease();
+                else load();
+            }
             (async () => {
                 await (term.ready ??= term.create());
                 if (el !== root) return;
                 root.querySelector('[data-term-slot]').replaceWith(term.frame);
                 term.fit.fit();
-                if (!term.ws) term.start();
-                else if (term.alive) term.xterm.focus();
-                ui.cursor.resolveAt();
+                term.frame.dataset.docked = '';
+                term.controls();
+                if (term.alive) term.xterm.focus();
             })();
         },
 

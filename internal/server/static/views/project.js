@@ -32,6 +32,7 @@
         if (node.kind === 'binary') return ['file-box', 'text-overlay1'];
         if (node.kind === 'markdown') return ['file-text', 'text-sky'];
         if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-rosewater'];
+        if (['csv', 'tsv'].includes(ext)) return ['sheet', 'text-teal'];
         if (node.kind === 'code') return ['file-code', 'text-flamingo'];
         return ['file', 'text-overlay1'];
     };
@@ -77,7 +78,7 @@
             const seq = reader.seq;
             const container = root.querySelector('[data-reader-container]');
             const loading = root.querySelector('[data-reader-loading]');
-            const page = () => root.querySelector('[data-reader-page]');
+            const page = root.querySelector('[data-reader-page]');
             try {
                 const { lib, viewer } = await reader.load();
                 if (seq !== reader.seq) return;
@@ -87,12 +88,10 @@
                 linkService.setViewer(pdfViewer);
                 eventBus.on('pagesinit', () => {
                     pdfViewer.currentScaleValue = ui.media.mobile() ? 'page-width' : 'auto';
+                    container.scrollTop = 0;
                     loading.hidden = true;
                 });
-                eventBus.on('pagechanging', ({ pageNumber }) => {
-                    const input = page();
-                    if (input && document.activeElement !== input) input.value = String(pageNumber);
-                });
+                eventBus.on('pagechanging', ({ pageNumber }) => { if (document.activeElement !== page) page.value = String(pageNumber); });
                 eventBus.on('scalechanging', ({ presetValue }) => reader.renderFit(root, presetValue));
                 reader.abort = new AbortController();
                 new lib.TouchManager({
@@ -122,19 +121,27 @@
                 if (seq !== reader.seq) return;
                 pdfViewer.setDocument(doc);
                 linkService.setDocument(doc);
-                const count = root.querySelector('[data-reader-count]');
-                if (count) count.textContent = `/ ${doc.numPages}`;
-                if (page()) page().value = '1';
+                root.querySelector('[data-reader-count]').textContent = `/ ${doc.numPages}`;
+                page.value = '1';
             } catch (err) {
                 if (seq !== reader.seq) return;
                 loading.hidden = true;
                 ui.toast(`Failed to open "${title}": ${err.message}`, { tone: 'red', icon: 'circle-alert' });
             }
+
+            page.addEventListener('focus', () => page.select());
+            page.addEventListener('keydown', (e) => { if (e.key === 'Enter') page.blur(); });
+            page.addEventListener('change', () => {
+                const v = reader.view;
+                if (!v?.pdfDocument) return;
+                const n = Math.round(Number(page.value));
+                if (n >= 1 && n <= v.pagesCount) v.currentPageNumber = n;
+                page.value = String(v.currentPageNumber);
+            });
         },
 
         renderFit(root, preset) {
             const b = root.querySelector('[data-action="reader-fit"]');
-            if (!b) return;
             const width = preset === 'page-width';
             b.innerHTML = `<i data-lucide="${width ? 'move-vertical' : 'move-horizontal'}" class="size-4"></i>`;
             b.dataset.tip = width ? 'Fit page' : 'Fit to width';
@@ -153,6 +160,72 @@
             reader.task?.destroy();
             reader.task = null;
         },
+    };
+
+    const csv = {
+        page: 500,
+        number: /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/,
+
+        parse(text, sep = ',') {
+            const rows = [];
+            let row = [];
+            let field = '';
+            let quoted = false;
+            for (let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; i < text.length; i++) {
+                const c = text[i];
+                if (quoted) {
+                    if (c !== '"') field += c;
+                    else if (text[i + 1] === '"') { field += '"'; i++; }
+                    else quoted = false;
+                } else if (c === '"' && field === '') quoted = true;
+                else if (c === sep) { row.push(field); field = ''; }
+                else if (c === '\n' || c === '\r') {
+                    if (c === '\r' && text[i + 1] === '\n') i++;
+                    row.push(field);
+                    rows.push(row);
+                    row = [];
+                    field = '';
+                } else field += c;
+            }
+            if (field || row.length) { row.push(field); rows.push(row); }
+            return rows.filter((r) => r.length > 1 || r[0] !== '');
+        },
+
+        read(text, sep = ',') {
+            const [head = [], ...data] = csv.parse(text, sep);
+            const cols = data.reduce((n, r) => Math.max(n, r.length), head.length);
+            const num = Array.from({ length: cols }, (_, c) => data.some((r) => r[c]) && data.every((r) => !r[c] || csv.number.test(r[c])));
+            return { head, data, cols, num };
+        },
+
+        cell(v = '', tag, right) {
+            return `<${tag} class="px-3 ${tag === 'th' ? 'pb-2 font-medium text-overlay1' : 'py-2 text-subtext1'} ${right ? 'text-right tabular-nums' : 'text-left'}"><span ${v ? `data-tip="${ui.esc(v)}" data-tip-truncate` : ''} class="block max-w-80 ${ui.cls.rowText}">${ui.esc(v)}</span></${tag}>`;
+        },
+
+        row(r, t) {
+            return `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">${Array.from({ length: t.cols }, (_, c) => csv.cell(r[c], 'td', t.num[c])).join('')}</tr>`;
+        },
+
+        mount(section, t) {
+            const body = section.querySelector('[data-csv-body]');
+            if (!body) return;
+            const tbody = body.querySelector('tbody');
+            let shown = 0;
+            const io = new IntersectionObserver(([e]) => {
+                if (!e.isIntersecting) return;
+                tbody.insertAdjacentHTML('beforeend', t.data.slice(shown, shown + csv.page).map((r) => csv.row(r, t)).join(''));
+                shown += csv.page;
+                if (shown >= t.data.length) io.disconnect();
+            }, { root: body, rootMargin: '0px 0px 600px 0px' });
+            io.observe(body.querySelector('[data-csv-end]'));
+        },
+    };
+
+    const tables = new WeakMap();
+    const sepOf = (path) => (/\.tsv$/i.test(path) ? '\t' : /\.csv$/i.test(path) ? ',' : '');
+    const tableOf = (f) => {
+        if (!tables.has(f)) tables.set(f, csv.read(f.content, sepOf(f.path)));
+        return tables.get(f);
     };
 
     const indexTree = (node, map = new Map()) => {
@@ -260,7 +333,7 @@
             ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', pressed, spin: !!key && S.busy === key, disabled })
             : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
         const task = views.chat.schedule(p.name);
-        const scheduling = kind === 'rail' && !agy && p.active
+        const scheduling = kind === 'rail' && p.active
             ? ui.iconButton('calendar-clock', { tip: task ? (task.paused ? 'Edit schedule' : 'Scheduled task running') : 'Schedule', action: 'project-schedule', pressed: !!task && !task.paused, disabled: !!S.busy })
             : '';
         return [
@@ -270,6 +343,8 @@
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
+            kind === 'rail' && store.state.presets.length ? act('presets', 'layers', 'Apply presets', 'project-presets') : '',
+            kind === 'rail' && p.cleanable ? ui.iconButton(S.busy === 'clean' ? 'loader-circle' : 'brush-cleaning', { tip: 'Clean', action: 'project-clean', variant: 'danger', spin: S.busy === 'clean', disabled: !!S.busy }) : '',
         ].join('');
     };
 
@@ -286,7 +361,7 @@
         const state = views.chat.state(p.name);
         const task = views.chat.schedule(p.name);
         const rows = [
-            !agy && p.active && !(task && !task.paused) ? actionRow('schedule', 'calendar-clock', task ? 'Edit schedule' : 'Schedule', 'project-schedule') : '',
+            p.active && !(task && !task.paused) ? actionRow('schedule', 'calendar-clock', task ? 'Edit schedule' : 'Schedule', 'project-schedule') : '',
             store.state.presets.length ? actionRow('presets', 'layers', 'Apply presets', 'project-presets') : '',
             p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : '',
         ].join('');
@@ -475,7 +550,7 @@
         row?.focus();
     };
 
-    const openFile = async (path, show = true) => {
+    const openFile = async (path, show = true, view = show) => {
         if (!path) {
             S.selected = null;
             S.file = null;
@@ -483,9 +558,11 @@
             renderPaneSwitch();
             return;
         }
+        const kind = S.index.get(path)?.kind;
+        const full = view && (kind === 'pdf' || kind === 'image');
         S.selected = path;
         S.folder = dirname(path);
-        if (show) showPane('file');
+        if (show && !full) showPane('file');
         else renderPaneSwitch();
         expandTo(path);
         markSelected();
@@ -503,13 +580,35 @@
         }
         S.loading = false;
         renderViewer(true);
+        if (full) openViewer();
+    };
+
+    const openViewer = () => {
+        const f = S.file;
+        if (!f || f.error) return;
+        if (f.kind === 'image') {
+            viewer.open(`<img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="max-h-full max-w-full object-contain">${viewer.bar(f.path, '', 'project-image-close')}`, { cls: 'flex items-center justify-center' });
+            return;
+        }
+        if (f.kind !== 'pdf') return;
+        const tools = `<input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" class="h-8 w-12 rounded-full bg-surface1 text-center text-sm text-text tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px]">
+            <span data-reader-count class="px-1.5 text-xs tabular-nums text-overlay1">/ 0</span>${viewer.divider}
+            ${ui.iconButton('zoom-out', { tip: 'Zoom out', size: 'sm', variant: 'inset', attrs: 'data-action="reader-zoom-out"' })}
+            ${ui.iconButton('move-horizontal', { tip: 'Fit to width', size: 'sm', variant: 'inset', attrs: 'data-action="reader-fit"' })}
+            ${ui.iconButton('zoom-in', { tip: 'Zoom in', size: 'sm', variant: 'inset', attrs: 'data-action="reader-zoom-in"' })}${viewer.divider}
+            ${ui.iconButton('external-link', { tip: "Open in the browser's viewer", size: 'sm', variant: 'inset', attrs: 'data-action="reader-open"' })}`;
+        const v = viewer.open(`
+            <div data-reader-container data-scroll tabindex="-1" class="absolute inset-0 overflow-auto overscroll-contain outline-none"><div class="pdfViewer pt-16 pb-3"></div></div>
+            <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-overlay1">${ui.spinner('size-6')}</div>
+            ${viewer.bar(f.path, tools, 'reader-close')}`, { onClose: () => reader.close() });
+        reader.open(v.el, f.url, f.path);
     };
 
     const crumbs = (path) => {
         if (!path) return '';
         const parts = path.split('/');
         const name = parts.pop();
-        const pill = 'flex h-6 shrink-0 items-center rounded-full px-3 text-xs font-medium text-overlay1 transition-colors hover:bg-surface0 hover:text-text';
+        const pill = 'flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs text-overlay1 transition-colors hover:bg-surface0 hover:text-text';
         const sep = '<i data-lucide="chevron-right" class="size-3 shrink-0 text-overlay0"></i>';
         return `<span data-crumbs-more hidden class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumbs-more" aria-label="Show folders" aria-haspopup="menu" aria-expanded="false" class="${pill} ${ui.cls.focus}"><i data-lucide="ellipsis" class="size-3.5"></i></button>${sep}</span>
             ${parts.map((part, i) => `<span data-crumb class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumb" data-path="${ui.esc(parts.slice(0, i + 1).join('/'))}" class="${pill} ${ui.cls.focus}">${ui.esc(part)}</button>${sep}</span>`).join('')}
@@ -537,20 +636,10 @@
         if (!f || f.error) return '';
         if (f.kind === 'symlink') return 'symlink';
         if (f.kind === 'binary' || f.kind === 'image' || f.kind === 'pdf') return fmtSize(f.size || 0);
-        const lines = f.content.replace(/\n$/, '').split('\n').length;
-        return [f.kind === 'markdown' ? 'markdown' : f.lang, `${lines} line${lines === 1 ? '' : 's'}`, fmtSize(new Blob([f.content]).size)].filter(Boolean).join(' · ');
-    };
-
-    const readerControls = () => {
-        const width = reader.view?.currentScaleValue === 'page-width';
-        return `
-            <span class="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-overlay1"><input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" value="${reader.view?.currentPageNumber ?? ''}" class="h-8 w-12 rounded-full bg-surface0 text-center text-sm text-text tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px]"><span data-reader-count>/ ${reader.view?.pagesCount ?? 0}</span></span>
-            <span class="flex shrink-0 items-center gap-0.5 rounded-full bg-surface0 p-1">
-                ${ui.iconButton('zoom-out', { tip: 'Zoom out', size: 'sm', variant: 'inset', action: 'reader-zoom-out' })}
-                ${ui.iconButton(width ? 'move-vertical' : 'move-horizontal', { tip: width ? 'Fit page' : 'Fit to width', size: 'sm', variant: 'inset', action: 'reader-fit' })}
-                ${ui.iconButton('zoom-in', { tip: 'Zoom in', size: 'sm', variant: 'inset', action: 'reader-zoom-in' })}
-            </span>
-            ${ui.iconButton('external-link', { tip: "Open in the browser's viewer", size: 'sm', action: 'reader-open' })}`;
+        const sep = sepOf(f.path);
+        const count = sep ? tableOf(f).data.length : f.content.replace(/\n$/, '').split('\n').length;
+        const kind = f.kind === 'markdown' ? 'markdown' : sep === '\t' ? 'tsv' : sep ? 'csv' : f.lang;
+        return [kind, `${count.toLocaleString()} ${sep ? 'row' : 'line'}${count === 1 ? '' : 's'}`, fmtSize(new Blob([f.content]).size)].filter(Boolean).join(' · ');
     };
 
     const renderViewerHeader = () => {
@@ -559,14 +648,15 @@
         const f = S.file;
         const ok = f && !f.error;
         const textual = ok && (f.kind === 'markdown' || f.kind === 'code');
-        const rendered = ok && f.kind === 'markdown' && S.mode === 'rendered';
+        const table = textual && f.kind === 'code' && !!sepOf(f.path);
+        const rendered = ((ok && f.kind === 'markdown') || table) && S.mode === 'rendered';
+        const modes = f?.kind === 'markdown' ? [['Rendered', 'eye']] : table ? [['Table', 'sheet']] : [];
         header.innerHTML = `
             <nav data-p-crumbs aria-label="Path" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">${crumbs(S.selected || '')}</nav>
-            <p class="flex items-center gap-2 text-xs text-overlay1">${S.loading ? '<i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
-            ${ok && f.kind === 'pdf' ? readerControls() : ''}
-            ${ok && f.kind === 'markdown' ? ui.segmented({ name: 'project-mode', value: S.mode, options: [{ value: 'rendered', label: 'Rendered', icon: 'eye', compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
+            <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
+            ${ok && modes.length ? ui.segmented({ name: 'project-mode', value: S.mode, options: [{ value: 'rendered', label: modes[0][0], icon: modes[0][1], compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
             ${textual && !rendered ? ui.iconButton('wrap-text', { tip: 'Wrap lines', size: 'sm', pressed: wrapLines.on, action: 'project-wrap' }) : ''}
-            ${rendered ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
+            ${rendered && !table ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
             ${textual ? ui.iconButton('copy', { tip: 'Copy file contents', action: 'project-copy-file', size: 'sm' }) : ''}`;
         ui.icons(header);
         requestAnimationFrame(fitCrumbs);
@@ -594,14 +684,8 @@
         const text = content.replace(/\n$/, '');
         const language = hljs.getLanguage(lang) ? lang : 'plaintext';
         const lines = splitLines(hljs.highlight(text, { language }).value);
-        return `<pre data-p-scroller data-scroll data-scroll-cue data-code ${wrapLines.on ? 'data-wrap' : ''} style="--gutter:${String(lines.length).length}ch" class="group/code m-3 min-h-0 overflow-auto rounded-2xl bg-base py-4 font-mono text-[13px] leading-6 md:m-4 3xl:text-sm 3xl:leading-7"><code class="hljs language-${language} block w-max min-w-full overflow-visible! bg-transparent! p-0! text-subtext1 group-data-wrap/code:w-auto [counter-reset:line] [&>span]:before:sticky [&>span]:before:left-0 [&>span]:before:bg-base [&>span]:before:pr-5 [&>span]:before:pl-4 [&>span]:before:text-right [&>span]:before:text-overlay0 [&>span]:before:select-none [&>span]:before:[counter-increment:line] [&>span]:before:content-[counter(line)] [&>span]:grid [&>span]:grid-cols-[calc(var(--gutter)+2.25rem)_minmax(0,1fr)] [&>span>span]:whitespace-pre [&>span>span]:pr-6 group-data-wrap/code:[&>span>span]:whitespace-pre-wrap group-data-wrap/code:[&>span>span]:wrap-anywhere">${lines.map((l) => `<span><span>${l}</span></span>`).join('')}</code></pre>`;
+        return `<pre data-p-scroller data-scroll data-scroll-cue data-code ${wrapLines.on ? 'data-wrap' : ''} style="--gutter:${String(lines.length).length}ch" class="group/code min-h-0 flex-1 overflow-auto rounded-b-3xl py-4 font-mono text-[13px] leading-6 3xl:text-sm 3xl:leading-7"><code class="hljs language-${language} block w-max min-w-full overflow-visible! bg-transparent! p-0! text-subtext1 group-data-wrap/code:w-auto [counter-reset:line] [&>span]:before:sticky [&>span]:before:left-0 [&>span]:before:bg-mantle [&>span]:before:pr-5 [&>span]:before:pl-4 [&>span]:before:text-right [&>span]:before:text-overlay0 [&>span]:before:select-none [&>span]:before:[counter-increment:line] [&>span]:before:content-[counter(line)] [&>span]:grid [&>span]:grid-cols-[calc(var(--gutter)+2.25rem)_minmax(0,1fr)] [&>span>span]:whitespace-pre [&>span>span]:pr-6 group-data-wrap/code:[&>span>span]:whitespace-pre-wrap group-data-wrap/code:[&>span>span]:wrap-anywhere">${lines.map((l) => `<span><span>${l}</span></span>`).join('')}</code></pre>`;
     };
-
-    const readerWell = () => `
-        <div class="relative mx-3 mb-3 min-h-0 flex-1 overflow-hidden rounded-2xl bg-base md:mx-4 md:mb-4">
-            <div data-reader-container data-scroll tabindex="-1" class="absolute inset-0 overflow-auto overscroll-contain outline-none"><div class="pdfViewer py-3 md:py-5"></div></div>
-            <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-overlay1"><i data-lucide="loader-circle" class="size-6 animate-spin"></i></div>
-        </div>`;
 
     const notice = ({ icon, tone, title, detail, action = '' }) => `
         <div class="flex flex-1 items-center justify-center p-6">
@@ -712,7 +796,6 @@
         const left = prev?.scrollLeft ?? 0;
         const f = S.file;
         S.headings = [];
-        reader.close();
         if (!S.selected || !f) {
             content.innerHTML = scroller(ui.empty({ icon: 'file-search', title: S.tree ? 'Nothing selected' : 'Loading files', hint: S.tree ? 'Pick a file from the tree.' : '' }));
         } else if (f.error) {
@@ -728,20 +811,16 @@
                     ui.icons(content);
                 });
             }
-        } else if (f.kind === 'image') {
-            content.innerHTML = scroller(`
-                <figure class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4 md:p-8">
-                    <img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="min-h-0 max-w-full rounded-2xl bg-base object-contain p-4">
-                    <figcaption data-p-img-meta class="text-xs text-overlay1">${fmtSize(f.size || 0)}</figcaption>
-                </figure>`);
-            const img = content.querySelector('img');
-            img.addEventListener('load', () => {
-                const meta = content.querySelector('[data-p-img-meta]');
-                if (meta && img.naturalWidth) meta.textContent = `${img.naturalWidth} × ${img.naturalHeight} · ${fmtSize(f.size || 0)}`;
-            });
-        } else if (f.kind === 'pdf') {
-            content.innerHTML = readerWell();
-            reader.open(S.el, f.url, f.path);
+        } else if (f.kind === 'image' || f.kind === 'pdf') {
+            const node = S.index.get(f.path);
+            const [icon, tone] = node ? fileIcon(node) : [f.kind === 'pdf' ? 'file-text' : 'file-image', 'text-overlay1'];
+            content.innerHTML = scroller(notice({
+                icon,
+                tone,
+                title: ui.esc(f.path.split('/').pop()),
+                detail: `<p class="text-sm text-overlay1">${f.kind === 'pdf' ? 'PDF' : 'Image'} · ${fmtSize(f.size || 0)}</p>`,
+                action: ui.button('Open', { icon: 'maximize-2', variant: 'primary', size: 'sm', action: 'project-view-open' }),
+            }));
         } else if (f.kind === 'binary') {
             const node = S.index.get(f.path);
             const [icon] = node ? fileIcon(node) : ['file-box'];
@@ -753,6 +832,16 @@
             }));
         } else if (f.kind === 'markdown' && S.mode === 'rendered') {
             renderMarkdown(content, f);
+        } else if (f.kind === 'code' && sepOf(f.path) && S.mode === 'rendered') {
+            const t = tableOf(f);
+            content.innerHTML = t.cols ? `<div data-p-scroller data-csv-body data-scroll="lane" data-scroll-cue class="min-h-0 flex-1 overflow-auto px-2 pb-2">
+                <table class="min-w-full border-separate border-spacing-0 font-mono text-xs">
+                    <thead class="sticky top-0 z-10 bg-mantle"><tr>${Array.from({ length: t.cols }, (_, c) => csv.cell(t.head[c], 'th', t.num[c])).join('')}</tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div data-csv-end class="h-px"></div>
+            </div>` : scroller(ui.empty({ icon: 'sheet', title: 'Empty file' }));
+            csv.mount(content, t);
         } else {
             content.innerHTML = codeWell(f.content, f.kind === 'markdown' ? 'markdown' : f.lang);
         }
@@ -881,7 +970,7 @@
     const panelBtn = (icon, tip, action, attrs = '') => ui.iconButton(icon, { tip, action, size: 'sm', attrs });
 
     const viewerHtml = () => `
-        <header data-p-viewer-header class="flex min-h-14 shrink-0 flex-wrap items-center gap-2 px-3 py-2 md:min-h-16 md:px-4 3xl:px-6"></header>
+        <header data-p-viewer-header class="flex h-12 shrink-0 items-center gap-2 px-3"></header>
         <div data-p-content class="relative flex min-h-0 flex-1 flex-col"></div>`;
 
     const centerHtml = () => `
@@ -962,7 +1051,7 @@
                         <div data-p-strip class="min-w-64 shrink-0 pr-11 pb-3 pl-3 text-center leading-none text-balance *:m-0.5 *:align-middle"></div>
                         <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>
                     </aside>
-                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div>`)}`}
+                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
                 <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/10 pb-10 [animation:fade-in_.12s_ease-out]">
@@ -971,25 +1060,11 @@
             </section>`;
     };
 
-    const readerPage = (root) => {
-        root.addEventListener('focusin', (e) => { if (e.target.matches('[data-reader-page]')) e.target.select(); });
-        root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-reader-page]')) e.target.blur(); });
-        root.addEventListener('change', (e) => {
-            if (!e.target.matches('[data-reader-page]')) return;
-            const v = reader.view;
-            if (!v?.pdfDocument) return;
-            const n = Math.round(Number(e.target.value));
-            if (n >= 1 && n <= v.pagesCount) v.currentPageNumber = n;
-            e.target.value = String(v.currentPageNumber);
-        });
-    };
-
     const render = () => {
         views.chat.unmount(true);
         S.tier = tierOf();
         S.panels = {};
         S.sheet?.close();
-        reader.close();
         const p = project();
         if (!p) {
             S.el.innerHTML = `<section class="h-full rounded-3xl bg-mantle">${ui.empty({
@@ -1033,7 +1108,6 @@
             S.mode = e.detail.value;
             renderViewer(true);
         });
-        readerPage(root);
         ui.icons(S.el);
         fill();
     };
@@ -1062,7 +1136,7 @@
         if (S !== cur || !m.selected) return;
         const node = await findNode(m.selected);
         if (S !== cur || !node || node.type === 'dir') return;
-        openFile(m.selected, m.pane === 'file');
+        openFile(m.selected, m.pane === 'file', false);
     };
 
     const remember = () => {
@@ -1587,6 +1661,9 @@
         if (reader.view) reader.view.currentScaleValue = reader.view.currentScaleValue === 'page-width' ? 'page-fit' : 'page-width';
     });
     ui.on('reader-open', () => S?.file?.url && window.open(S.file.url, '_blank', 'noopener'));
+    ui.on('reader-close', () => viewer.current?.close());
+    ui.on('project-image-close', () => viewer.current?.close());
+    ui.on('project-view-open', () => openViewer());
 
     const mqs = [matchMedia('(max-width: 767px)'), matchMedia('(min-width: 1920px)')];
 
@@ -1610,7 +1687,6 @@
             const prev = S;
             remember();
             holds.forEach((release) => release());
-            reader.close();
             prev.sheet?.close();
             S = fresh(prev.el, params[0] || '');
             S.mode = prev.mode;
@@ -1648,7 +1724,7 @@
             if (!S.selected) return;
             const node = await findNode(S.selected);
             if (S !== cur) return;
-            if (!node || node.type === 'dir') return openFile(defaultPath(), S.pane === 'file');
+            if (!node || node.type === 'dir') return openFile(defaultPath(), S.pane === 'file', false);
             if (!shown || S.selected !== selected) markSelected();
             try {
                 const f = await api.file(S.name, S.selected);
@@ -1670,7 +1746,7 @@
             mqs.forEach((q) => q.removeEventListener('change', onMedia));
             clearInterval(poll);
             holds.forEach((release) => release());
-            reader.close();
+            viewer.current?.close();
             views.chat.unmount();
             S.sheet?.close();
             S = null;

@@ -123,13 +123,17 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 		}
 		views = append(views, accountSettings{accountView: a, SettingsFound: report.Found, Drift: report.Drift, Unmanaged: report.Unmanaged, Globals: globals, Projects: count})
 	}
+	antigravity, err := s.agySettings(st)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
 		"root":          s.abbrev(s.root),
 		"accounts":      views,
 		"defaultsCount": len(defaults.Settings),
 		"presets":       s.presets(st),
 		"variables":     vars,
-		"antigravity":   s.agySettings(st),
+		"antigravity":   antigravity,
 	}, nil
 }
 

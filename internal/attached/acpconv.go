@@ -149,7 +149,8 @@ func (s *Session) acpFlushLocked() {
 		a.thought.Reset()
 	}
 	if a.text.Len() > 0 {
-		s.acpAssistantLocked(map[string]any{"type": "text", "text": a.text.String()})
+		a.reply = a.text.String()
+		s.acpAssistantLocked(map[string]any{"type": "text", "text": a.reply})
 		a.text.Reset()
 	}
 }

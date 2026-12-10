@@ -40,9 +40,6 @@ func restored(t *schedule.Task) *schedule.Task {
 }
 
 func (s *Session) SetSchedule(t *schedule.Task) (*schedule.Task, error) {
-	if s.acp != nil {
-		return nil, ErrUnsupported
-	}
 	s.mu.Lock()
 	cur := s.r.snap.Schedule
 	if cur != nil && !cur.Paused {
@@ -95,9 +92,6 @@ func (s *Session) StopSchedule() error {
 }
 
 func (s *Session) taskEdit(fn func(t *schedule.Task)) error {
-	if s.acp != nil {
-		return ErrUnsupported
-	}
 	s.mu.Lock()
 	t := s.r.snap.Schedule
 	if t == nil {
@@ -131,29 +125,45 @@ func (s *Session) taskResumeLocked() {
 	}
 }
 
-func (s *Session) taskTurnEnded(line []byte) {
+func (s *Session) turnEnded(line []byte) {
 	var m struct {
 		Result         string `json:"result"`
 		TerminalReason string `json:"terminal_reason"`
 	}
 	json.Unmarshal(line, &m, lenient)
 	s.mu.Lock()
-	t := s.r.snap.Schedule
-	if t == nil {
+	sent := s.awaiting
+	s.awaiting, s.laterTurn = false, false
+	if s.r.snap.Schedule == nil && len(s.r.snap.Later) == 0 {
 		s.mu.Unlock()
 		return
 	}
-	sent := s.awaiting
-	s.awaiting = false
+	s.laterKickLocked()
+	if s.r.snap.Schedule != nil {
+		s.taskTurnEndedLocked(m.Result, m.TerminalReason, sent)
+	}
+	s.taskChangedLocked()
+}
+
+func (s *Session) taskTurnEndedLocked(result, reason string, sent bool) {
+	t := s.r.snap.Schedule
 	switch {
 	case t.Paused:
 		if sent && t.Step > 0 {
 			t.Step++
 		}
-	case slices.Contains(overflowReasons, m.TerminalReason) || strings.Contains(m.Result, "Prompt is too long"):
+	case slices.Contains(overflowReasons, reason) || strings.Contains(result, "Prompt is too long"):
 		s.taskPauseLocked("The context filled up before a reset could run")
-	case strings.TrimSpace(m.Result) == schedule.EndMarker:
-		s.taskEndLocked("Claude replied " + schedule.EndMarker)
+	case strings.Contains(result, agyOverflow):
+		s.taskPauseLocked("The prompt is larger than the model's context window")
+	case strings.Contains(result, agyQuota):
+		s.taskPauseLocked("Antigravity is out of quota")
+	case strings.TrimSpace(result) == schedule.EndMarker:
+		who := "Claude"
+		if s.acp != nil {
+			who = "Antigravity"
+		}
+		s.taskEndLocked(who + " replied " + schedule.EndMarker)
 	case !sent:
 		if t.NextAt <= time.Now().UnixMilli() {
 			s.taskFireLocked()
@@ -168,7 +178,6 @@ func (s *Session) taskTurnEnded(line []byte) {
 	default:
 		s.taskWaitLocked(t.NextSend(time.Now()))
 	}
-	s.taskChangedLocked()
 }
 
 func (s *Session) taskFireLocked() {
@@ -176,7 +185,7 @@ func (s *Session) taskFireLocked() {
 	if t == nil || t.Paused || !s.running() {
 		return
 	}
-	if s.awaiting || s.r.snap.Turn {
+	if s.awaiting || s.laterTurn || s.r.snap.Turn {
 		if t.Pattern == schedule.PatternCron && t.Step == 0 {
 			s.taskWaitLocked(t.NextSend(time.Now()))
 		}

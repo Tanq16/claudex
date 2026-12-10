@@ -62,6 +62,7 @@ type Snapshot struct {
 	Pending        []jsontext.Value `json:"pending"`
 	Exit           *Exit            `json:"exit,omitzero"`
 	Schedule       *schedule.Task   `json:"schedule,omitzero"`
+	Later          []schedule.Later `json:"later,omitempty"`
 }
 
 type pendingRequest struct {
@@ -367,6 +368,7 @@ func (r *reduced) public() Snapshot {
 	s.Tasks = slices.Clone(r.snap.Tasks)
 	s.Todos = slices.Clone(r.snap.Todos)
 	s.Schedule = cloneTask(r.snap.Schedule)
+	s.Later = slices.Clone(r.snap.Later)
 	s.Pending = make([]jsontext.Value, len(r.pending))
 	for i, p := range r.pending {
 		s.Pending[i] = p.raw
