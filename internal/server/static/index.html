@@ -196,14 +196,14 @@
     </style>
 </head>
 <body class="bg-crust text-subtext0 h-dvh overflow-hidden flex flex-col font-sans antialiased accent-mauve [-webkit-tap-highlight-color:transparent]">
-    <header class="shrink-0 flex flex-wrap items-center gap-3 px-3 pt-3 sm:flex-nowrap sm:px-4 sm:pt-4 lg:px-5 lg:pt-5">
-        <a href="#/" data-action="app-home" aria-label="claudex" data-tip="Dashboard (refreshes)" draggable="false" class="flex items-center gap-2.5 font-display text-xl font-medium text-text max-sm:mr-auto">
+    <header class="relative shrink-0 flex items-center gap-3 px-3 pt-3 sm:px-4 sm:pt-4 lg:px-5 lg:pt-5">
+        <a href="#/" data-action="app-home" aria-label="claudex" data-tip="Dashboard (refreshes)" draggable="false" class="flex shrink-0 items-center gap-2.5 font-display text-xl font-medium text-text">
             <img src="/static/icons/logo.svg" alt="" draggable="false" class="size-10 sm:size-11">
             <span class="max-sm:hidden">claudex</span>
         </a>
         <nav id="nav-sessions" aria-label="Active sessions" class="ml-6 flex min-w-0 items-center max-lg:hidden"></nav>
-        <span id="nav-status" class="text-overlay1"></span>
-        <nav id="nav-links" class="flex gap-1 rounded-full bg-mantle p-1 max-sm:order-last max-sm:w-full sm:ml-auto"></nav>
+        <span id="nav-status" class="text-overlay1 empty:hidden max-sm:absolute max-sm:top-9 max-sm:left-9 max-sm:rounded-full max-sm:bg-crust max-sm:p-0.5 [&>svg]:block"></span>
+        <nav id="nav-links" class="flex gap-1 rounded-full bg-mantle p-1 max-sm:flex-1 sm:ml-auto"></nav>
     </header>
 
     <main id="view" class="flex-1 min-h-0 px-3 py-3 sm:px-4 sm:py-4 lg:px-5 lg:py-5"></main>
