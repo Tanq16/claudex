@@ -233,6 +233,12 @@ const fmt = {
     },
 };
 
+const limitBar = (label, win, when, cls = '') => {
+    if (!win) return '';
+    const pct = Math.round((win.utilization || 0) * 100);
+    return `<div class="${cls}"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span>${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, pct >= 90 ? 'red' : pct >= 80 ? 'peach' : 'mauve', 'h-1.5')}</div>`;
+};
+
 const md = {
     ready: false,
 

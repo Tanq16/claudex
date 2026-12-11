@@ -60,7 +60,7 @@ views.dashboard = {
         header.innerHTML = `
             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-mantle text-mauve"><i data-lucide="folder-tree" class="size-5"></i></span>
             <div class="min-w-0 flex-1">
-                <h1 class="truncate font-mono text-sm text-text">${ui.esc(root)}</h1>
+                <h1 data-tip="${ui.esc(root)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(root)}</h1>
                 <p class="truncate text-xs text-overlay1">${fmt.plural(projects.length, 'project')}${this.multiAccount() ? ` across ${accounts.length} accounts` : ''}</p>
             </div>
             ${projects.length ? `<span class="hidden items-center gap-2 md:flex">

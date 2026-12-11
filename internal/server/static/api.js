@@ -106,6 +106,7 @@ const api = (() => {
         agyClearGlobals: (items) => post('/api/agy/clear-globals', { items }),
 
         settings: () => get('/api/settings'),
+        usage: (refresh) => get(`/api/usage${refresh ? '?refresh=1' : ''}`),
         applyDefaults: (dir) => post('/api/accounts/apply-defaults', { dir }),
         defaults: () => get('/api/defaults'),
         setDefault: (key, value) => put('/api/defaults', { key, value }),

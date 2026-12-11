@@ -337,7 +337,7 @@
             ? ui.iconButton('calendar-clock', { tip: task ? (task.paused ? 'Edit schedule' : 'Scheduled task running') : 'Schedule', action: 'project-schedule', pressed: !!task && !task.paused, disabled: !!S.busy })
             : '';
         return [
-            kind === 'sheet' ? '' : kind === 'rail' ? railActions(p) : primary(p, 'sm'),
+            kind === 'rail' ? railActions(p) : primary(p, kind === 'side' ? 'sm' : 'md'),
             scheduling,
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
@@ -395,7 +395,7 @@
                 <h1 class="truncate font-display text-2xl text-text">${ui.esc(p.name)}</h1>
                 <span data-tip="${p.active ? 'Active' : 'Inactive'}" class="size-2 shrink-0 rounded-full ${p.active ? 'bg-green' : 'bg-overlay0'}"></span>
             </div>`);
-        paint($('[data-p-bar-actions]'), `${primary(p, 'md')}${ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' })}`);
+        paint($('[data-p-bar-actions]'), ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' }));
         paint($('[data-p-details-body]'), detailsHtml(p));
         if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
         views.chat.paintLive();

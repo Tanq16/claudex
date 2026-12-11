@@ -601,7 +601,7 @@ views.chat = (() => {
     const sourceUrls = (content, type) => (Array.isArray(content) ? content.filter((b) => b.type === type && b.source?.type === 'url' && b.source.url).map((b) => b.source.url) : []);
     const imageUrls = (content) => sourceUrls(content, 'image');
 
-    const docLinks = (urls) => (urls.length ? `<div class="flex flex-wrap justify-end gap-2">${urls.map((u) => `<a href="${ui.esc(u)}" target="_blank" rel="noopener" class="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface0 px-3 text-xs text-text transition-colors hover:bg-surface1 ${ui.cls.focus}"><i data-lucide="file-text" class="size-3.5 text-overlay1"></i>PDF</a>`).join('')}</div>` : '');
+    const docLinks = (urls) => (urls.length ? `<div class="flex flex-wrap justify-end gap-2">${urls.map((u) => ui.button('PDF', { icon: 'file-text', size: 'sm', action: 'chat-doc', attrs: `data-href="${ui.esc(u)}"` })).join('')}</div>` : '');
 
     const userBubble = (text, images = [], docs = []) => {
         closeGroup();
@@ -913,7 +913,7 @@ views.chat = (() => {
         const li = append(`<li data-workflow="${ui.esc(block.id)}" data-live-task class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-3">
             <header class="flex items-center gap-3 px-1">
                 ${ui.tile('workflow', 'lavender', 'sm')}
-                <span class="min-w-0 flex-1"><span data-wf-title class="block truncate text-sm text-text">${ui.esc(workflowTitle(block.input?.script))}</span><span data-wf-sub class="block truncate font-mono text-xs text-overlay1">Starting</span></span>
+                <span class="min-w-0 flex-1"><span data-wf-title data-tip="${ui.esc(workflowTitle(block.input?.script))}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-text">${ui.esc(workflowTitle(block.input?.script))}</span><span data-wf-sub class="block truncate font-mono text-xs text-overlay1">Starting</span></span>
                 <span data-wf-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${start}"></span></span>
                 <span data-wf-stop></span>
             </header>
@@ -924,7 +924,10 @@ views.chat = (() => {
     };
 
     const workflowTask = (wf, m) => {
-        if (m.description) wf.el.querySelector('[data-wf-title]').textContent = m.description;
+        if (m.description) {
+            const title = wf.el.querySelector('[data-wf-title]');
+            title.textContent = title.dataset.tip = m.description;
+        }
         if (m.workflow_name) wf.el.querySelector('[data-wf-sub]').textContent = m.workflow_name;
         if (!wf.done) paint(wf.el.querySelector('[data-wf-stop]'), ui.iconButton('square', { tip: 'Stop workflow', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` }));
     };
@@ -970,7 +973,7 @@ views.chat = (() => {
         const li = append(`<li data-bg="${ui.esc(m.task_id)}" data-live-task class="${rise()}"><section class="rounded-2xl bg-surface0/50 p-3">
             <header class="flex items-center gap-3">
                 ${ui.tile('terminal', 'green', 'sm')}
-                <span class="min-w-0 flex-1"><span class="block truncate text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-truncate class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
+                <span class="min-w-0 flex-1"><span data-tip="${ui.esc(m.description || 'Background command')}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-truncate class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
                 <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${C.lastTs || Date.now()}"></span></span>
                 <span data-bg-stop>${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` })}</span>
             </header>
@@ -1465,7 +1468,7 @@ views.chat = (() => {
         let footer;
         const link = ['http:', 'https:'].includes(URL.parse(r.url || '')?.protocol) ? r.url : '';
         if (r.mode === 'url') {
-            if (link) body += `<a href="${ui.esc(link)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline ${ui.cls.focus}">${ui.esc(link)}</a>`;
+            if (link) body += `<a href="${ui.esc(link)}" target="_blank" rel="noopener noreferrer" class="block rounded-2xl bg-base px-4 py-3 font-mono text-xs wrap-anywhere text-blue hover:underline ${ui.cls.focus}">${ui.esc(link)}</a>`;
             else if (r.url) body += `<p class="rounded-2xl bg-base px-4 py-3 font-mono text-xs wrap-anywhere text-subtext0">${ui.esc(r.url)}</p>`;
             footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${link ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
         } else {
@@ -1937,33 +1940,28 @@ views.chat = (() => {
             <span class="flex h-1.5 gap-px overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.5, (x.tokens / c.maxTokens) * 100)}%"></span>`).join('')}</span>
             <dl class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${used.map((x) => `<div class="flex min-w-0 items-center gap-1.5">${ui.dot(x.tone)}<dt class="truncate text-overlay1">${ui.esc(x.name)}</dt><dd class="ml-auto text-subtext0 tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl></div>`) : '';
         const w = s.limits?.unifiedWindows || {};
-        const limit = (label, win, when) => {
-            if (!win) return '';
-            const pct = Math.round((win.utilization || 0) * 100);
-            return `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span>${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, pct >= 90 ? 'red' : pct >= 80 ? 'peach' : 'mauve', 'h-1.5')}</div>`;
-        };
         const out = s.limits?.exhausted;
         const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-red"><i data-lucide="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
-        const limits = w.five_hour || w.seven_day || out ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${limit('5-hour', w.five_hour, fmt.time)}${limit('Weekly', w.seven_day, fmt.day)}</div>`) : '';
+        const limits = w.five_hour || w.seven_day || out ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${limitBar('5-hour', w.five_hour, fmt.time, 'px-2')}${limitBar('Weekly', w.seven_day, fmt.day, 'px-2')}</div>`) : '';
         const todos = s.todos || [];
         const task = views.schedule.statusHtml(C.name, s.schedule, s.turn);
         const todoList = todos.length ? ui.section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
         return `${task}${context}${limits}${todoList}`;
     };
 
-    const LIMITS = [['five_hour', '5-hour', fmt.time], ['seven_day', 'Weekly', fmt.day]];
+    const LIMITS = [['five_hour', '5-hour', '5h', fmt.time], ['seven_day', 'Weekly', 'W', fmt.day]];
 
     const paintRings = () => {
         const w = C.snap?.limits?.unifiedWindows || {};
-        const shown = LIMITS.filter(([key]) => w[key]).map(([key, label, when]) => {
+        const shown = LIMITS.filter(([key]) => w[key]).map(([key, label, mark, when]) => {
             const left = Math.max(0, 1 - (w[key].utilization || 0));
-            return { key, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}` };
+            return { key, mark, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}` };
         });
         const keys = shown.map((x) => x.key).join();
         document.querySelectorAll('[data-p-rail-limits]').forEach((host) => {
             if (host.dataset.keys !== keys) {
                 host.dataset.keys = keys;
-                host.innerHTML = shown.map((x) => `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="grid size-10 place-items-center">${ui.ring(x.left)}</span>`).join('');
+                host.innerHTML = shown.map((x) => `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="relative grid size-10 place-items-center">${ui.ring(x.left, { size: 'size-7', stroke: 2 })}<span class="absolute text-[11px] leading-none font-medium text-subtext0">${x.mark}</span></span>`).join('');
                 return;
             }
             for (const x of shown) {
@@ -2149,6 +2147,10 @@ views.chat = (() => {
 
     ui.on('chat-image', (b) => viewer.open(`<img src="${ui.esc(b.dataset.src)}" alt="" class="max-h-full max-w-full object-contain">${viewer.bar('Image', '', 'chat-image-close')}`, { cls: 'flex items-center justify-center' }));
     ui.on('chat-image-close', () => viewer.current?.close());
+    ui.on('chat-doc', (b) => {
+        const url = URL.parse(b.dataset.href, location.href);
+        if (['http:', 'https:'].includes(url?.protocol)) window.open(url, '_blank', 'noopener');
+    });
     ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
     ui.on('chat-send', () => C && submit());
     ui.on('chat-file-remove', (b) => {

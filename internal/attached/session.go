@@ -212,10 +212,7 @@ func command(cfg Config) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := []string{
-		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--permission-prompt-tool=stdio", "--thinking-display", "summarized", "--allow-dangerously-skip-permissions",
-	}
+	args := streamArgs("--permission-prompt-tool=stdio", "--thinking-display", "summarized", "--allow-dangerously-skip-permissions")
 	if cfg.Continue {
 		args = append(args, "--continue")
 	}
@@ -231,6 +228,10 @@ func command(cfg Config) (*exec.Cmd, error) {
 	cmd := exec.Command(claude, append(args, cfg.Args...)...)
 	cmd.Env = environ(cfg.Env)
 	return cmd, nil
+}
+
+func streamArgs(extra ...string) []string {
+	return append([]string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}, extra...)
 }
 
 func environ(base []string) []string {
@@ -435,7 +436,21 @@ func (s *Session) flushThinkingLocked() {
 }
 
 func (s *Session) deliver(line []byte) {
+	id, r, ok := controlResponse(line)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	ch, ok := s.waiting[id]
+	s.mu.Unlock()
+	if ok {
+		ch <- r
+	}
+}
+
+func controlResponse(line []byte) (string, reply, bool) {
 	var m struct {
+		Type     string `json:"type"`
 		Response struct {
 			Subtype   string         `json:"subtype"`
 			RequestID string         `json:"request_id"`
@@ -443,20 +458,20 @@ func (s *Session) deliver(line []byte) {
 			Error     string         `json:"error"`
 		} `json:"response"`
 	}
-	if json.Unmarshal(line, &m, lenient) != nil {
-		return
-	}
-	s.mu.Lock()
-	ch, ok := s.waiting[m.Response.RequestID]
-	s.mu.Unlock()
-	if !ok {
-		return
+	if json.Unmarshal(line, &m, lenient) != nil || m.Type != "control_response" {
+		return "", reply{}, false
 	}
 	if m.Response.Subtype == "error" {
-		ch <- reply{err: &RefusedError{Message: m.Response.Error}}
-		return
+		return m.Response.RequestID, reply{err: &RefusedError{Message: m.Response.Error}}, true
 	}
-	ch <- reply{payload: m.Response.Response}
+	return m.Response.RequestID, reply{payload: m.Response.Response}, true
+}
+
+func (r reply) unpack(subtype string) (jsontext.Value, error) {
+	if refused, ok := errors.AsType[*RefusedError](r.err); ok {
+		refused.Subtype = subtype
+	}
+	return r.payload, r.err
 }
 
 func (s *Session) inbound(id string, line []byte) {
@@ -517,9 +532,7 @@ func (s *Session) enqueue(ctx context.Context, line []byte) error {
 
 func (s *Session) request(ctx context.Context, subtype string, fields map[string]any) (jsontext.Value, error) {
 	id := "claudex-" + strconv.FormatUint(s.requests.Add(1), 10)
-	req := map[string]any{"subtype": subtype}
-	maps.Copy(req, fields)
-	line, err := json.Marshal(map[string]any{"type": "control_request", "request_id": id, "request": req})
+	line, err := controlRequest(id, subtype, fields)
 	if err != nil {
 		return nil, err
 	}
@@ -537,15 +550,18 @@ func (s *Session) request(ctx context.Context, subtype string, fields map[string
 	}
 	select {
 	case r := <-ch:
-		if refused, ok := errors.AsType[*RefusedError](r.err); ok {
-			refused.Subtype = subtype
-		}
-		return r.payload, r.err
+		return r.unpack(subtype)
 	case <-s.exited:
 		return nil, ErrNotRunning
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func controlRequest(id, subtype string, fields map[string]any) ([]byte, error) {
+	req := map[string]any{"subtype": subtype}
+	maps.Copy(req, fields)
+	return json.Marshal(map[string]any{"type": "control_request", "request_id": id, "request": req})
 }
 
 func (s *Session) publishLocked(ev Event) {

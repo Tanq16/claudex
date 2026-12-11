@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/tanq16/claudex/internal/agy"
@@ -20,7 +21,7 @@ var (
 	quotaResetDelay = regexp.MustCompile(`quotaResetDelay"?\s*:\s*"?((?:\d+(?:\.\d+)?(?:ns|us|µs|ms|h|m|s))+)`)
 )
 
-type limitWindow struct {
+type LimitWindow struct {
 	Utilization float64 `json:"utilization"`
 	ResetsAt    int64   `json:"resetsAt,omitzero"`
 }
@@ -30,19 +31,22 @@ type quotaOut struct {
 }
 
 type agyLimits struct {
-	Windows   map[string]limitWindow `json:"unifiedWindows"`
-	Exhausted *quotaOut              `json:"exhausted,omitzero"`
+	Windows   map[string]*LimitWindow `json:"unifiedWindows"`
+	Exhausted *quotaOut               `json:"exhausted,omitzero"`
 }
 
-func window(b *agy.Bucket) (limitWindow, bool) {
+func BucketWindow(b *agy.Bucket) *LimitWindow {
 	if b == nil {
-		return limitWindow{}, false
+		return nil
 	}
-	w := limitWindow{Utilization: 1 - b.Remaining}
-	if !b.ResetAt.IsZero() {
-		w.ResetsAt = b.ResetAt.Unix()
+	return &LimitWindow{Utilization: 1 - b.Remaining, ResetsAt: unixOrZero(b.ResetAt)}
+}
+
+func unixOrZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
 	}
-	return w, true
+	return t.Unix()
 }
 
 func (h *Host) readUsage(force bool) {
@@ -57,7 +61,7 @@ func (h *Host) readUsage(force bool) {
 		defer h.recovered("")
 		ctx, cancel := context.WithTimeout(context.Background(), usageTimeout)
 		defer cancel()
-		u, err := agy.ReadUsage(ctx)
+		quotas, err := agy.ReadUsage(ctx)
 		h.usageMu.Lock()
 		h.usageReading = false
 		h.usageMu.Unlock()
@@ -65,12 +69,14 @@ func (h *Host) readUsage(force bool) {
 			h.report(Report{Kind: UsageReadFailed, Err: err})
 			return
 		}
-		l := &agyLimits{Windows: map[string]limitWindow{}}
-		if w, ok := window(u.FiveHour); ok {
-			l.Windows["five_hour"] = w
-		}
-		if w, ok := window(u.Weekly); ok {
-			l.Windows["seven_day"] = w
+		l := &agyLimits{Windows: map[string]*LimitWindow{}}
+		if i := slices.IndexFunc(quotas, func(q agy.Quota) bool { return q.Gemini }); i >= 0 {
+			if w := BucketWindow(quotas[i].FiveHour); w != nil {
+				l.Windows["five_hour"] = w
+			}
+			if w := BucketWindow(quotas[i].Weekly); w != nil {
+				l.Windows["seven_day"] = w
+			}
 		}
 		h.setLimits(func(*agyLimits) *agyLimits { return l })
 	}()
@@ -78,7 +84,7 @@ func (h *Host) readUsage(force bool) {
 
 func (h *Host) quotaExhausted(reset time.Time) {
 	h.setLimits(func(cur *agyLimits) *agyLimits {
-		next := &agyLimits{Windows: map[string]limitWindow{}, Exhausted: &quotaOut{}}
+		next := &agyLimits{Windows: map[string]*LimitWindow{}, Exhausted: &quotaOut{}}
 		if cur != nil {
 			next.Windows = cur.Windows
 		}

@@ -197,6 +197,11 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 	}
 	p.Schedule, p.Later = previous.Schedule, previous.Later
 	if err := s.startAttached(req.Name, dir, p, req.Continue); err != nil {
+		if req.Source != "existing" {
+			if rmErr := os.RemoveAll(dir); rmErr != nil {
+				slog.Warn("could not remove the folder of a failed launch", "dir", dir, "err", rmErr)
+			}
+		}
 		return nil, err
 	}
 	st.Projects[dir] = p

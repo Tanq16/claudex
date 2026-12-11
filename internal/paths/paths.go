@@ -15,8 +15,8 @@ func Expand(home, path string) string {
 }
 
 func Abbreviate(home, path string) string {
-	if strings.HasPrefix(path, home) {
-		return "~" + path[len(home):]
+	if rest, ok := strings.CutPrefix(path, home); ok && (rest == "" || rest[0] == filepath.Separator) {
+		return "~" + rest
 	}
 	return path
 }
@@ -101,4 +101,8 @@ func AgyLogFile(config, project string) string {
 
 func ProjectsDir(config string) string {
 	return filepath.Join(config, "projects")
+}
+
+func UsageProbeDir(config string) string {
+	return filepath.Join(config, "usage-probe")
 }
