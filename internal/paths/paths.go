@@ -15,8 +15,8 @@ func Expand(home, path string) string {
 }
 
 func Abbreviate(home, path string) string {
-	if strings.HasPrefix(path, home) {
-		return "~" + path[len(home):]
+	if rest, ok := strings.CutPrefix(path, home); ok && (rest == "" || rest[0] == filepath.Separator) {
+		return "~" + rest
 	}
 	return path
 }

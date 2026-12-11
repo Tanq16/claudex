@@ -21,15 +21,10 @@ const (
 	usageTimeout = 30 * time.Second
 )
 
-type usageWindow struct {
-	Utilization float64 `json:"utilization"`
-	ResetsAt    int64   `json:"resetsAt,omitzero"`
-}
-
 type usageGroup struct {
-	Name     string       `json:"name,omitzero"`
-	FiveHour *usageWindow `json:"fiveHour,omitzero"`
-	Weekly   *usageWindow `json:"weekly,omitzero"`
+	Name     string                `json:"name,omitzero"`
+	FiveHour *attached.LimitWindow `json:"fiveHour,omitzero"`
+	Weekly   *attached.LimitWindow `json:"weekly,omitzero"`
 }
 
 type usageRow struct {
@@ -90,7 +85,7 @@ func claudeUsage(ctx context.Context, label string, env []string, dir string) us
 		return row
 	}
 	if u.Available {
-		row.Groups = []usageGroup{{FiveHour: planWindow(u.FiveHour), Weekly: planWindow(u.Weekly)}}
+		row.Groups = []usageGroup{{FiveHour: u.FiveHour, Weekly: u.Weekly}}
 	}
 	return row
 }
@@ -104,28 +99,7 @@ func agyUsage(ctx context.Context) usageRow {
 		return row
 	}
 	for _, q := range quotas {
-		row.Groups = append(row.Groups, usageGroup{Name: q.Name, FiveHour: bucketWindow(q.FiveHour), Weekly: bucketWindow(q.Weekly)})
+		row.Groups = append(row.Groups, usageGroup{Name: q.Name, FiveHour: attached.BucketWindow(q.FiveHour), Weekly: attached.BucketWindow(q.Weekly)})
 	}
 	return row
-}
-
-func planWindow(w *attached.PlanWindow) *usageWindow {
-	if w == nil {
-		return nil
-	}
-	return &usageWindow{Utilization: w.Utilization / 100, ResetsAt: unixOrZero(w.ResetsAt)}
-}
-
-func bucketWindow(b *agy.Bucket) *usageWindow {
-	if b == nil {
-		return nil
-	}
-	return &usageWindow{Utilization: 1 - b.Remaining, ResetsAt: unixOrZero(b.ResetAt)}
-}
-
-func unixOrZero(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.Unix()
 }

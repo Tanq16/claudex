@@ -166,7 +166,7 @@ views.settings = (() => {
     const usageGrid = (inner) => `<div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-4 gap-y-3">${inner}</div>`;
 
     const usageBody = (r) => {
-        if (!r.groups) return usageGrid(Array.from({ length: 2 }, () => `<div>${ui.skeleton('h-3 w-1/2')}${ui.skeleton('mt-2.5 h-1.5')}</div>`).join(''));
+        if (!r.groups) return usageGrid(Array.from({ length: 2 }, () => `<div class="flex flex-col gap-2.5">${ui.skeleton('h-3 w-1/2')}${ui.skeleton('h-1.5')}</div>`).join(''));
         if (r.error) return `<p class="text-xs wrap-anywhere text-red">${esc(r.error)}</p>`;
         if (!r.groups.length) return '<p class="text-xs text-overlay1">No plan limits</p>';
         return r.groups.map((g) => `<div class="flex flex-col gap-2">${g.name ? `<p class="text-xs text-overlay1">${esc(g.name)}</p>` : ''}${usageGrid(`${limitBar('5-hour', g.fiveHour, fmt.time)}${limitBar('Weekly', g.weekly, fmt.day)}`)}</div>`).join('');
@@ -193,7 +193,7 @@ views.settings = (() => {
         <p class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3">
             <i data-lucide="folder-root" class="size-4 shrink-0 text-overlay1"></i>
             <span class="${ui.cls.label}">Projects root</span>
-            <span class="min-w-0 flex-1 truncate text-right font-mono text-sm text-text">${esc(s.data.root)}</span>
+            <span data-tip="${esc(s.data.root)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} text-right font-mono text-sm text-text">${esc(s.data.root)}</span>
             <span data-tip="Read-only" class="text-overlay0">${icon('lock', 'size-3.5')}</span>
         </p>
         <a href="#/settings/defaults" data-action="settings-section" data-section="defaults" class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3 transition-colors hover:bg-surface0 3xl:hidden ${ui.cls.focus}">

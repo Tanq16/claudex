@@ -601,7 +601,7 @@ views.chat = (() => {
     const sourceUrls = (content, type) => (Array.isArray(content) ? content.filter((b) => b.type === type && b.source?.type === 'url' && b.source.url).map((b) => b.source.url) : []);
     const imageUrls = (content) => sourceUrls(content, 'image');
 
-    const docLinks = (urls) => (urls.length ? `<div class="flex flex-wrap justify-end gap-2">${urls.map((u) => `<a href="${ui.esc(u)}" target="_blank" rel="noopener" class="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface0 px-3 text-xs text-text transition-colors hover:bg-surface1 ${ui.cls.focus}"><i data-lucide="file-text" class="size-3.5 text-overlay1"></i>PDF</a>`).join('')}</div>` : '');
+    const docLinks = (urls) => (urls.length ? `<div class="flex flex-wrap justify-end gap-2">${urls.map((u) => ui.button('PDF', { icon: 'file-text', size: 'sm', action: 'chat-doc', attrs: `data-href="${ui.esc(u)}"` })).join('')}</div>` : '');
 
     const userBubble = (text, images = [], docs = []) => {
         closeGroup();
@@ -913,7 +913,7 @@ views.chat = (() => {
         const li = append(`<li data-workflow="${ui.esc(block.id)}" data-live-task class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-3">
             <header class="flex items-center gap-3 px-1">
                 ${ui.tile('workflow', 'lavender', 'sm')}
-                <span class="min-w-0 flex-1"><span data-wf-title class="block truncate text-sm text-text">${ui.esc(workflowTitle(block.input?.script))}</span><span data-wf-sub class="block truncate font-mono text-xs text-overlay1">Starting</span></span>
+                <span class="min-w-0 flex-1"><span data-wf-title data-tip="${ui.esc(workflowTitle(block.input?.script))}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-text">${ui.esc(workflowTitle(block.input?.script))}</span><span data-wf-sub class="block truncate font-mono text-xs text-overlay1">Starting</span></span>
                 <span data-wf-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${start}"></span></span>
                 <span data-wf-stop></span>
             </header>
@@ -924,7 +924,10 @@ views.chat = (() => {
     };
 
     const workflowTask = (wf, m) => {
-        if (m.description) wf.el.querySelector('[data-wf-title]').textContent = m.description;
+        if (m.description) {
+            const title = wf.el.querySelector('[data-wf-title]');
+            title.textContent = title.dataset.tip = m.description;
+        }
         if (m.workflow_name) wf.el.querySelector('[data-wf-sub]').textContent = m.workflow_name;
         if (!wf.done) paint(wf.el.querySelector('[data-wf-stop]'), ui.iconButton('square', { tip: 'Stop workflow', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` }));
     };
@@ -970,7 +973,7 @@ views.chat = (() => {
         const li = append(`<li data-bg="${ui.esc(m.task_id)}" data-live-task class="${rise()}"><section class="rounded-2xl bg-surface0/50 p-3">
             <header class="flex items-center gap-3">
                 ${ui.tile('terminal', 'green', 'sm')}
-                <span class="min-w-0 flex-1"><span class="block truncate text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-truncate class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
+                <span class="min-w-0 flex-1"><span data-tip="${ui.esc(m.description || 'Background command')}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-truncate class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
                 <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${C.lastTs || Date.now()}"></span></span>
                 <span data-bg-stop>${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` })}</span>
             </header>
@@ -1465,7 +1468,7 @@ views.chat = (() => {
         let footer;
         const link = ['http:', 'https:'].includes(URL.parse(r.url || '')?.protocol) ? r.url : '';
         if (r.mode === 'url') {
-            if (link) body += `<a href="${ui.esc(link)}" target="_blank" rel="noopener noreferrer" class="block truncate rounded-2xl bg-base px-4 py-3 font-mono text-xs text-blue hover:underline ${ui.cls.focus}">${ui.esc(link)}</a>`;
+            if (link) body += `<a href="${ui.esc(link)}" target="_blank" rel="noopener noreferrer" class="block rounded-2xl bg-base px-4 py-3 font-mono text-xs wrap-anywhere text-blue hover:underline ${ui.cls.focus}">${ui.esc(link)}</a>`;
             else if (r.url) body += `<p class="rounded-2xl bg-base px-4 py-3 font-mono text-xs wrap-anywhere text-subtext0">${ui.esc(r.url)}</p>`;
             footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${link ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
         } else {
@@ -1958,7 +1961,7 @@ views.chat = (() => {
         document.querySelectorAll('[data-p-rail-limits]').forEach((host) => {
             if (host.dataset.keys !== keys) {
                 host.dataset.keys = keys;
-                host.innerHTML = shown.map((x) => `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="relative grid size-10 place-items-center">${ui.ring(x.left, { size: 'size-7', stroke: 2 })}<span class="absolute text-[10px] leading-none font-medium text-subtext0">${x.mark}</span></span>`).join('');
+                host.innerHTML = shown.map((x) => `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="relative grid size-10 place-items-center">${ui.ring(x.left, { size: 'size-7', stroke: 2 })}<span class="absolute text-[11px] leading-none font-medium text-subtext0">${x.mark}</span></span>`).join('');
                 return;
             }
             for (const x of shown) {
@@ -2144,6 +2147,10 @@ views.chat = (() => {
 
     ui.on('chat-image', (b) => viewer.open(`<img src="${ui.esc(b.dataset.src)}" alt="" class="max-h-full max-w-full object-contain">${viewer.bar('Image', '', 'chat-image-close')}`, { cls: 'flex items-center justify-center' }));
     ui.on('chat-image-close', () => viewer.current?.close());
+    ui.on('chat-doc', (b) => {
+        const url = URL.parse(b.dataset.href, location.href);
+        if (['http:', 'https:'].includes(url?.protocol)) window.open(url, '_blank', 'noopener');
+    });
     ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
     ui.on('chat-send', () => C && submit());
     ui.on('chat-file-remove', (b) => {

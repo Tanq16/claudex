@@ -663,7 +663,7 @@ const ui = {
     },
 
     layer() {
-        return document.fullscreenElement || document.getElementById('layer-root');
+        return document.fullscreenElement || document.querySelector('body > #layer-root');
     },
 
     scheme(el) {
@@ -882,14 +882,9 @@ const ui = {
     },
 
     toastHost() {
-        let host = document.getElementById('toasts');
-        if (!host) {
-            host = document.createElement('div');
-            host.id = 'toasts';
-            host.className = 'pointer-events-none fixed inset-x-3 bottom-3 z-[80] flex flex-col items-center gap-2 md:inset-x-auto md:right-5 md:bottom-5 md:items-end';
-        }
-        if (host.parentElement !== ui.layer()) ui.layer().appendChild(host);
-        return host;
+        ui.toasts ??= Object.assign(document.createElement('div'), { className: 'pointer-events-none fixed inset-x-3 bottom-3 z-[80] flex flex-col items-center gap-2 md:inset-x-auto md:right-5 md:bottom-5 md:items-end' });
+        if (ui.toasts.parentElement !== ui.layer()) ui.layer().appendChild(ui.toasts);
+        return ui.toasts;
     },
 
     fade(el) {
