@@ -79,6 +79,8 @@
             const container = root.querySelector('[data-reader-container]');
             const loading = root.querySelector('[data-reader-loading]');
             const page = root.querySelector('[data-reader-page]');
+            reader.abort = new AbortController();
+            const { signal } = reader.abort;
             loading.hidden = false;
             try {
                 const { lib, viewer } = await reader.load();
@@ -95,7 +97,6 @@
                 });
                 eventBus.on('pagechanging', ({ pageNumber }) => { if (document.activeElement !== page) page.value = String(pageNumber); });
                 eventBus.on('scalechanging', ({ presetValue }) => reader.renderFit(root, presetValue));
-                reader.abort = new AbortController();
                 new lib.TouchManager({
                     container,
                     isPinchingDisabled: () => !pdfViewer.pdfDocument,
@@ -107,7 +108,7 @@
                         reader.pinch = 1;
                     },
                     onPinchEnd: () => { reader.pinch = 1; },
-                    signal: reader.abort.signal,
+                    signal,
                 });
                 reader.observer = new ResizeObserver(() => {
                     const v = reader.view;
@@ -131,15 +132,15 @@
                 ui.toast(`Failed to open "${title}": ${err.message}`, { tone: 'red', icon: 'circle-alert' });
             }
 
-            page.addEventListener('focus', () => page.select());
-            page.addEventListener('keydown', (e) => { if (e.key === 'Enter') page.blur(); });
+            page.addEventListener('focus', () => page.select(), { signal });
+            page.addEventListener('keydown', (e) => { if (e.key === 'Enter') page.blur(); }, { signal });
             page.addEventListener('change', () => {
                 const v = reader.view;
                 if (!v?.pdfDocument) return;
                 const n = Math.round(Number(page.value));
                 if (n >= 1 && n <= v.pagesCount) v.currentPageNumber = n;
                 page.value = String(v.currentPageNumber);
-            });
+            }, { signal });
         },
 
         renderFit(root, preset) {
@@ -587,9 +588,7 @@
         const divider = full ? viewer.divider : '';
         return `<input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" class="h-8 w-12 rounded-full ${full ? 'bg-surface1' : 'bg-surface0'} text-center text-sm text-text tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px]">
             <span data-reader-count class="px-1.5 text-xs whitespace-nowrap tabular-nums text-overlay1">/ 0</span>${divider}
-            ${tool('zoom-out', 'Zoom out', 'reader-zoom-out')}
-            ${tool('move-horizontal', 'Fit to width', 'reader-fit')}
-            ${tool('zoom-in', 'Zoom in', 'reader-zoom-in')}${divider}
+            <span class="flex items-center gap-0.5 ${full ? '' : 'max-sm:hidden'}">${tool('zoom-out', 'Zoom out', 'reader-zoom-out')}${tool('move-horizontal', 'Fit to width', 'reader-fit')}${tool('zoom-in', 'Zoom in', 'reader-zoom-in')}</span>${divider}
             ${tool('external-link', "Open in the browser's viewer", 'reader-open')}`;
     };
 
@@ -676,9 +675,15 @@
             ${rendered && !table ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
             ${textual ? ui.iconButton('copy', { tip: 'Copy file contents', action: 'project-copy-file', size: 'sm' }) : ''}
             ${ok && f.kind === 'pdf' ? `<span class="flex shrink-0 items-center gap-0.5">${readerTools(false)}</span>` : ''}
-            ${media ? ui.iconButton('maximize-2', { tip: 'Full screen', size: 'sm', action: 'project-view-open' }) : ''}`;
+            ${media ? `<span data-p-full ${f.kind === 'image' ? 'hidden' : ''}>${ui.iconButton('maximize-2', { tip: 'Full screen', size: 'sm', action: 'project-view-open' })}</span>` : ''}`;
         ui.icons(header);
         requestAnimationFrame(fitCrumbs);
+    };
+
+    const fitFull = () => {
+        const img = S?.file?.kind === 'image' && $('[data-p-content] img');
+        const button = img?.naturalWidth && $('[data-p-full]');
+        if (button) button.hidden = img.naturalWidth <= img.clientWidth && img.naturalHeight <= img.clientHeight;
     };
 
     const splitLines = (html) => {
@@ -835,11 +840,13 @@
             content.innerHTML = `<div class="flex min-h-0 flex-1 items-center justify-center p-3"><img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="max-h-full max-w-full object-contain"></div>`;
             const img = content.querySelector('img');
             img.addEventListener('load', () => {
-                const meta = S?.file === f && $('[data-p-meta]');
+                if (S?.file !== f) return;
+                const meta = $('[data-p-meta]');
                 if (meta && img.naturalWidth) meta.textContent = `${img.naturalWidth} × ${img.naturalHeight} · ${fmtSize(f.size || 0)}`;
+                fitFull();
             });
         } else if (f.kind === 'pdf') {
-            content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl">${readerBody('py-3')}</div>`;
+            content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-base">${readerBody('py-3')}</div>`;
             if (!S.reading) reader.open(S.el, f.url, f.path);
         } else if (f.kind === 'binary') {
             const node = S.index.get(f.path);
@@ -1026,6 +1033,7 @@
             if (!S || !content.isConnected) return;
             renderOutline();
             spy();
+            fitFull();
         }).observe(content);
         new ResizeObserver(fitCrumbs).observe($('[data-p-viewer-header]'));
     };
