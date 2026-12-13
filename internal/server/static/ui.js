@@ -1169,15 +1169,22 @@ const ui = {
         document.addEventListener('keydown', (e) => {
             if (e.target === document.body) ui.keyedAt = performance.now();
         }, true);
+        const each = (el) => (el.dataset.scroll === 'lane' ? ui.scrollbar(el) : el._scrollbar || ui.scrollSeen.observe(el));
         const attach = (root) => {
-            if (root.matches?.('[data-scroll]')) ui.scrollbar(root);
-            root.querySelectorAll?.('[data-scroll]').forEach((el) => ui.scrollbar(el));
+            if (root.matches?.('[data-scroll]')) each(root);
+            root.querySelectorAll?.('[data-scroll]').forEach(each);
         };
         attach(document.body);
         new MutationObserver((records) => {
             for (const r of records) r.addedNodes.forEach((n) => n.nodeType === 1 && n.isConnected && attach(n));
         }).observe(document.body, { childList: true, subtree: true });
     },
+
+    scrollSeen: new IntersectionObserver((entries) => entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        ui.scrollSeen.unobserve(e.target);
+        ui.scrollbar(e.target);
+    })),
 
     scrollLane: 14,
 
