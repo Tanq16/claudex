@@ -8,6 +8,8 @@ const store = {
 const app = {
     current: null,
     params: [],
+    me: null,
+    next: '',
 
     async start() {
         ui.initDelegation();
@@ -37,7 +39,6 @@ const app = {
             e.preventDefault();
         }, { passive: false });
         app.renderNav();
-        live.start();
         window.addEventListener('hashchange', () => app.route());
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') app.refresh();
@@ -45,11 +46,37 @@ const app = {
         window.addEventListener('pageshow', (e) => {
             if (e.persisted) app.refresh();
         });
+        try {
+            await app.signedIn();
+        } catch (err) {
+            if (err.status !== 401) ui.toast(err.message, { tone: 'red', icon: 'circle-alert' });
+        }
+    },
+
+    async signedIn() {
+        app.me = await api.auth.me();
+        live.start();
         await app.refresh();
-        app.route();
+        const target = app.next || location.hash;
+        app.next = '';
+        app.go(/^#\/(setup|login|code)\b/.test(target) ? '#/' : target);
+    },
+
+    async signedOut({ remember = true } = {}) {
+        app.me = null;
+        live.stop();
+        if (app.current === 'auth') return;
+        app.next = remember ? location.hash : '';
+        for (const m of [...ui.modal.stack]) m.close();
+        let pending = false;
+        try {
+            ({ pending } = await api.auth.setupStatus());
+        } catch {}
+        app.go(pending ? '#/setup' : '#/login');
     },
 
     async refresh() {
+        if (!app.me) return;
         store.loading = true;
         app.renderNav();
         try {
@@ -78,7 +105,11 @@ const app = {
 
     route() {
         const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
-        const name = { project: 'project', settings: 'settings', terminal: 'terminal' }[parts[0]] || 'dashboard';
+        const gate = ['setup', 'login', 'code'].includes(parts[0]);
+        if (!app.me && !gate) return app.signedOut();
+        if (app.me && gate) return app.go('#/');
+        const name = gate ? 'auth' : { project: 'project', settings: 'settings', terminal: 'terminal' }[parts[0]] || 'dashboard';
+        document.querySelector('body > header').hidden = gate;
         ui.popover.close();
         ui.tooltip.hide();
         viewer.current?.close();
@@ -90,7 +121,7 @@ const app = {
         }
         views[app.current]?.unmount?.();
         app.current = name;
-        app.params = parts.slice(1);
+        app.params = gate ? parts : parts.slice(1);
         const old = document.getElementById('view');
         const el = old.cloneNode(false);
         old.replaceWith(el);
@@ -454,3 +485,6 @@ const mermaidConfig = () => {
         },
     };
 };
+
+document.addEventListener('DOMContentLoaded', () => app.start());
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');

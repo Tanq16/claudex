@@ -12,6 +12,20 @@ claudex -config ~/claudex-work           # state, settings, presets, and project
 
 `-debug` logs at debug level. Logs go to stderr, as text on a terminal and as JSON otherwise.
 
+`-trusted-proxies` lists the CIDRs whose `X-Forwarded-For` header names the client in the sign-in log, and defaults to `127.0.0.0/8,::1/128`.
+
+## Sign-in
+
+claudex holds one account. While none exists, each start logs a setup token, and the first visit asks for it, a username, and a password of at least 12 characters.
+
+- **Sessions** end after 24 hours without a request, and 7 days after signing in however much they are used. They survive a restart and an update.
+- **Ending a session**, by signing out, changing the password, or expiry, closes that browser's terminal shell and live updates.
+- **A password change** signs out every other browser.
+- **Two-factor** is set up under Settings > Security by scanning a QR code and entering one code. Removing it asks for the password.
+- **Three wrong codes** at sign-in send the browser back to the password step.
+- **Sign-in activity** under Settings > Security lists the last 500 sign-in events since claudex started.
+- **A forgotten password** is reset by deleting `users.json` from the config directory and restarting claudex, which logs a new setup token.
+
 ## Sessions
 
 Every session is a chat: a `claude -p` stream-json process that claudex hosts itself and shows on the project page. It starts in Bypass permissions unless the project has a saved permission mode. Sessions stop with claudex and come back with `claude --continue` at its next start. Ctrl+C on claudex exits at once when every session is idle. Otherwise it lists what is still running, and a second Ctrl+C stops those sessions and exits. `SIGTERM`, or claudex running without a terminal, stops them without asking.

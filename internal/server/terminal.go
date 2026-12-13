@@ -13,6 +13,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/gorilla/websocket"
+	"github.com/tanq16/claudex/internal/auth"
 )
 
 const (
@@ -51,7 +52,7 @@ type termSession struct {
 	tty   *os.File
 }
 
-func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request, a auth.Access) {
 	conn, err := termUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		slog.Debug("terminal upgrade refused", "err", err)
@@ -59,6 +60,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	t := &termSession{conn: conn, shell: cmp.Or(s.cfg.Shell, "/bin/sh"), home: s.cfg.Home}
 	defer t.close()
+	defer s.auth.Track(a, closeSocket(conn))()
 
 	conn.SetReadLimit(1 << 20)
 	alive := func(string) error { return conn.SetReadDeadline(time.Now().Add(termStale)) }
@@ -90,6 +92,9 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 			t.send(termOut{T: "error", Msg: "bad message"})
 			continue
 		}
+		if msg.T != "hb" {
+			s.auth.Touch(a)
+		}
 		switch msg.T {
 		case "start":
 			t.start(msg.Cols, msg.Rows)
@@ -107,6 +112,13 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 		default:
 			t.send(termOut{T: "error", Msg: "bad message"})
 		}
+	}
+}
+
+func closeSocket(conn *websocket.Conn) func() {
+	return func() {
+		conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4401, "session ended"), time.Now().Add(time.Second))
+		time.AfterFunc(2*time.Second, func() { conn.Close() })
 	}
 }
 

@@ -19,6 +19,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/tanq16/claudex/internal/auth"
 )
 
 const (
@@ -320,7 +322,7 @@ func (s *Server) handleFile(r *http.Request) (any, error) {
 	return view, nil
 }
 
-func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 	_, root, err := s.projectRoot(r)
 	if err != nil {
 		writeError(w, statusOf(err), err.Error())

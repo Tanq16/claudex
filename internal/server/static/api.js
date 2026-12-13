@@ -9,8 +9,16 @@ const api = (() => {
         try {
             data = text ? JSON.parse(text) : null;
         } catch {}
-        if (status < 200 || status > 299) throw Object.assign(new Error(data?.error || text.trim() || `${status} ${statusText}`), { status });
+        if (status < 200 || status > 299) throw Object.assign(new Error(data?.error || text.trim() || `${status} ${statusText}`), { status, data });
         return data;
+    };
+
+    const checked = (url, status, statusText, text) => {
+        if (status === 401 && !url.startsWith('/api/auth/login')) {
+            app.signedOut();
+            throw Object.assign(new Error('Signed out'), { status });
+        }
+        return parse(status, statusText, text);
     };
 
     const request = async (method, url, body) => {
@@ -26,7 +34,7 @@ const api = (() => {
         } catch {
             throw unreachable();
         }
-        return parse(res.status, res.statusText, await res.text());
+        return checked(url, res.status, res.statusText, await res.text());
     };
 
     const send = (url, form, onProgress) => new Promise((resolve, reject) => {
@@ -35,7 +43,7 @@ const api = (() => {
         xhr.upload.addEventListener('progress', (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : null));
         xhr.addEventListener('load', () => {
             try {
-                resolve(parse(xhr.status, xhr.statusText, xhr.responseText));
+                resolve(checked(url, xhr.status, xhr.statusText, xhr.responseText));
             } catch (err) {
                 reject(err);
             }
@@ -47,9 +55,23 @@ const api = (() => {
     const get = (url) => request('GET', url);
     const post = (url, body) => request('POST', url, body);
     const put = (url, body) => request('PUT', url, body);
-    const del = (url) => request('DELETE', url);
+    const del = (url, body) => request('DELETE', url, body);
 
     return {
+        auth: {
+            setupStatus: () => get('/api/auth/setup'),
+            setup: (token, username, password) => post('/api/auth/setup', { token, username, password }),
+            login: (username, password) => post('/api/auth/login', { username, password }),
+            code: (code) => post('/api/auth/login/code', { code }),
+            me: () => get('/api/auth/me'),
+            logout: () => post('/api/auth/logout'),
+            password: (current, password) => post('/api/auth/password', { current, password }),
+            mfaBegin: () => post('/api/auth/mfa'),
+            mfaEnable: (secret, code) => put('/api/auth/mfa', { secret, code }),
+            mfaRemove: (password) => del('/api/auth/mfa', { password }),
+            log: () => get('/api/auth/log'),
+        },
+
         state: () => get('/api/state'),
         repos: () => get('/api/repos'),
 

@@ -10,6 +10,8 @@ const live = (() => {
         refreshTimer: 0,
         summary: {},
         started: false,
+        on: false,
+        wired: false,
     };
 
     const STATES = {
@@ -54,7 +56,9 @@ const live = (() => {
 
     const open = (cursor) => {
         s.es?.close();
+        s.es = null;
         clearTimeout(s.retryTimer);
+        if (!s.on) return;
         const q = new URLSearchParams();
         if (s.session) q.set('session', s.session);
         if (cursor) q.set('after', cursor);
@@ -91,19 +95,31 @@ const live = (() => {
         }
         es.onerror = () => {
             if (s.es !== es || es.readyState !== EventSource.CLOSED) return;
-            s.retryTimer = setTimeout(() => open(s.lastId), Math.min(15000, 1000 * 2 ** s.retry++));
+            api.auth.me().catch((err) => err).then((err) => {
+                if (s.es !== es || err?.status === 401) return;
+                s.retryTimer = setTimeout(() => open(s.lastId), Math.min(15000, 1000 * 2 ** s.retry++));
+            });
         };
     };
 
     return {
         start() {
+            s.on = true;
             open('');
+            if (s.wired) return;
+            s.wired = true;
             setInterval(() => {
-                if (document.visibilityState === 'visible' && Date.now() - s.heard > 45000) open(s.lastId);
+                if (s.on && document.visibilityState === 'visible' && Date.now() - s.heard > 45000) open(s.lastId);
             }, 5000);
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible') open(s.lastId);
+                if (s.on && document.visibilityState === 'visible') open(s.lastId);
             });
+        },
+
+        stop() {
+            s.on = false;
+            s.started = false;
+            open('');
         },
 
         watch(name, handler) {

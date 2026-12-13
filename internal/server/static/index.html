@@ -37,6 +37,18 @@
         --ctp-surface1: #45475a;  --ctp-surface0: #313244; --ctp-base: #1e1e2e;
         --ctp-mantle: #181825;    --ctp-crust: #11111b;
       }
+      .light {
+        color-scheme: light;
+        --ctp-rosewater: #c06552; --ctp-flamingo: #cc5a5d; --ctp-pink: #cd48ad;
+        --ctp-mauve: #8839ef;     --ctp-red: #d20f39;      --ctp-maroon: #e64553;
+        --ctp-peach: #d75200;     --ctp-yellow: #b46f00;   --ctp-green: #269200;
+        --ctp-teal: #008c93;      --ctp-sky: #0086bb;      --ctp-sapphire: #008a9f;
+        --ctp-blue: #1e66f5;      --ctp-lavender: #5f71f8; --ctp-text: #4c4f69;
+        --ctp-subtext1: #545770;  --ctp-subtext0: #5c5f77; --ctp-overlay2: #6c6f85;
+        --ctp-overlay1: #737689;  --ctp-overlay0: #8c8fa1; --ctp-surface2: #bcc0cc;
+        --ctp-surface1: #ccd0da;  --ctp-surface0: #dce0e8; --ctp-base: #e6e9ef;
+        --ctp-mantle: #eff1f5;    --ctp-crust: #f8f9fb;
+      }
 
       * { scrollbar-width: none; }
       *::-webkit-scrollbar { display: none; }
@@ -229,11 +241,6 @@
     <script src="/static/views/terminal.js"></script>
     <script src="/static/views/project.js"></script>
     <script src="/static/views/settings.js"></script>
-    <script>
-        app.start();
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js');
-        }
-    </script>
+    <script src="/static/views/auth.js"></script>
 </body>
 </html>
