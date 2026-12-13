@@ -73,12 +73,15 @@
             return reader.modules;
         },
 
-        async open(root, src, title) {
+        async open(root, src, title, start = 1) {
             reader.close();
             const seq = reader.seq;
             const container = root.querySelector('[data-reader-container]');
             const loading = root.querySelector('[data-reader-loading]');
             const page = root.querySelector('[data-reader-page]');
+            reader.abort = new AbortController();
+            const { signal } = reader.abort;
+            loading.hidden = false;
             try {
                 const { lib, viewer } = await reader.load();
                 if (seq !== reader.seq) return;
@@ -89,11 +92,11 @@
                 eventBus.on('pagesinit', () => {
                     pdfViewer.currentScaleValue = ui.media.mobile() ? 'page-width' : 'auto';
                     container.scrollTop = 0;
+                    if (start > 1) pdfViewer.currentPageNumber = start;
                     loading.hidden = true;
                 });
                 eventBus.on('pagechanging', ({ pageNumber }) => { if (document.activeElement !== page) page.value = String(pageNumber); });
                 eventBus.on('scalechanging', ({ presetValue }) => reader.renderFit(root, presetValue));
-                reader.abort = new AbortController();
                 new lib.TouchManager({
                     container,
                     isPinchingDisabled: () => !pdfViewer.pdfDocument,
@@ -105,7 +108,7 @@
                         reader.pinch = 1;
                     },
                     onPinchEnd: () => { reader.pinch = 1; },
-                    signal: reader.abort.signal,
+                    signal,
                 });
                 reader.observer = new ResizeObserver(() => {
                     const v = reader.view;
@@ -129,15 +132,15 @@
                 ui.toast(`Failed to open "${title}": ${err.message}`, { tone: 'red', icon: 'circle-alert' });
             }
 
-            page.addEventListener('focus', () => page.select());
-            page.addEventListener('keydown', (e) => { if (e.key === 'Enter') page.blur(); });
+            page.addEventListener('focus', () => page.select(), { signal });
+            page.addEventListener('keydown', (e) => { if (e.key === 'Enter') page.blur(); }, { signal });
             page.addEventListener('change', () => {
                 const v = reader.view;
                 if (!v?.pdfDocument) return;
                 const n = Math.round(Number(page.value));
                 if (n >= 1 && n <= v.pagesCount) v.currentPageNumber = n;
                 page.value = String(v.currentPageNumber);
-            });
+            }, { signal });
         },
 
         renderFit(root, preset) {
@@ -550,7 +553,7 @@
         row?.focus();
     };
 
-    const openFile = async (path, show = true, view = show) => {
+    const openFile = async (path, show = true) => {
         if (!path) {
             S.selected = null;
             S.file = null;
@@ -558,11 +561,9 @@
             renderPaneSwitch();
             return;
         }
-        const kind = S.index.get(path)?.kind;
-        const full = view && (kind === 'pdf' || kind === 'image');
         S.selected = path;
         S.folder = dirname(path);
-        if (show && !full) showPane('file');
+        if (show) showPane('file');
         else renderPaneSwitch();
         expandTo(path);
         markSelected();
@@ -580,8 +581,20 @@
         }
         S.loading = false;
         renderViewer(true);
-        if (full) openViewer();
     };
+
+    const readerTools = (full) => {
+        const tool = (icon, tip, action) => ui.iconButton(icon, { tip, size: 'sm', variant: full ? 'inset' : 'ghost', action });
+        const divider = full ? viewer.divider : '';
+        return `<input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" class="h-8 w-12 rounded-full ${full ? 'bg-surface1' : 'bg-surface0'} text-center text-sm text-text tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px]">
+            <span data-reader-count class="px-1.5 text-xs whitespace-nowrap tabular-nums text-overlay1">/ 0</span>${divider}
+            <span class="flex items-center gap-0.5 ${full ? '' : 'max-sm:hidden'}">${tool('zoom-out', 'Zoom out', 'reader-zoom-out')}${tool('move-horizontal', 'Fit to width', 'reader-fit')}${tool('zoom-in', 'Zoom in', 'reader-zoom-in')}</span>${divider}
+            ${tool('external-link', "Open in the browser's viewer", 'reader-open')}`;
+    };
+
+    const readerBody = (pad) => `
+        <div data-reader-container data-scroll tabindex="-1" class="absolute inset-0 overflow-auto overscroll-contain outline-none"><div class="pdfViewer ${pad}"></div></div>
+        <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-overlay1">${ui.spinner('size-6')}</div>`;
 
     const openViewer = () => {
         const f = S.file;
@@ -591,17 +604,19 @@
             return;
         }
         if (f.kind !== 'pdf') return;
-        const tools = `<input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" class="h-8 w-12 rounded-full bg-surface1 text-center text-sm text-text tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px]">
-            <span data-reader-count class="px-1.5 text-xs tabular-nums text-overlay1">/ 0</span>${viewer.divider}
-            ${ui.iconButton('zoom-out', { tip: 'Zoom out', size: 'sm', variant: 'inset', attrs: 'data-action="reader-zoom-out"' })}
-            ${ui.iconButton('move-horizontal', { tip: 'Fit to width', size: 'sm', variant: 'inset', attrs: 'data-action="reader-fit"' })}
-            ${ui.iconButton('zoom-in', { tip: 'Zoom in', size: 'sm', variant: 'inset', attrs: 'data-action="reader-zoom-in"' })}${viewer.divider}
-            ${ui.iconButton('external-link', { tip: "Open in the browser's viewer", size: 'sm', variant: 'inset', attrs: 'data-action="reader-open"' })}`;
-        const v = viewer.open(`
-            <div data-reader-container data-scroll tabindex="-1" class="absolute inset-0 overflow-auto overscroll-contain outline-none"><div class="pdfViewer pt-16 pb-3"></div></div>
-            <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-overlay1">${ui.spinner('size-6')}</div>
-            ${viewer.bar(f.path, tools, 'reader-close')}`, { onClose: () => reader.close() });
-        reader.open(v.el, f.url, f.path);
+        const cur = S;
+        const at = reader.view?.currentPageNumber;
+        S.reading = true;
+        const v = viewer.open(`${readerBody('pt-16 pb-3')}${viewer.bar(f.path, readerTools(true), 'reader-close')}`, {
+            onClose: () => {
+                const back = reader.view?.currentPageNumber;
+                reader.close();
+                if (S !== cur) return;
+                S.reading = false;
+                if (S.file === f && $('[data-p-content] [data-reader-container]')) reader.open(S.el, f.url, f.path, back);
+            },
+        });
+        reader.open(v.el, f.url, f.path, at);
     };
 
     const crumbs = (path) => {
@@ -651,15 +666,24 @@
         const table = textual && f.kind === 'code' && !!sepOf(f.path);
         const rendered = ((ok && f.kind === 'markdown') || table) && S.mode === 'rendered';
         const modes = f?.kind === 'markdown' ? [['Rendered', 'eye']] : table ? [['Table', 'sheet']] : [];
+        const media = ok && (f.kind === 'image' || f.kind === 'pdf');
         header.innerHTML = `
             <nav data-p-crumbs aria-label="Path" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">${crumbs(S.selected || '')}</nav>
-            <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
+            <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span data-p-meta class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
             ${ok && modes.length ? ui.segmented({ name: 'project-mode', value: S.mode, options: [{ value: 'rendered', label: modes[0][0], icon: modes[0][1], compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
             ${textual && !rendered ? ui.iconButton('wrap-text', { tip: 'Wrap lines', size: 'sm', pressed: wrapLines.on, action: 'project-wrap' }) : ''}
             ${rendered && !table ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
-            ${textual ? ui.iconButton('copy', { tip: 'Copy file contents', action: 'project-copy-file', size: 'sm' }) : ''}`;
+            ${textual ? ui.iconButton('copy', { tip: 'Copy file contents', action: 'project-copy-file', size: 'sm' }) : ''}
+            ${ok && f.kind === 'pdf' ? `<span class="flex shrink-0 items-center gap-0.5">${readerTools(false)}</span>` : ''}
+            ${media ? `<span data-p-full ${f.kind === 'image' ? 'hidden' : ''}>${ui.iconButton('maximize-2', { tip: 'Full screen', size: 'sm', action: 'project-view-open' })}</span>` : ''}`;
         ui.icons(header);
         requestAnimationFrame(fitCrumbs);
+    };
+
+    const fitFull = () => {
+        const img = S?.file?.kind === 'image' && $('[data-p-content] img');
+        const button = img?.naturalWidth && $('[data-p-full]');
+        if (button) button.hidden = img.naturalWidth <= img.clientWidth && img.naturalHeight <= img.clientHeight;
     };
 
     const splitLines = (html) => {
@@ -796,6 +820,7 @@
         const left = prev?.scrollLeft ?? 0;
         const f = S.file;
         S.headings = [];
+        if (!S.reading) reader.close();
         if (!S.selected || !f) {
             content.innerHTML = scroller(ui.empty({ icon: 'file-search', title: S.tree ? 'Nothing selected' : 'Loading files', hint: S.tree ? 'Pick a file from the tree.' : '' }));
         } else if (f.error) {
@@ -811,16 +836,18 @@
                     ui.icons(content);
                 });
             }
-        } else if (f.kind === 'image' || f.kind === 'pdf') {
-            const node = S.index.get(f.path);
-            const [icon, tone] = node ? fileIcon(node) : [f.kind === 'pdf' ? 'file-text' : 'file-image', 'text-overlay1'];
-            content.innerHTML = scroller(notice({
-                icon,
-                tone,
-                title: ui.esc(f.path.split('/').pop()),
-                detail: `<p class="text-sm text-overlay1">${f.kind === 'pdf' ? 'PDF' : 'Image'} · ${fmtSize(f.size || 0)}</p>`,
-                action: ui.button('Open', { icon: 'maximize-2', variant: 'primary', size: 'sm', action: 'project-view-open' }),
-            }));
+        } else if (f.kind === 'image') {
+            content.innerHTML = `<div class="flex min-h-0 flex-1 items-center justify-center p-3"><img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="max-h-full max-w-full object-contain"></div>`;
+            const img = content.querySelector('img');
+            img.addEventListener('load', () => {
+                if (S?.file !== f) return;
+                const meta = $('[data-p-meta]');
+                if (meta && img.naturalWidth) meta.textContent = `${img.naturalWidth} × ${img.naturalHeight} · ${fmtSize(f.size || 0)}`;
+                fitFull();
+            });
+        } else if (f.kind === 'pdf') {
+            content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-base">${readerBody('py-3')}</div>`;
+            if (!S.reading) reader.open(S.el, f.url, f.path);
         } else if (f.kind === 'binary') {
             const node = S.index.get(f.path);
             const [icon] = node ? fileIcon(node) : ['file-box'];
@@ -1006,6 +1033,7 @@
             if (!S || !content.isConnected) return;
             renderOutline();
             spy();
+            fitFull();
         }).observe(content);
         new ResizeObserver(fitCrumbs).observe($('[data-p-viewer-header]'));
     };
@@ -1136,7 +1164,7 @@
         if (S !== cur || !m.selected) return;
         const node = await findNode(m.selected);
         if (S !== cur || !node || node.type === 'dir') return;
-        openFile(m.selected, m.pane === 'file', false);
+        openFile(m.selected, m.pane === 'file');
     };
 
     const remember = () => {
@@ -1157,6 +1185,7 @@
             file: null,
             mode: 'rendered',
             loading: false,
+            reading: false,
             busy: null,
             panels: {},
             drawer: false,
@@ -1724,7 +1753,7 @@
             if (!S.selected) return;
             const node = await findNode(S.selected);
             if (S !== cur) return;
-            if (!node || node.type === 'dir') return openFile(defaultPath(), S.pane === 'file', false);
+            if (!node || node.type === 'dir') return openFile(defaultPath(), S.pane === 'file');
             if (!shown || S.selected !== selected) markSelected();
             try {
                 const f = await api.file(S.name, S.selected);
@@ -1747,6 +1776,7 @@
             clearInterval(poll);
             holds.forEach((release) => release());
             viewer.current?.close();
+            reader.close();
             views.chat.unmount();
             S.sheet?.close();
             S = null;

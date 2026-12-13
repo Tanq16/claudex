@@ -178,25 +178,23 @@ const viewer = {
     open(html, { cls = '', onClose } = {}) {
         viewer.current?.close();
         const el = document.createElement('section');
-        el.className = `fixed inset-0 z-40 bg-base ${cls}`;
+        el.className = `fixed inset-0 z-50 bg-base ${cls}`;
         el.innerHTML = html;
         ui.layer().appendChild(el);
         ui.icons(el);
-        const keys = new AbortController();
         const entry = {
             el,
+            dismissible: true,
             close() {
                 if (viewer.current !== entry) return;
                 viewer.current = null;
-                keys.abort();
+                ui.modal.stack.splice(ui.modal.stack.indexOf(entry), 1);
                 ui.tooltip.hide();
                 el.remove();
                 onClose?.();
             },
         };
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !ui.popover.current && !ui.modal.stack.length) entry.close();
-        }, { capture: true, signal: keys.signal });
+        ui.modal.stack.push(entry);
         viewer.current = entry;
         return entry;
     },
