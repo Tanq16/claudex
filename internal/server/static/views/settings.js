@@ -4,6 +4,7 @@ views.settings = (() => {
         { id: 'defaults', label: 'Defaults', icon: 'sliders-horizontal' },
         { id: 'presets', label: 'Presets', icon: 'package' },
         { id: 'variables', label: 'Variables', icon: 'variable' },
+        { id: 'security', label: 'Security', icon: 'lock-keyhole' },
     ];
 
     const s = {
@@ -15,6 +16,8 @@ views.settings = (() => {
         defaultsError: '',
         usage: null,
         usageError: '',
+        log: null,
+        logError: '',
         dmode: 'keys',
         dquery: '',
         open: new Set(),
@@ -52,18 +55,19 @@ views.settings = (() => {
     const pageHead = () => {
         const c = counts();
         const attention = s.data?.accounts.some((a) => compliance(a).tone !== 'green' || a.unmanaged?.length) || agyAttention();
-        return `<header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
-            <h1 class="font-display text-2xl text-text max-md:hidden">Settings</h1>
-            <nav aria-label="Settings sections" class="inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-mantle p-1 max-md:w-full 3xl:hidden">
+        return `<header class="flex shrink-0 items-center gap-3">
+            <h1 class="mr-auto font-display text-2xl text-text max-md:hidden">Settings</h1>
+            <nav aria-label="Settings sections" class="inline-flex min-w-0 gap-1 overflow-x-auto rounded-full bg-mantle p-1 max-md:flex-1 3xl:hidden">
                 ${sections.map((x) => {
                     const on = x.id === s.section;
                     return `<a href="#/settings/${x.id}" data-action="settings-section" data-section="${x.id}" ${on ? 'aria-current="page"' : `data-tip="${x.label}" data-tip-collapse data-tip-side="bottom"`} class="flex h-8 items-center justify-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-md:flex-1 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}">
-                        ${icon(x.icon, `size-4 ${on ? 'text-mauve' : ''}`)}<span data-label class="${on ? '' : 'max-sm:hidden'}">${x.label}</span>
+                        ${icon(x.icon, `size-4 ${on ? 'text-mauve' : ''}`)}<span data-label class="max-sm:hidden">${x.label}</span>
                         ${x.id === 'accounts' && attention ? '<span data-tip="An account needs attention" class="size-1.5 rounded-full bg-peach"></span>' : ''}
                         ${c[x.id] === undefined ? '' : `<span class="text-xs tabular-nums text-overlay1 max-sm:hidden">${c[x.id]}</span>`}
                     </a>`;
                 }).join('')}
             </nav>
+            ${ui.button('Sign out', { icon: 'log-out', variant: 'ghost', action: 'auth-logout', collapse: true })}
         </header>`;
     };
 
@@ -374,8 +378,43 @@ views.settings = (() => {
         return `<ul class="flex flex-col gap-1">${list.map(variableRow).join('')}</ul>`;
     };
 
+    const logTone = (event) => (event.endsWith('.failure') ? 'red' : /\.(success|completed)$/.test(event) ? 'green' : 'neutral');
+
+    const logRow = (e) => `<li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-3 py-2 hover:bg-surface0/50">
+        ${ui.chip(e.event, { tone: logTone(e.event), mono: true })}
+        <span class="font-mono text-xs text-subtext0">${esc(e.clientIp)}</span>
+        ${e.detail ? `<span class="min-w-0 text-xs text-overlay1 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">${esc(e.detail)}</span>` : ''}
+        <span class="ml-auto shrink-0 text-xs text-overlay1 tabular-nums">${esc(fmt.when(Date.parse(e.time)))}</span>
+    </li>`;
+
+    const accountRow = (tile, title, meta, action) => `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5">
+        ${ui.tile(tile, 'neutral', 'sm')}
+        <div class="min-w-0 flex-1"><p class="text-sm text-text">${title}</p><p class="truncate text-xs text-overlay1">${meta}</p></div>
+        ${action}
+    </li>`;
+
+    const securityBody = () => {
+        const me = app.me;
+        if (!me) return '';
+        const log = s.log === null
+            ? (s.logError ? `<p class="px-3 text-sm text-red">${esc(s.logError)}</p>` : `<div class="flex flex-col gap-2 px-3">${ui.skeleton('h-8 w-full')}${ui.skeleton('h-8 w-2/3')}</div>`)
+            : s.log.length ? `<ul class="flex flex-col gap-0.5">${s.log.map(logRow).join('')}</ul>` : ui.empty({ icon: 'history', title: 'No sign-in activity yet', fill: false });
+        return `<section class="flex flex-col gap-2">
+            ${groupHeader('Account')}
+            <ul class="flex flex-col gap-1">
+                ${accountRow('key-round', 'Password', `Signed in as <span class="font-mono text-subtext0">${esc(me.username)}</span>`, ui.button('Change', { icon: 'pencil', size: 'sm', action: 'auth-password' }))}
+                ${accountRow('smartphone', 'Two-factor', me.mfa ? 'On' : 'Off', me.mfa ? ui.button('Remove', { icon: 'shield-off', size: 'sm', variant: 'danger', action: 'auth-mfa-remove' }) : ui.button('Set up', { icon: 'shield-check', size: 'sm', action: 'auth-mfa-setup' }))}
+            </ul>
+        </section>
+        <section class="flex flex-col gap-2">
+            ${groupHeader('Sign-in activity', s.log?.length)}
+            ${log}
+        </section>`;
+    };
+
     const body = (id) => {
         if (id === 'defaults') return defaultsBody();
+        if (id === 'security') return securityBody();
         if (!s.data && s.error) {
             return ui.empty({ icon: 'circle-alert', title: 'Could not load settings', hint: esc(s.error), action: ui.button('Retry', { icon: 'refresh-cw', action: 'settings-retry' }) });
         }
@@ -383,7 +422,7 @@ views.settings = (() => {
         return { accounts: accountsBody, presets: presetsBody, variables: variablesBody }[id]();
     };
 
-    const panel = (x) => `<section aria-labelledby="settings-${x.id}" class="${x.id === s.section ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col rounded-3xl bg-mantle 3xl:flex">
+    const panel = (x) => `<section aria-labelledby="settings-${x.id}" class="${x.id === s.section ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col rounded-3xl bg-mantle 3xl:flex ${x.id === 'variables' || x.id === 'security' ? '' : '3xl:row-span-2'}">
         <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-4 md:px-6 md:pt-6">
             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-text">${icon(x.icon)}</span>
             <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
@@ -396,7 +435,7 @@ views.settings = (() => {
 
     const view = () => `<section aria-label="Settings" class="flex h-full flex-col gap-4">
         ${pageHead()}
-        <div class="flex min-h-0 flex-1 flex-col gap-4 3xl:grid 3xl:grid-cols-4 3xl:grid-rows-1">${sections.map(panel).join('')}</div>
+        <div class="flex min-h-0 flex-1 flex-col gap-4 3xl:grid 3xl:grid-cols-4 3xl:grid-rows-2">${sections.map(panel).join('')}</div>
     </section>`;
 
     const render = () => {
@@ -449,6 +488,24 @@ views.settings = (() => {
 
     const load = () => Promise.all([loadSettings(), loadDefaults()]);
 
+    const loadLog = async () => {
+        try {
+            s.log = await api.auth.log();
+            s.logError = '';
+        } catch (err) {
+            s.logError = err.message;
+        }
+        render();
+    };
+
+    const reloadMe = async () => {
+        try {
+            app.me = await api.auth.me();
+        } catch {}
+        render();
+        loadLog();
+    };
+
     const loadUsage = async (refresh = false) => {
         if (busy('usage')) return;
         s.pending.add('usage');
@@ -485,6 +542,7 @@ views.settings = (() => {
         history.pushState(null, '', `#/settings/${next}`);
         render();
         if (next === 'accounts') loadUsage();
+        if (next === 'security') loadLog();
     };
 
     const track = async () => {
@@ -1005,6 +1063,139 @@ views.settings = (() => {
         if (res.ok) s.revealed.delete(name);
     });
 
+    const accountModal = ({ id, title, icon, tone = 'mauve', subtitle = '', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, fallback, send, done }) => {
+        let saving = false;
+        const m = ui.modal.open({ title, icon, tone, subtitle, size: 'sm', body: `<form id="${id}" novalidate class="flex flex-col gap-4 pt-1">${before}${fields}</form>`, footer: ' ' });
+        const form = m.el.querySelector('form');
+        const footer = m.el.querySelector('[data-modal-footer]');
+        const get = (name) => form.querySelector(`[data-name="${name}"]`);
+        const renderFooter = () => {
+            footer.innerHTML = `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}
+                ${ui.button(saving ? verb : submit, { icon: saving ? 'loader-circle' : submitIcon, spin: saving, disabled: saving, variant, type: 'submit', attrs: `form="${id}"` })}`;
+            ui.icons(footer);
+            ui.cursor.resolveAt();
+        };
+        renderFooter();
+        footer.addEventListener('click', (e) => {
+            if (e.target.closest('[data-close]')) m.close();
+        });
+        form.addEventListener('input', (e) => {
+            if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target);
+        });
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (saving) return;
+            saving = true;
+            renderFooter();
+            ui.cursor.busy(true);
+            try {
+                await send(get);
+                m.close();
+                done();
+            } catch (err) {
+                const input = get(err.field || fieldOf[err.data?.field] || fallback);
+                if (input?.isConnected) {
+                    ui.invalid(input, err.message);
+                    input.focus();
+                }
+            } finally {
+                ui.cursor.busy(false);
+                saving = false;
+                if (m.el.isConnected) renderFooter();
+            }
+        });
+        if (!ui.media.mobile()) form.querySelector('input:not([hidden])')?.focus();
+        return m;
+    };
+
+    const username = () => `<input type="text" name="username" autocomplete="username" value="${esc(app.me?.username)}" hidden>`;
+
+    ui.on('auth-password', () => accountModal({
+        id: 'auth-password-form',
+        title: 'Change password',
+        icon: 'key-round',
+        subtitle: 'Signs out your other devices',
+        before: username(),
+        fields: `${ui.field('Current password', ui.input({ name: 'pw-current', type: 'password', autocomplete: 'current-password' }))}
+            ${ui.field('New password', ui.input({ name: 'pw-new', type: 'password', autocomplete: 'new-password' }), { hint: 'At least 12 characters' })}
+            ${ui.field('Confirm new password', ui.input({ name: 'pw-confirm', type: 'password', autocomplete: 'new-password' }))}`,
+        submit: 'Change password',
+        verb: 'Changing',
+        submitIcon: 'check',
+        fieldOf: { current: 'pw-current', password: 'pw-new' },
+        fallback: 'pw-current',
+        send: async (get) => {
+            if (get('pw-new').value !== get('pw-confirm').value) throw Object.assign(new Error('The passwords do not match'), { field: 'pw-confirm' });
+            await api.auth.password(get('pw-current').value, get('pw-new').value);
+        },
+        done: () => {
+            ui.toast('Password changed', { tone: 'green', icon: 'circle-check' });
+            loadLog();
+        },
+    }));
+
+    ui.on('auth-mfa-setup', async () => {
+        let begin;
+        try {
+            begin = await api.auth.mfaBegin();
+        } catch (err) {
+            if (err.status !== 401) ui.toast(`Two-factor setup failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            return;
+        }
+        const m = accountModal({
+            id: 'auth-mfa-form',
+            title: 'Set up two-factor',
+            icon: 'smartphone',
+            subtitle: 'Scan the code with an authenticator app',
+            before: `<div data-qr class="light mx-auto size-52 shrink-0 rounded-3xl bg-crust p-1 text-text"></div>
+                <div class="${ui.cls.well} flex items-center gap-2 p-1 pl-4"><code class="min-w-0 flex-1 font-mono text-sm break-all text-text select-all">${esc(begin.secret.match(/.{1,4}/g).join(' '))}</code>${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'auth-copy-secret', attrs: `data-copy="${esc(begin.secret)}"` })}</div>`,
+            fields: ui.field('Code', ui.input({ name: 'mfa-code', mono: true, autocomplete: 'one-time-code', placeholder: '000000', attrs: 'inputmode="numeric" maxlength="6"' })),
+            submit: 'Turn on',
+            verb: 'Turning on',
+            submitIcon: 'shield-check',
+            fallback: 'mfa-code',
+            send: (get) => api.auth.mfaEnable(begin.secret, get('mfa-code').value),
+            done: () => {
+                ui.toast('Two-factor is on', { tone: 'green', icon: 'shield-check' });
+                reloadMe();
+            },
+        });
+        ui.qr.render(m.el.querySelector('[data-qr]'), begin.uri);
+    });
+
+    ui.on('auth-mfa-remove', () => accountModal({
+        id: 'auth-mfa-remove-form',
+        title: 'Remove two-factor',
+        icon: 'shield-off',
+        tone: 'red',
+        before: username(),
+        fields: ui.field('Password', ui.input({ name: 'mfa-password', type: 'password', autocomplete: 'current-password' })),
+        submit: 'Remove',
+        verb: 'Removing',
+        submitIcon: 'shield-off',
+        variant: 'danger',
+        fallback: 'mfa-password',
+        send: (get) => api.auth.mfaRemove(get('mfa-password').value),
+        done: () => {
+            ui.toast('Two-factor is off', { tone: 'green', icon: 'circle-check' });
+            reloadMe();
+        },
+    }));
+
+    ui.on('auth-copy-secret', (b) => ui.copy(b.dataset.copy, b));
+
+    ui.on('auth-logout', async () => {
+        try {
+            await api.auth.logout();
+        } catch (err) {
+            if (err.status !== 401) {
+                ui.toast(`Sign out failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+                return;
+            }
+        }
+        app.signedOut({ remember: false });
+    });
+
     return {
         mount(el, params) {
             s.el = el;
@@ -1056,7 +1247,9 @@ views.settings = (() => {
             s.listeners.forEach(([type, fn]) => el.addEventListener(type, fn));
             render();
             update();
-            if (s.section === 'accounts' || matchMedia('(min-width: 120rem)').matches) loadUsage();
+            const wide = matchMedia('(min-width: 120rem)').matches;
+            if (s.section === 'accounts' || wide) loadUsage();
+            if (s.section === 'security' || wide) loadLog();
         },
 
         update,

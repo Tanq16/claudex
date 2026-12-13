@@ -25,6 +25,7 @@ import (
 
 	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/attached"
+	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/state"
@@ -40,6 +41,7 @@ const (
 	maxPromptBody = 32 << 20
 	maxUploadBody = 1 << 30
 	gzipMin       = 1 << 10
+	csp           = "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 
 type Config struct {
@@ -54,6 +56,7 @@ type Config struct {
 
 type Server struct {
 	cfg            Config
+	auth           *auth.Auth
 	ctx            context.Context
 	cancel         context.CancelFunc
 	ln             net.Listener
@@ -77,9 +80,9 @@ type Server struct {
 	restart        chan string
 }
 
-func New(cfg Config) *Server {
+func New(cfg Config, a *auth.Auth) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Server{cfg: cfg, ctx: ctx, cancel: cancel, mux: http.NewServeMux(), updater: update.New(cfg.Version), restart: make(chan string, 1)}
+	return &Server{cfg: cfg, auth: a, ctx: ctx, cancel: cancel, mux: http.NewServeMux(), updater: update.New(cfg.Version), restart: make(chan string, 1)}
 }
 
 func (s *Server) Setup() (err error) {
@@ -140,6 +143,7 @@ func (s *Server) Setup() (err error) {
 	if err := s.resumeAttached(); err != nil {
 		return err
 	}
+	go s.auth.Sweep(s.ctx)
 	go func() {
 		prune := time.Tick(24 * time.Hour)
 		for {
@@ -156,77 +160,89 @@ func (s *Server) Setup() (err error) {
 		}
 	}()
 
-	s.mux.HandleFunc("GET /static/", s.handleStatic)
-	s.mux.HandleFunc("GET /sw.js", s.handleServiceWorker)
+	s.route("GET /static/", auth.Public, s.handleStatic)
+	s.route("GET /sw.js", auth.Public, s.handleServiceWorker)
 
-	s.mux.HandleFunc("GET /api/state", s.api(s.handleState))
-	s.mux.HandleFunc("GET /api/repos", s.api(s.handleRepos))
+	s.route("GET /api/auth/setup", auth.Public, s.auth.HandleSetupStatus)
+	s.route("POST /api/auth/setup", auth.Public, s.auth.HandleSetup)
+	s.route("POST /api/auth/login", auth.Public, s.auth.HandleLogin)
+	s.route("POST /api/auth/login/code", auth.Public, s.auth.HandleLoginCode)
+	s.route("GET /api/auth/me", auth.Account, s.auth.HandleMe)
+	s.route("POST /api/auth/logout", auth.Account, s.auth.HandleLogout)
+	s.route("POST /api/auth/password", auth.Account, s.auth.HandlePassword)
+	s.route("POST /api/auth/mfa", auth.Account, s.auth.HandleMFABegin)
+	s.route("PUT /api/auth/mfa", auth.Account, s.auth.HandleMFAEnable)
+	s.route("DELETE /api/auth/mfa", auth.Account, s.auth.HandleMFARemove)
+	s.route("GET /api/auth/log", auth.Account, s.auth.HandleLog)
 
-	s.mux.HandleFunc("POST /api/sessions", s.api(s.handleStart))
-	s.mux.HandleFunc("POST /api/projects/{name}/stop", s.api(s.handleStop))
-	s.mux.HandleFunc("POST /api/projects/{name}/restart", s.api(s.handleRestart))
-	s.mux.HandleFunc("PUT /api/projects/{name}/connectors", s.api(s.handleSetConnectors))
+	s.route("GET /api/state", auth.Account, s.api(s.handleState))
+	s.route("GET /api/repos", auth.Account, s.api(s.handleRepos))
 
-	s.mux.HandleFunc("POST /api/projects/{name}/clean", s.api(s.handleClean))
-	s.mux.HandleFunc("GET /api/projects/{name}/presets", s.api(s.handlePresetStatus))
-	s.mux.HandleFunc("PUT /api/projects/{name}/presets", s.api(s.handleApplyPresets))
+	s.route("POST /api/sessions", auth.Account, s.api(s.handleStart))
+	s.route("POST /api/projects/{name}/stop", auth.Account, s.api(s.handleStop))
+	s.route("POST /api/projects/{name}/restart", auth.Account, s.api(s.handleRestart))
+	s.route("PUT /api/projects/{name}/connectors", auth.Account, s.api(s.handleSetConnectors))
 
-	s.mux.HandleFunc("GET /api/events", s.handleEvents)
-	s.mux.HandleFunc("GET /api/images/{file}", s.handleImage)
-	s.mux.HandleFunc("GET /api/projects/{name}/history", s.api(s.handleHistory))
-	s.mux.HandleFunc("POST /api/projects/{name}/shell", s.api(s.handleShell))
-	s.mux.HandleFunc("POST /api/projects/{name}/prompt", s.api(s.handlePrompt))
-	s.mux.HandleFunc("POST /api/projects/{name}/approvals/{id}", s.api(s.handleAnswer))
-	s.mux.HandleFunc("POST /api/projects/{name}/interrupt", s.api(s.handleInterrupt))
-	s.mux.HandleFunc("POST /api/projects/{name}/tasks/{task}/stop", s.api(s.handleStopTask))
-	s.mux.HandleFunc("GET /api/projects/{name}/tasks/{task}/output", s.api(s.handleTaskOutput))
-	s.mux.HandleFunc("PUT /api/projects/{name}/model", s.api(s.handleSetting((*attached.Session).SetModel, "model")))
-	s.mux.HandleFunc("PUT /api/projects/{name}/effort", s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
-	s.mux.HandleFunc("PUT /api/projects/{name}/permission-mode", s.api(s.handlePermissionMode))
-	s.mux.HandleFunc("PUT /api/projects/{name}/schedule", s.api(s.handleSetSchedule))
-	s.mux.HandleFunc("POST /api/projects/{name}/schedule/pause", s.api(s.handleSchedule((*attached.Session).PauseSchedule)))
-	s.mux.HandleFunc("POST /api/projects/{name}/schedule/resume", s.api(s.handleSchedule((*attached.Session).ResumeSchedule)))
-	s.mux.HandleFunc("DELETE /api/projects/{name}/schedule", s.api(s.handleSchedule((*attached.Session).StopSchedule)))
-	s.mux.HandleFunc("POST /api/projects/{name}/later", s.api(s.handleAddLater))
-	s.mux.HandleFunc("POST /api/projects/{name}/later/{id}/send", s.api(s.handleLater((*attached.Session).SendLaterNow)))
-	s.mux.HandleFunc("DELETE /api/projects/{name}/later/{id}", s.api(s.handleLater((*attached.Session).RemoveLater)))
+	s.route("POST /api/projects/{name}/clean", auth.Account, s.api(s.handleClean))
+	s.route("GET /api/projects/{name}/presets", auth.Account, s.api(s.handlePresetStatus))
+	s.route("PUT /api/projects/{name}/presets", auth.Account, s.api(s.handleApplyPresets))
 
-	s.mux.HandleFunc("GET /api/projects/{name}/tree", s.api(s.handleTree))
-	s.mux.HandleFunc("GET /api/projects/{name}/git", s.api(s.handleGit))
-	s.mux.HandleFunc("GET /api/projects/{name}/file", s.api(s.handleFile))
-	s.mux.HandleFunc("GET /api/projects/{name}/raw", s.handleRaw)
-	s.mux.HandleFunc("POST /api/projects/{name}/files", s.api(s.handleCreateFile))
-	s.mux.HandleFunc("POST /api/projects/{name}/upload", s.api(s.handleUpload))
+	s.route("GET /api/events", auth.Account, s.handleEvents)
+	s.route("GET /api/images/{file}", auth.Account, s.handleImage)
+	s.route("GET /api/projects/{name}/history", auth.Account, s.api(s.handleHistory))
+	s.route("POST /api/projects/{name}/shell", auth.Account, s.api(s.handleShell))
+	s.route("POST /api/projects/{name}/prompt", auth.Account, s.api(s.handlePrompt))
+	s.route("POST /api/projects/{name}/approvals/{id}", auth.Account, s.api(s.handleAnswer))
+	s.route("POST /api/projects/{name}/interrupt", auth.Account, s.api(s.handleInterrupt))
+	s.route("POST /api/projects/{name}/tasks/{task}/stop", auth.Account, s.api(s.handleStopTask))
+	s.route("GET /api/projects/{name}/tasks/{task}/output", auth.Account, s.api(s.handleTaskOutput))
+	s.route("PUT /api/projects/{name}/model", auth.Account, s.api(s.handleSetting((*attached.Session).SetModel, "model")))
+	s.route("PUT /api/projects/{name}/effort", auth.Account, s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
+	s.route("PUT /api/projects/{name}/permission-mode", auth.Account, s.api(s.handlePermissionMode))
+	s.route("PUT /api/projects/{name}/schedule", auth.Account, s.api(s.handleSetSchedule))
+	s.route("POST /api/projects/{name}/schedule/pause", auth.Account, s.api(s.handleSchedule((*attached.Session).PauseSchedule)))
+	s.route("POST /api/projects/{name}/schedule/resume", auth.Account, s.api(s.handleSchedule((*attached.Session).ResumeSchedule)))
+	s.route("DELETE /api/projects/{name}/schedule", auth.Account, s.api(s.handleSchedule((*attached.Session).StopSchedule)))
+	s.route("POST /api/projects/{name}/later", auth.Account, s.api(s.handleAddLater))
+	s.route("POST /api/projects/{name}/later/{id}/send", auth.Account, s.api(s.handleLater((*attached.Session).SendLaterNow)))
+	s.route("DELETE /api/projects/{name}/later/{id}", auth.Account, s.api(s.handleLater((*attached.Session).RemoveLater)))
 
-	s.mux.HandleFunc("GET /api/terminal", s.handleTerminal)
-	s.mux.HandleFunc("GET /api/machine", s.api(s.handleMachine))
-	s.mux.HandleFunc("GET /api/version", s.api(s.handleVersion))
-	s.mux.HandleFunc("GET /api/update", s.api(s.handleCheckUpdate))
-	s.mux.HandleFunc("POST /api/update", s.handleUpdate)
-	s.mux.HandleFunc("GET /api/agy/models", s.api(s.handleAgyModels))
-	s.mux.HandleFunc("POST /api/agy/apply-defaults", s.api(s.handleAgyApplyDefaults))
-	s.mux.HandleFunc("GET /api/settings", s.api(s.handleSettings))
-	s.mux.HandleFunc("GET /api/usage", s.api(s.handleUsage))
-	s.mux.HandleFunc("POST /api/accounts/apply-defaults", s.api(s.handleApplyDefaults))
-	s.mux.HandleFunc("POST /api/accounts/adopt", s.api(s.handleAdoptKey))
-	s.mux.HandleFunc("POST /api/accounts/remove-key", s.api(s.handleRemoveKey))
-	s.mux.HandleFunc("POST /api/accounts/clear-globals", s.api(s.handleClearGlobals))
-	s.mux.HandleFunc("POST /api/agy/clear-globals", s.api(s.handleAgyClearGlobals))
-	s.mux.HandleFunc("GET /api/defaults", s.api(s.handleDefaults))
-	s.mux.HandleFunc("PUT /api/defaults", s.api(s.handleSetDefault))
-	s.mux.HandleFunc("PUT /api/defaults/document", s.api(s.handleReplaceDefaults))
-	s.mux.HandleFunc("DELETE /api/defaults", s.api(s.handleResetDefault))
-	s.mux.HandleFunc("POST /api/defaults/refresh", s.api(s.handleRefreshSchema))
-	s.mux.HandleFunc("POST /api/presets/remote", s.api(s.handleAddRemotePreset))
-	s.mux.HandleFunc("POST /api/presets/remote/update", s.api(s.handleUpdateRemotePreset))
-	s.mux.HandleFunc("POST /api/presets/remote/remove", s.api(s.handleRemoveRemotePreset))
-	s.mux.HandleFunc("PUT /api/variables", s.api(s.handleSaveVariable))
-	s.mux.HandleFunc("DELETE /api/variables/{name}", s.api(s.handleDeleteVariable))
+	s.route("GET /api/projects/{name}/tree", auth.Account, s.api(s.handleTree))
+	s.route("GET /api/projects/{name}/git", auth.Account, s.api(s.handleGit))
+	s.route("GET /api/projects/{name}/file", auth.Account, s.api(s.handleFile))
+	s.route("GET /api/projects/{name}/raw", auth.Account, s.handleRaw)
+	s.route("POST /api/projects/{name}/files", auth.Account, s.api(s.handleCreateFile))
+	s.route("POST /api/projects/{name}/upload", auth.Account, s.api(s.handleUpload))
 
-	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+	s.route("GET /api/terminal", auth.Account, s.handleTerminal)
+	s.route("GET /api/machine", auth.Account, s.api(s.handleMachine))
+	s.route("GET /api/version", auth.Account, s.api(s.handleVersion))
+	s.route("GET /api/update", auth.Account, s.api(s.handleCheckUpdate))
+	s.route("POST /api/update", auth.Account, s.handleUpdate)
+	s.route("GET /api/agy/models", auth.Account, s.api(s.handleAgyModels))
+	s.route("POST /api/agy/apply-defaults", auth.Account, s.api(s.handleAgyApplyDefaults))
+	s.route("GET /api/settings", auth.Account, s.api(s.handleSettings))
+	s.route("GET /api/usage", auth.Account, s.api(s.handleUsage))
+	s.route("POST /api/accounts/apply-defaults", auth.Account, s.api(s.handleApplyDefaults))
+	s.route("POST /api/accounts/adopt", auth.Account, s.api(s.handleAdoptKey))
+	s.route("POST /api/accounts/remove-key", auth.Account, s.api(s.handleRemoveKey))
+	s.route("POST /api/accounts/clear-globals", auth.Account, s.api(s.handleClearGlobals))
+	s.route("POST /api/agy/clear-globals", auth.Account, s.api(s.handleAgyClearGlobals))
+	s.route("GET /api/defaults", auth.Account, s.api(s.handleDefaults))
+	s.route("PUT /api/defaults", auth.Account, s.api(s.handleSetDefault))
+	s.route("PUT /api/defaults/document", auth.Account, s.api(s.handleReplaceDefaults))
+	s.route("DELETE /api/defaults", auth.Account, s.api(s.handleResetDefault))
+	s.route("POST /api/defaults/refresh", auth.Account, s.api(s.handleRefreshSchema))
+	s.route("POST /api/presets/remote", auth.Account, s.api(s.handleAddRemotePreset))
+	s.route("POST /api/presets/remote/update", auth.Account, s.api(s.handleUpdateRemotePreset))
+	s.route("POST /api/presets/remote/remove", auth.Account, s.api(s.handleRemoveRemotePreset))
+	s.route("PUT /api/variables", auth.Account, s.api(s.handleSaveVariable))
+	s.route("DELETE /api/variables/{name}", auth.Account, s.api(s.handleDeleteVariable))
+
+	s.route("/api/", auth.Account, func(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 		writeError(w, http.StatusNotFound, "no such API route: "+r.Method+" "+r.URL.Path)
 	})
-	s.mux.HandleFunc("/", s.handleIndex)
+	s.route("/", auth.Public, s.handleIndex)
 	return nil
 }
 
@@ -249,7 +265,7 @@ func (s *Server) lockConfig() error {
 func (s *Server) Run() (string, error) {
 	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
-		Handler:           http.NewCrossOriginProtection().Handler(s.mux),
+		Handler:           withHeaders(http.NewCrossOriginProtection().Handler(s.mux)),
 		BaseContext:       func(net.Listener) context.Context { return s.ctx },
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -283,7 +299,28 @@ func (s *Server) Run() (string, error) {
 	}
 }
 
-func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+func (s *Server) route(pattern string, lvl auth.Level, h auth.Handler) {
+	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		acc, status := s.auth.Check(r, lvl)
+		if status != 0 {
+			writeError(w, status, http.StatusText(status))
+			return
+		}
+		h(w, r, acc)
+	})
+}
+
+func withHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 	data, err := staticFiles.ReadFile("static/index.html")
 	if err != nil {
 		http.Error(w, "Not found", http.StatusNotFound)
@@ -293,7 +330,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
-func (s *Server) handleServiceWorker(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleServiceWorker(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 	w.Header().Set("Content-Type", "text/javascript")
 	http.ServeFileFS(w, r, staticFiles, "static/sw.js")
 }
@@ -335,8 +372,8 @@ func statusOf(err error) int {
 	return http.StatusInternalServerError
 }
 
-func (s *Server) api(fn func(r *http.Request) (any, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func (s *Server) api(fn func(r *http.Request) (any, error)) auth.Handler {
+	return func(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 		v, err := fn(r)
 		if err != nil {
 			status := statusOf(err)

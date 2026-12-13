@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/update"
 )
 
@@ -56,7 +57,7 @@ func (s *Server) handleCheckUpdate(r *http.Request) (any, error) {
 	return v, nil
 }
 
-func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 	var req struct {
 		Tag string `json:"tag"`
 	}

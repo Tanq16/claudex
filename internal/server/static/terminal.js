@@ -144,11 +144,13 @@ const term = {
             else if (msg.t === 'exited') term.ended(msg.epoch);
             else if (msg.t === 'error') ui.toast(msg.msg, { tone: 'red', icon: 'circle-alert' });
         });
-        ws.addEventListener('close', () => {
+        ws.addEventListener('close', (e) => {
             clearInterval(beat);
-            if (term.ws !== ws) return;
-            term.ws = null;
-            if (term.alive) term.ended(term.epoch);
+            if (term.ws === ws) {
+                term.ws = null;
+                if (term.alive) term.ended(term.epoch);
+            }
+            if (e.code === 4401) app.signedOut();
         });
     },
 

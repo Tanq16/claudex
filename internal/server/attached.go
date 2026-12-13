@@ -19,6 +19,7 @@ import (
 
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/attached"
+	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/convo"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
@@ -347,7 +348,7 @@ func (s *Server) restartWithMode(name, mode string) error {
 	return s.startAttached(name, dir, p, true)
 }
 
-func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleImage(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 	name := r.PathValue("file")
 	path, ok := s.images.Path(name)
 	if !ok {
@@ -400,7 +401,10 @@ func (sw *sseWriter) open(sub *attached.Subscription) {
 	}
 }
 
-func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, a auth.Access) {
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	defer s.auth.Track(a, cancel)()
 	name := r.URL.Query().Get("session")
 	if name != "" {
 		if _, err := s.dirOf(name); err != nil {
@@ -435,7 +439,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			live = sub.Live
 		}
 		select {
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			return
 		case <-beat:
 			sw.event("", "ping", []byte("{}"))
