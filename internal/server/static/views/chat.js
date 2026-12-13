@@ -287,7 +287,8 @@ views.chat = (() => {
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
         C.resize = new ResizeObserver(() => {
-            if (C?.stick && !nearBottom()) scrollDown();
+            const s = C?.scroller;
+            if (C?.stick && s.scrollHeight - s.scrollTop - s.clientHeight > 1) scrollDown();
             jump();
         });
         C.resize.observe(C.scroller);
