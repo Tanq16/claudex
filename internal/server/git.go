@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-const prTimeout = 10 * time.Second
+const (
+	prTimeout  = 10 * time.Second
+	prCacheFor = 60 * time.Second
+)
 
 var passingChecks = []string{"SUCCESS", "NEUTRAL", "SKIPPED"}
 
@@ -20,6 +23,12 @@ type gitStatus struct {
 	Branch   string       `json:"branch,omitzero"`
 	Detached bool         `json:"detached,omitzero"`
 	PR       *pullRequest `json:"pr,omitzero"`
+}
+
+type cachedPR struct {
+	branch string
+	pr     *pullRequest
+	at     time.Time
 }
 
 type checkCounts struct {
@@ -48,7 +57,7 @@ func (s *Server) handleGit(r *http.Request) (any, error) {
 		return g, nil
 	}
 	if g.Branch = strings.TrimSpace(string(out)); g.Branch != "" {
-		g.PR = pullRequestOf(r.Context(), dir)
+		g.PR = s.pullRequest(r.Context(), dir, g.Branch, r.URL.Query().Has("latest"))
 		return g, nil
 	}
 	if out, err := exec.CommandContext(r.Context(), "git", "-C", dir, "rev-parse", "--short", "HEAD").Output(); err == nil {
@@ -103,6 +112,22 @@ func uncommittedChanges(ctx context.Context, dir string) (map[string]string, []s
 		}
 	}
 	return changes, deleted
+}
+
+func (s *Server) pullRequest(ctx context.Context, dir, branch string, latest bool) *pullRequest {
+	s.prMu.Lock()
+	c, ok := s.prs[dir]
+	s.prMu.Unlock()
+	if ok && !latest && c.branch == branch && time.Since(c.at) < prCacheFor {
+		return c.pr
+	}
+	pr := pullRequestOf(ctx, dir)
+	if ctx.Err() == nil {
+		s.prMu.Lock()
+		s.prs[dir] = cachedPR{branch: branch, pr: pr, at: time.Now()}
+		s.prMu.Unlock()
+	}
+	return pr
 }
 
 func pullRequestOf(ctx context.Context, dir string) *pullRequest {

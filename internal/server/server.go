@@ -75,6 +75,8 @@ type Server struct {
 	agyFetched     time.Time
 	usageMu        sync.Mutex
 	usage          *usageView
+	prMu           sync.Mutex
+	prs            map[string]cachedPR
 	updater        *update.Client
 	updating       atomic.Bool
 	restart        chan string
@@ -82,7 +84,7 @@ type Server struct {
 
 func New(cfg Config, a *auth.Auth) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Server{cfg: cfg, auth: a, ctx: ctx, cancel: cancel, mux: http.NewServeMux(), updater: update.New(cfg.Version), restart: make(chan string, 1)}
+	return &Server{cfg: cfg, auth: a, ctx: ctx, cancel: cancel, mux: http.NewServeMux(), prs: map[string]cachedPR{}, updater: update.New(cfg.Version), restart: make(chan string, 1)}
 }
 
 func (s *Server) Setup() (err error) {

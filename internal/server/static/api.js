@@ -108,7 +108,7 @@ const api = (() => {
         removeLater: (name, id) => del(`${project(name)}/later/${enc(id)}`),
 
         tree: (name, path = '') => get(`${project(name)}/tree${path ? `?path=${enc(path)}` : ''}`),
-        git: (name) => get(`${project(name)}/git`),
+        git: (name, latest = false) => get(`${project(name)}/git${latest ? '?latest=1' : ''}`),
         file: (name, path) => get(`${project(name)}/file?path=${enc(path)}`),
         rawUrl: (name, path) => `${project(name)}/raw?path=${enc(path)}`,
         createFile: (name, path, content) => post(`${project(name)}/files`, { path, content }),

@@ -968,27 +968,32 @@
         ui.cursor.resolveAt();
     };
 
-    const loadGit = async () => {
+    const loadGit = async (latest = false) => {
         const cur = S;
         try {
-            const g = await api.git(S.name);
+            const g = await api.git(S.name, latest);
             if (S !== cur) return;
             S.git = g;
             renderGit();
         } catch {}
     };
 
-    const refreshSoon = async () => {
+    const treeSoon = () => {
         const cur = S;
-        if (cur.refreshing) {
-            cur.refreshAgain = true;
-            return;
-        }
-        cur.refreshing = true;
-        cur.refreshAgain = false;
-        await Promise.all([loadGit(), loadTree(), new Promise((r) => setTimeout(r, 2000))]);
-        cur.refreshing = false;
-        if (cur.refreshAgain && S === cur) refreshSoon();
+        if (cur.treeTimer) return;
+        cur.treeTimer = setTimeout(() => {
+            cur.treeTimer = 0;
+            cur.treeAt = Date.now();
+            if (S === cur) loadTree();
+        }, Math.max(0, cur.treeAt + 10000 - Date.now()));
+    };
+
+    const turnEnded = () => {
+        clearTimeout(S.treeTimer);
+        S.treeTimer = 0;
+        S.treeAt = Date.now();
+        loadTree();
+        loadGit(true);
     };
 
     const setDrawer = (open) => {
@@ -1032,7 +1037,7 @@
     };
 
     const mountCenter = () => {
-        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon }, S.restore?.chat);
+        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: turnEnded, onFileChange: treeSoon }, S.restore?.chat);
         renderPaneSwitch();
         const content = $('[data-p-content]');
         content.addEventListener('click', markdownLinks);
@@ -1202,8 +1207,8 @@
             pane: 'chat',
             git: null,
             treeSeq: 0,
-            refreshing: false,
-            refreshAgain: false,
+            treeTimer: 0,
+            treeAt: 0,
             restore: m ?? null,
         };
     };
@@ -1708,7 +1713,7 @@
             S = fresh(el, params[0] || '');
             poll = setInterval(() => {
                 if (document.visibilityState !== 'visible') return;
-                loadGit();
+                loadGit(true);
             }, 60000);
             document.addEventListener('dragenter', onDragEnter);
             document.addEventListener('dragover', onDragOver);
