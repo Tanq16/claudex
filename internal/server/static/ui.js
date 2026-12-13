@@ -1,13 +1,38 @@
 const ui = {
     actions: {},
     selectOptions: {},
+    loaded: {},
 
     esc(value) {
         return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     },
 
     icons(root = document) {
-        lucide.createIcons({ root });
+        root.querySelectorAll('i[data-icon]').forEach((i) => {
+            const svg = ICONS[i.dataset.icon];
+            if (!svg) return console.warn(`icon ${i.dataset.icon} is missing from the Makefile's icon lists`);
+            const t = document.createElement('template');
+            t.innerHTML = svg;
+            const el = t.content.firstElementChild;
+            for (const { name, value } of i.attributes) if (name !== 'data-icon') el.setAttribute(name, value);
+            el.setAttribute('aria-hidden', 'true');
+            i.replaceWith(el);
+        });
+    },
+
+    load(...files) {
+        return Promise.all(files.map((src) => (ui.loaded[src] ??= new Promise((resolve, reject) => {
+            const tag = src.endsWith('.css')
+                ? Object.assign(document.createElement('link'), { rel: 'stylesheet', href: src })
+                : Object.assign(document.createElement('script'), { src });
+            tag.onload = resolve;
+            tag.onerror = () => {
+                delete ui.loaded[src];
+                tag.remove();
+                reject(new Error(`${src} did not load`));
+            };
+            document.head.append(tag);
+        }))));
     },
 
     on(name, fn) {
@@ -146,7 +171,7 @@ const ui = {
             const input = control.closest('.relative').querySelector('input');
             const show = input.type === 'password';
             input.type = show ? 'text' : 'password';
-            control.innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}" class="size-4"></i>`;
+            control.innerHTML = `<i data-icon="${show ? 'eye-off' : 'eye'}" class="size-4"></i>`;
             control.dataset.tip = show ? 'Hide' : 'Show';
             ui.icons(control);
         }
@@ -178,7 +203,7 @@ const ui = {
         };
         const sizes = { sm: 'h-8 px-3 text-xs gap-1.5', md: 'h-10 px-4 text-sm gap-2', lg: 'h-12 px-6 text-sm gap-2' };
         const iconSize = size === 'sm' ? 'size-3.5' : 'size-4';
-        const i = (name, extra = '') => `<i data-lucide="${name}" class="${iconSize} shrink-0 ${extra}"></i>`;
+        const i = (name, extra = '') => `<i data-icon="${name}" class="${iconSize} shrink-0 ${extra}"></i>`;
         const labelHtml = collapse ? `<span data-label class="max-sm:hidden">${ui.esc(label)}</span>` : `<span>${ui.esc(label)}</span>`;
         const tipText = tip || (collapse ? label : '');
         const tipAttrs = `data-tip="${ui.esc(tipText)}" ${tip ? '' : 'data-tip-collapse'}`;
@@ -196,12 +221,12 @@ const ui = {
             danger: 'text-red hover:bg-red/15',
         };
         const sizes = { sm: 'size-8', md: 'size-10' };
-        const btn = `<button type="button" aria-label="${ui.esc(tip)}" ${disabled ? '' : `data-tip="${ui.esc(tip)}"`} ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} class="inline-flex shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}><i data-lucide="${icon}" class="size-4 ${spin ? 'animate-spin' : ''}"></i></button>`;
+        const btn = `<button type="button" aria-label="${ui.esc(tip)}" ${disabled ? '' : `data-tip="${ui.esc(tip)}"`} ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} class="inline-flex shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}><i data-icon="${icon}" class="size-4 ${spin ? 'animate-spin' : ''}"></i></button>`;
         return disabled ? `<span data-tip="${ui.esc(tip)}" class="inline-flex">${btn}</span>` : btn;
     },
 
     chip(text, { tone = 'neutral', icon, mono = false, tip = '' } = {}) {
-        return `<span ${tip ? `data-tip="${ui.esc(tip)}"` : ''} class="inline-flex max-w-full items-center gap-1.5 rounded-full select-none px-2.5 py-1 text-xs font-medium ${ui.tone.chip(tone)} ${mono ? 'font-mono' : ''}">${icon ? `<i data-lucide="${icon}" class="size-3 shrink-0"></i>` : ''}<span class="truncate">${ui.esc(text)}</span></span>`;
+        return `<span ${tip ? `data-tip="${ui.esc(tip)}"` : ''} class="inline-flex max-w-full items-center gap-1.5 rounded-full select-none px-2.5 py-1 text-xs font-medium ${ui.tone.chip(tone)} ${mono ? 'font-mono' : ''}">${icon ? `<i data-icon="${icon}" class="size-3 shrink-0"></i>` : ''}<span class="truncate">${ui.esc(text)}</span></span>`;
     },
 
     count(n, tone = 'neutral') {
@@ -222,11 +247,11 @@ const ui = {
 
     tile(icon, tone = 'mauve', size = 'md') {
         const s = { sm: 'size-8 rounded-xl [&_svg]:size-4', md: 'size-10 rounded-2xl [&_svg]:size-5', lg: 'size-14 rounded-2xl [&_svg]:size-6' }[size];
-        return `<span class="flex ${s} shrink-0 items-center justify-center ${ui.tone.chip(tone)}"><i data-lucide="${icon}"></i></span>`;
+        return `<span class="flex ${s} shrink-0 items-center justify-center ${ui.tone.chip(tone)}"><i data-icon="${icon}"></i></span>`;
     },
 
     spinner(cls = 'size-4') {
-        return `<i data-lucide="loader-circle" class="${cls} animate-spin"></i>`;
+        return `<i data-icon="loader-circle" class="${cls} animate-spin"></i>`;
     },
 
     skeleton(cls = 'h-4 w-full') {
@@ -246,7 +271,7 @@ const ui = {
     job({ verb, name, context = '' }) {
         const field = (key, cls = '') => `<span data-job-${key} class="empty:hidden ${cls}"></span>`;
         return `<div data-job class="flex min-w-0 flex-col gap-1.5">
-            <p class="flex min-w-0 items-center gap-2 text-sm"><i data-lucide="loader-circle" class="size-4 shrink-0 animate-spin text-blue"></i><span class="shrink-0 text-subtext0">${ui.esc(verb)}</span><span class="truncate text-text">${ui.esc(name)}</span>${context ? `<span class="shrink-0 text-xs text-overlay1">${ui.esc(context)}</span>` : ''}</p>
+            <p class="flex min-w-0 items-center gap-2 text-sm"><i data-icon="loader-circle" class="size-4 shrink-0 animate-spin text-blue"></i><span class="shrink-0 text-subtext0">${ui.esc(verb)}</span><span class="truncate text-text">${ui.esc(name)}</span>${context ? `<span class="shrink-0 text-xs text-overlay1">${ui.esc(context)}</span>` : ''}</p>
             <p class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-6 font-mono text-xs tabular-nums text-overlay1"><span data-job-bar hidden class="w-40 shrink-0">${ui.meter(0, 'blue', 'h-1.5')}</span>${field('pct', 'w-9 text-right text-subtext0')}${field('amount')}${field('rate')}${field('eta')}</p>
         </div>`;
     },
@@ -262,12 +287,12 @@ const ui = {
     },
 
     jobDone({ name, ok = true, detail = '' }) {
-        return `<p class="flex min-w-0 items-center gap-2 text-sm"><i data-lucide="${ok ? 'check' : 'x'}" class="size-4 shrink-0 ${ok ? 'text-green' : 'text-red'}"></i><span class="truncate text-text">${ui.esc(name)}</span><span class="${ok ? 'shrink-0 font-mono tabular-nums text-overlay1' : 'min-w-0 text-red'} text-xs">${ui.esc(detail)}</span></p>`;
+        return `<p class="flex min-w-0 items-center gap-2 text-sm"><i data-icon="${ok ? 'check' : 'x'}" class="size-4 shrink-0 ${ok ? 'text-green' : 'text-red'}"></i><span class="truncate text-text">${ui.esc(name)}</span><span class="${ok ? 'shrink-0 font-mono tabular-nums text-overlay1' : 'min-w-0 text-red'} text-xs">${ui.esc(detail)}</span></p>`;
     },
 
     banner({ tone = 'blue', icon = 'info', title = '', body = '', actions = '' }) {
         return `<div class="flex flex-wrap items-start gap-3 rounded-2xl bg-${tone}/10 p-4 text-sm">
-            <i data-lucide="${icon}" class="mt-0.5 size-4 shrink-0 text-${tone}"></i>
+            <i data-icon="${icon}" class="mt-0.5 size-4 shrink-0 text-${tone}"></i>
             <div class="min-w-48 flex-1">${title ? `<p class="font-medium text-${tone}">${ui.esc(title)}</p>` : ''}${body ? `<div class="${title ? 'mt-0.5' : ''} text-subtext0">${body}</div>` : ''}</div>
             ${actions ? `<div class="flex flex-wrap items-center gap-2">${actions}</div>` : ''}
         </div>`;
@@ -285,11 +310,11 @@ const ui = {
     input({ name, value = '', placeholder = '', type = 'text', icon, mono = false, autocomplete = 'off', attrs = '' }) {
         const base = `<input type="${type}" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${ui.esc(value)}" placeholder="${ui.esc(placeholder)}" spellcheck="false" autocomplete="${autocomplete}" class="${ui.cls.input} ${icon ? 'pl-10' : ''} ${type === 'password' ? 'pr-12' : ''} ${mono ? 'font-mono' : ''}" ${attrs}>`;
         if (!icon && type !== 'password') return base;
-        return `<span class="relative flex">${icon ? `<i data-lucide="${icon}" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i>` : ''}${base}${type === 'password' ? `<span class="absolute inset-y-0 right-1 flex items-center">${ui.iconButton('eye', { tip: 'Show', size: 'sm', variant: 'inset', attrs: 'data-ui="reveal"' })}</span>` : ''}</span>`;
+        return `<span class="relative flex">${icon ? `<i data-icon="${icon}" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i>` : ''}${base}${type === 'password' ? `<span class="absolute inset-y-0 right-1 flex items-center">${ui.iconButton('eye', { tip: 'Show', size: 'sm', variant: 'inset', attrs: 'data-ui="reveal"' })}</span>` : ''}</span>`;
     },
 
     search({ name, placeholder = 'Search', value = '', shortcut, attrs = '' }) {
-        return `<span class="relative flex"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i><input type="search" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${ui.esc(value)}" placeholder="${ui.esc(placeholder)}" spellcheck="false" autocomplete="off" class="w-full rounded-full bg-surface0 py-2.5 pr-4 pl-10 text-sm text-text placeholder:text-overlay0 outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px] [&::-webkit-search-cancel-button]:appearance-none" ${attrs}>${shortcut ? `<span class="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 gap-1 max-md:hidden">${ui.kbd(shortcut)}</span>` : ''}</span>`;
+        return `<span class="relative flex"><i data-icon="search" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i><input type="search" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${ui.esc(value)}" placeholder="${ui.esc(placeholder)}" spellcheck="false" autocomplete="off" class="w-full rounded-full bg-surface0 py-2.5 pr-4 pl-10 text-sm text-text placeholder:text-overlay0 outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px] [&::-webkit-search-cancel-button]:appearance-none" ${attrs}>${shortcut ? `<span class="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 gap-1 max-md:hidden">${ui.kbd(shortcut)}</span>` : ''}</span>`;
     },
 
     textarea({ name, value = '', placeholder = '', rows = 4, mono = false, attrs = '' }) {
@@ -303,7 +328,7 @@ const ui = {
         return `<span data-number class="flex h-10 items-center rounded-2xl bg-surface0 pr-1 focus-within:ring-2 focus-within:ring-mauve/40">
             <input inputmode="decimal" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${value}" ${min !== undefined ? `data-min="${min}"` : ''} ${max !== undefined ? `data-max="${max}"` : ''} data-step="${step}" spellcheck="false" autocomplete="off" class="w-full min-w-0 bg-transparent pl-4 text-sm text-text tabular-nums outline-none pointer-coarse:text-[16px]">
             ${unit ? `<span class="pr-2 pl-1 text-xs text-overlay1">${ui.esc(unit)}</span>` : ''}
-            <span class="flex h-8 flex-col">${[[1, 'chevron-up'], [-1, 'chevron-down']].map(([d, ic]) => `<button type="button" data-ui="step" data-step="${d}" tabindex="-1" aria-label="${d > 0 ? 'Increase' : 'Decrease'}" class="grid w-7 flex-1 place-items-center rounded-lg text-overlay1 hover:bg-surface1 hover:text-text"><i data-lucide="${ic}" class="size-3.5"></i></button>`).join('')}</span>
+            <span class="flex h-8 flex-col">${[[1, 'chevron-up'], [-1, 'chevron-down']].map(([d, ic]) => `<button type="button" data-ui="step" data-step="${d}" tabindex="-1" aria-label="${d > 0 ? 'Increase' : 'Decrease'}" class="grid w-7 flex-1 place-items-center rounded-lg text-overlay1 hover:bg-surface1 hover:text-text"><i data-icon="${ic}" class="size-3.5"></i></button>`).join('')}</span>
         </span>`;
     },
 
@@ -326,7 +351,7 @@ const ui = {
 
     checkbox({ name, label, hint = '', checked = false, disabled = false, card = false, numbered = false, mono = false, attrs = '' }) {
         const shape = card ? `${ui.cls.tile} p-3 hover:bg-surface0 aria-checked:bg-mauve/10` : 'w-full rounded-2xl px-3 py-2.5 hover:bg-surface0/50';
-        const mark = numbered ? '' : '<i data-lucide="check" class="size-3.5 scale-50 opacity-0 transition-all group-aria-checked:scale-100 group-aria-checked:opacity-100" stroke-width="3"></i>';
+        const mark = numbered ? '' : '<i data-icon="check" class="size-3.5 scale-50 opacity-0 transition-all group-aria-checked:scale-100 group-aria-checked:opacity-100" stroke-width="3"></i>';
         return `<button type="button" role="checkbox" data-ui="checkbox" data-name="${ui.esc(name)}" aria-checked="${checked}" ${disabled ? 'disabled' : ''} class="group flex items-start gap-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${shape} ${ui.cls.focus}" ${attrs}>
             <span ${numbered ? 'data-order' : ''} class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 text-crust transition-colors group-aria-checked:bg-mauve ${numbered ? 'font-mono text-[11px] font-semibold tabular-nums' : ''}">${mark}</span>
             <span class="min-w-0"><span class="block text-sm text-text ${card ? 'font-medium' : ''} ${mono ? 'font-mono wrap-anywhere' : ''}">${ui.esc(label)}</span>${hint ? `<span class="${card ? 'mt-0.5' : ''} block text-xs text-overlay1">${ui.esc(hint)}</span>` : ''}</span>
@@ -350,7 +375,7 @@ const ui = {
         return `<span role="radiogroup" data-ui="radiogroup" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" class="${track} items-center gap-1 rounded-full ${fill.track} p-1">
             ${options.map((o) => {
                 const on = o.value === value;
-                const radio = `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${vertical || o.compact ? `aria-label="${ui.esc(o.label)}" ${o.disabled ? '' : `data-tip="${ui.esc(o.label)}"`} ${o.compact ? 'data-tip-collapse' : ''}` : ''} ${o.disabled ? 'disabled' : ''} class="group flex ${full ? 'flex-1' : ''} min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full ${vertical ? 'size-8' : 'px-3.5 py-1.5'} text-sm font-medium text-overlay1 transition-colors hover:text-text ${fill.on} aria-checked:text-text disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">${o.icon ? `<i data-lucide="${o.icon}" class="size-4 shrink-0 group-aria-checked:text-mauve"></i>` : ''}${vertical ? '' : `<span ${o.compact ? 'data-label' : ''} class="truncate ${o.icon && o.compact ? 'max-sm:hidden' : ''}">${ui.esc(o.label)}</span>`}${o.count !== undefined ? `<span class="${ui.cls.count} ${fill.count} text-subtext0 group-aria-checked:bg-mauve/15 group-aria-checked:text-mauve">${o.count}</span>` : ''}</button>`;
+                const radio = `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${vertical || o.compact ? `aria-label="${ui.esc(o.label)}" ${o.disabled ? '' : `data-tip="${ui.esc(o.label)}"`} ${o.compact ? 'data-tip-collapse' : ''}` : ''} ${o.disabled ? 'disabled' : ''} class="group flex ${full ? 'flex-1' : ''} min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full ${vertical ? 'size-8' : 'px-3.5 py-1.5'} text-sm font-medium text-overlay1 transition-colors hover:text-text ${fill.on} aria-checked:text-text disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">${o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 group-aria-checked:text-mauve"></i>` : ''}${vertical ? '' : `<span ${o.compact ? 'data-label' : ''} class="truncate ${o.icon && o.compact ? 'max-sm:hidden' : ''}">${ui.esc(o.label)}</span>`}${o.count !== undefined ? `<span class="${ui.cls.count} ${fill.count} text-subtext0 group-aria-checked:bg-mauve/15 group-aria-checked:text-mauve">${o.count}</span>` : ''}</button>`;
                 return vertical && o.disabled ? `<span data-tip="${ui.esc(o.label)}" class="inline-flex">${radio}</span>` : radio;
             }).join('')}
         </span>`;
@@ -363,7 +388,7 @@ const ui = {
                 const on = o.value === value;
                 return `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${o.disabled ? 'disabled' : ''} class="group flex items-start gap-3 ${ui.cls.tile} p-3 text-left transition-colors hover:bg-surface0 aria-checked:bg-mauve/10 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
                     <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-surface1 transition-colors group-aria-checked:bg-mauve"><span class="size-2 scale-0 rounded-full bg-crust transition-transform group-aria-checked:scale-100"></span></span>
-                    <span class="min-w-0"><span class="flex items-center gap-2 text-sm font-medium text-text">${o.icon ? `<i data-lucide="${o.icon}" class="size-4 text-overlay1 group-aria-checked:text-mauve"></i>` : ''}${ui.esc(o.label)}</span>${o.hint ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
+                    <span class="min-w-0"><span class="flex items-center gap-2 text-sm font-medium text-text">${o.icon ? `<i data-icon="${o.icon}" class="size-4 text-overlay1 group-aria-checked:text-mauve"></i>` : ''}${ui.esc(o.label)}</span>${o.hint ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
                 </button>`;
             }).join('')}
         </span>`;
@@ -372,7 +397,7 @@ const ui = {
     select({ name, value = '', options, placeholder = 'Select', searchable = false, icon, pill = false, size = 'md', collapse = false, attrs = '' }) {
         const current = options.find((o) => o.value === value);
         ui.selectOptions[name] = { options, searchable };
-        const lead = current?.dot ? ui.dot(current.dot) : current?.icon ? `<i data-lucide="${current.icon}" class="size-4 shrink-0 text-overlay1"></i>` : icon ? `<i data-lucide="${icon}" class="size-4 shrink-0 text-overlay1"></i>` : '';
+        const lead = current?.dot ? ui.dot(current.dot) : current?.icon ? `<i data-icon="${current.icon}" class="size-4 shrink-0 text-overlay1"></i>` : icon ? `<i data-icon="${icon}" class="size-4 shrink-0 text-overlay1"></i>` : '';
         const label = current ? current.label : placeholder;
         const sm = pill && size === 'sm';
         const shape = !pill ? 'w-full rounded-2xl gap-2.5 px-4 py-2.5 text-sm' : sm ? 'h-8 w-auto max-w-full rounded-full gap-1.5 px-3 text-xs' : 'h-10 w-auto max-w-full rounded-full gap-2.5 px-4 py-2.5 text-sm';
@@ -381,13 +406,13 @@ const ui = {
         return `<button type="button" data-ui="select" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" ${collapse ? `data-tip="${ui.esc(label)}" data-tip-collapse` : ''} aria-haspopup="listbox" aria-expanded="false" class="flex ${shape} ${folded} items-center bg-surface0 text-left transition-colors hover:bg-surface1 aria-expanded:bg-surface1 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
             <span data-select-lead class="contents ${sm ? '[&_svg]:size-3.5' : ''}">${lead}</span>
             <span data-select-label ${collapse ? 'data-label' : ''} class="min-w-0 flex-1 truncate ${hide} ${current ? 'text-text' : 'text-overlay0'}">${ui.esc(label)}</span>
-            <i data-lucide="chevrons-up-down" class="${sm ? 'size-3.5' : 'size-4'} shrink-0 text-overlay1 ${hide}"></i>
+            <i data-icon="chevrons-up-down" class="${sm ? 'size-3.5' : 'size-4'} shrink-0 text-overlay1 ${hide}"></i>
         </button>`;
     },
 
     datePicker({ name, value = '', placeholder = 'Pick a date', pill = false, attrs = '' }) {
         return `<button type="button" data-ui="date" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" aria-haspopup="dialog" aria-expanded="false" class="flex ${pill ? 'h-10 w-auto rounded-full' : 'w-full rounded-2xl'} items-center gap-2.5 bg-surface0 px-4 py-2.5 text-left text-sm transition-colors hover:bg-surface1 aria-expanded:bg-surface1 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
-            <i data-lucide="calendar" class="size-4 shrink-0 text-overlay1"></i>
+            <i data-icon="calendar" class="size-4 shrink-0 text-overlay1"></i>
             <span data-date-label data-placeholder="${ui.esc(placeholder)}" class="min-w-0 flex-1 truncate ${value ? 'text-text' : 'text-overlay0'}">${value ? ui.fmtDate(value) : ui.esc(placeholder)}</span>
         </button>`;
     },
@@ -442,7 +467,7 @@ const ui = {
             const step = { days: 'month', months: 'year', years: 'decade' }[view];
             pop.innerHTML = `<div class="p-1.5">
                 <div class="mb-2 flex items-center gap-1">
-                    ${up ? `<button type="button" data-up class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 text-left font-display text-sm font-medium text-text transition-colors hover:bg-surface0 ${ui.cls.focus}"><span class="truncate">${title}</span><i data-lucide="chevron-down" class="size-3.5 shrink-0 text-overlay1"></i></button>` : `<span class="flex-1 px-2 font-display text-sm font-medium text-text">${title}</span>`}
+                    ${up ? `<button type="button" data-up class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 text-left font-display text-sm font-medium text-text transition-colors hover:bg-surface0 ${ui.cls.focus}"><span class="truncate">${title}</span><i data-icon="chevron-down" class="size-3.5 shrink-0 text-overlay1"></i></button>` : `<span class="flex-1 px-2 font-display text-sm font-medium text-text">${title}</span>`}
                     ${ui.iconButton('chevron-left', { tip: `Previous ${step}`, size: 'sm', attrs: 'data-nav="-1"' })}${ui.iconButton('chevron-right', { tip: `Next ${step}`, size: 'sm', attrs: 'data-nav="1"' })}
                 </div>
                 ${body}
@@ -483,7 +508,7 @@ const ui = {
 
     timePicker({ name, value = '', placeholder = 'Pick a time', hour12 = false, pill = false, attrs = '' }) {
         return `<button type="button" data-ui="time" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" data-hour12="${hour12}" aria-haspopup="dialog" aria-expanded="false" class="flex ${pill ? 'h-10 w-auto rounded-full' : 'w-full rounded-2xl'} items-center gap-2.5 bg-surface0 px-4 py-2.5 text-left text-sm transition-colors hover:bg-surface1 aria-expanded:bg-surface1 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
-            <i data-lucide="clock" class="size-4 shrink-0 text-overlay1"></i>
+            <i data-icon="clock" class="size-4 shrink-0 text-overlay1"></i>
             <span data-time-label data-placeholder="${ui.esc(placeholder)}" class="min-w-0 flex-1 truncate tabular-nums ${value ? 'text-text' : 'text-overlay0'}">${value ? ui.fmtTime(value, hour12) : ui.esc(placeholder)}</span>
         </button>`;
     },
@@ -589,7 +614,7 @@ const ui = {
         button.setAttribute('aria-expanded', 'true');
 
         const filtered = () => (query ? options.map((o) => ({ o, s: ui.fuzzy(query, `${o.label} ${o.hint || ''}`) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s).map((x) => x.o) : options);
-        const lead = (o) => (o.dot ? ui.dot(o.dot) : o.icon ? `<i data-lucide="${o.icon}" class="size-4 shrink-0 text-overlay1"></i>` : '');
+        const lead = (o) => (o.dot ? ui.dot(o.dot) : o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 text-overlay1"></i>` : '');
 
         const listHtml = () => {
             const items = filtered();
@@ -599,7 +624,7 @@ const ui = {
                 return `<li role="option" aria-selected="${selected}" data-index="${i}" data-value="${ui.esc(o.value)}" class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}">
                     ${lead(o)}
                     <span class="min-w-0 flex-1"><span class="block truncate">${ui.esc(o.label)}</span>${o.hint ? `<span class="block truncate text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
-                    ${selected ? '<i data-lucide="check" class="size-4 shrink-0 text-mauve"></i>' : ''}
+                    ${selected ? '<i data-icon="check" class="size-4 shrink-0 text-mauve"></i>' : ''}
                 </li>`;
             }).join('');
         };
@@ -806,7 +831,7 @@ const ui = {
         anchor.setAttribute('aria-expanded', 'true');
         const el = ui.popover.open(anchor, `<div data-scroll="lane" class="-mr-1.5 max-h-72 overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
             <button type="button" data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${item.danger ? 'text-red hover:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text'}">
-                <i data-lucide="${item.icon}" class="size-4 shrink-0"></i><span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}
+                <i data-icon="${item.icon}" class="size-4 shrink-0"></i><span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}
             </button>`)).join('')}</div>`, { align, width: 260, onClose: () => anchor.setAttribute('aria-expanded', 'false') });
         el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-menu-index]');
@@ -828,7 +853,7 @@ const ui = {
             root.innerHTML = `
                 <section role="dialog" aria-modal="true" class="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-mantle md:max-h-[86dvh] md:rounded-3xl ${sizes[size]} max-md:[animation:sheet-in_.2s_ease-out] md:[animation:pop-in_.15s_ease-out]">
                     <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-3 md:px-6 md:pt-6">
-                        ${icon ? `<span class="flex size-10 shrink-0 items-center justify-center rounded-full ${ui.tone.chip(tone)}"><i data-lucide="${icon}" class="size-5"></i></span>` : ''}
+                        ${icon ? `<span class="flex size-10 shrink-0 items-center justify-center rounded-full ${ui.tone.chip(tone)}"><i data-icon="${icon}" class="size-5"></i></span>` : ''}
                         <div class="min-w-0 flex-1"><h2 class="truncate font-display text-lg font-medium text-text">${ui.esc(title)}</h2>${subtitle ? `<p class="truncate text-sm text-overlay1">${subtitle}</p>` : ''}</div>
                         ${dismissible ? ui.iconButton('x', { tip: 'Close', attrs: 'data-modal-close' }) : ''}
                     </header>
@@ -898,7 +923,7 @@ const ui = {
         const host = ui.toastHost();
         const el = document.createElement('div');
         el.className = `pointer-events-auto flex min-h-11 max-w-md items-center gap-3 rounded-full bg-surface0 py-2 pl-4 ${action ? 'pr-2' : 'pr-5'} text-sm text-text [animation:toast-in_.18s_ease-out]`;
-        el.innerHTML = `<i data-lucide="${icon}" class="size-4 shrink-0 ${ui.tone.text(tone)}"></i><span class="min-w-0">${ui.esc(message)}</span>${action ? `<button type="button" class="ml-1 h-7 shrink-0 rounded-full px-3 text-xs font-medium text-mauve transition-colors hover:bg-surface1">${ui.esc(action.label)}</button>` : ''}`;
+        el.innerHTML = `<i data-icon="${icon}" class="size-4 shrink-0 ${ui.tone.text(tone)}"></i><span class="min-w-0">${ui.esc(message)}</span>${action ? `<button type="button" class="ml-1 h-7 shrink-0 rounded-full px-3 text-xs font-medium text-mauve transition-colors hover:bg-surface1">${ui.esc(action.label)}</button>` : ''}`;
         host.appendChild(el);
         ui.icons(el);
         const dismiss = () => ui.fade(el);
@@ -1077,7 +1102,7 @@ const ui = {
 
     empty({ icon, title, hint = '', action = '', fill = true }) {
         return `<div class="flex ${fill ? 'h-full' : ''} min-h-40 flex-col items-center justify-center gap-3 p-6 text-center">
-            <span class="flex size-12 items-center justify-center rounded-full bg-surface0 text-overlay1"><i data-lucide="${icon}" class="size-5"></i></span>
+            <span class="flex size-12 items-center justify-center rounded-full bg-surface0 text-overlay1"><i data-icon="${icon}" class="size-5"></i></span>
             <p class="font-display text-[16px] text-text">${ui.esc(title)}</p>
             ${hint ? `<p class="max-w-sm text-sm text-overlay1">${hint}</p>` : ''}
             ${action}
@@ -1125,13 +1150,13 @@ const ui = {
         }
         if (!button) return;
         button.dataset.tipIdle ??= button.dataset.tip ?? '';
-        button.innerHTML = '<i data-lucide="check" class="size-4 text-green"></i>';
+        button.innerHTML = '<i data-icon="check" class="size-4 text-green"></i>';
         button.dataset.tip = 'Copied';
         if (ui.tooltip.target === button) ui.tooltip.show(button, true);
         ui.icons(button);
         clearTimeout(button._copied);
         button._copied = setTimeout(() => {
-            button.innerHTML = '<i data-lucide="copy" class="size-4"></i>';
+            button.innerHTML = '<i data-icon="copy" class="size-4"></i>';
             button.dataset.tip = button.dataset.tipIdle;
             if (ui.tooltip.target === button) ui.tooltip.show(button, true);
             ui.icons(button);

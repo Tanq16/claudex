@@ -147,10 +147,10 @@ const app = {
             const on = app.current === l.name;
             const dot = l.name === 'dashboard' && waiting ? `<span data-tip="${waiting} waiting for approval">${ui.dot('yellow', { pulse: true })}</span>` : '';
             return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
-                <i data-lucide="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span>${dot}</a>`;
+                <i data-icon="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span>${dot}</a>`;
         }).join('');
         const status = document.getElementById('nav-status');
-        status.innerHTML = store.loading ? '<i data-lucide="loader-circle" class="size-4 animate-spin"></i>' : '';
+        status.innerHTML = store.loading ? '<i data-icon="loader-circle" class="size-4 animate-spin"></i>' : '';
         ui.icons(navLinks);
         ui.icons(status);
         app.renderSessions();
@@ -269,29 +269,33 @@ const limitBar = (label, win, when, cls = '') => {
 };
 
 const md = {
-    ready: false,
+    loading: null,
+
+    ready() {
+        md.loading ??= ui.load('/static/js/marked.umd.js', '/static/js/purify.min.js', '/static/js/highlight.min.js')
+            .then(() => md.init())
+            .catch((err) => {
+                md.loading = null;
+                throw err;
+            });
+        return md.loading;
+    },
 
     slug(text) {
         return String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
     },
 
     init() {
-        if (md.ready) return;
-        md.ready = true;
         const icons = { tip: 'lightbulb', info: 'info', danger: 'triangle-alert', warning: 'triangle-alert', note: 'sticky-note' };
         marked.use({
             renderer: {
                 code({ text, lang }) {
                     if (lang === 'mermaid') return `<div class="mermaid" data-scroll data-scroll-cue>${ui.esc(text)}</div>`;
                     const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-                    let html = ui.esc(text);
-                    try {
-                        html = hljs.highlight(text, { language }).value;
-                    } catch {}
-                    return `<div class="group relative"><pre data-scroll data-scroll-cue><code class="hljs language-${language}">${html}</code></pre><span class="absolute top-2 right-2 ${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy', size: 'sm', variant: 'secondary', attrs: 'data-action="md-copy"' })}</span></div>`;
+                    return `<div class="group relative"><pre data-scroll data-scroll-cue><code class="hljs language-${language}">${ui.esc(text)}</code></pre></div>`;
                 },
                 checkbox({ checked }) {
-                    return `<span role="checkbox" aria-checked="${checked}" aria-disabled="true" class="mr-2 inline-flex size-5 items-center justify-center rounded-lg align-top mt-[calc((1lh-1.25rem)/2)] ${checked ? 'bg-mauve text-crust' : 'bg-surface1'}">${checked ? '<i data-lucide="check" class="size-3.5" stroke-width="3"></i>' : ''}</span>`;
+                    return `<span role="checkbox" aria-checked="${checked}" aria-disabled="true" class="mr-2 inline-flex size-5 items-center justify-center rounded-lg align-top mt-[calc((1lh-1.25rem)/2)] ${checked ? 'bg-mauve text-crust' : 'bg-surface1'}">${checked ? '<i data-icon="check" class="size-3.5" stroke-width="3"></i>' : ''}</span>`;
                 },
                 heading({ tokens, depth }) {
                     const text = this.parser.parseInline(tokens);
@@ -302,15 +306,25 @@ const md = {
                     const match = token.text.match(/^\[!(TIP|NOTE|INFO|WARNING|DANGER)\]/i);
                     if (!match) return `<blockquote>${body}</blockquote>`;
                     const type = match[1].toLowerCase();
-                    return `<div class="callout ${type}"><span class="callout-icon"><i data-lucide="${icons[type]}"></i></span><div class="callout-content">${body.replace(/<p>\s*\[!\w+\]\s*/i, '<p>')}</div></div>`;
+                    return `<div class="callout ${type}"><span class="callout-icon"><i data-icon="${icons[type]}"></i></span><div class="callout-content">${body.replace(/<p>\s*\[!\w+\]\s*/i, '<p>')}</div></div>`;
                 },
             },
         });
     },
 
-    render(container, source, opts) {
-        md.init();
+    async render(container, source, opts) {
+        await md.ready();
         container.innerHTML = DOMPurify.sanitize(marked.parse(source, opts), { FORBID_TAGS: ['form'] });
+        const copy = `<span class="absolute top-2 right-2 ${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy', size: 'sm', variant: 'secondary', attrs: 'data-action="md-copy"' })}</span>`;
+        container.querySelectorAll('.group > pre > code[class*="language-"]').forEach((code) => {
+            const language = code.className.split('language-')[1];
+            if (language !== 'plaintext') {
+                try {
+                    code.innerHTML = hljs.highlight(code.textContent, { language }).value;
+                } catch {}
+            }
+            code.parentElement.insertAdjacentHTML('afterend', copy);
+        });
         container.querySelectorAll('table').forEach((table) => {
             const wrap = Object.assign(document.createElement('div'), { className: 'mb-6 overflow-x-auto' });
             wrap.dataset.scroll = '';
@@ -346,21 +360,26 @@ const md = {
     async drain() {
         if (md.draining) return;
         md.draining = true;
-        await document.fonts.ready;
-        mermaid.initialize(mermaidConfig());
-        while (md.pending.length) {
-            const n = md.pending.shift();
-            if (!n.isConnected || n.hasAttribute('data-processed')) continue;
-            try {
-                await mermaid.run({ nodes: [n] });
-                md.fit(n);
-                md.fitter.observe(n);
-            } catch (err) {
-                ui.toast(`Diagram failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+        try {
+            await Promise.all([document.fonts.ready, ui.load('/static/js/mermaid.min.js')]);
+            mermaid.initialize(mermaidConfig());
+            while (md.pending.length) {
+                const n = md.pending.shift();
+                if (!n.isConnected || n.hasAttribute('data-processed')) continue;
+                try {
+                    await mermaid.run({ nodes: [n] });
+                    md.fit(n);
+                    md.fitter.observe(n);
+                } catch (err) {
+                    ui.toast(`Diagram failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+                }
+                await new Promise((r) => setTimeout(r));
             }
-            await new Promise((r) => setTimeout(r));
+        } catch (err) {
+            ui.toast(`Diagrams failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+        } finally {
+            md.draining = false;
         }
-        md.draining = false;
     },
 
     fitter: new ResizeObserver((entries) => entries.forEach((e) => md.fit(e.target))),

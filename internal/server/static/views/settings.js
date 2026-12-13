@@ -34,7 +34,7 @@ views.settings = (() => {
 
     const esc = ui.esc;
     const busy = (key) => s.pending.has(key);
-    const icon = (name, size = 'size-5') => `<i data-lucide="${name}" class="${size} shrink-0"></i>`;
+    const icon = (name, size = 'size-5') => `<i data-icon="${name}" class="${size} shrink-0"></i>`;
     const groupHeader = (title, count, extra = '') => `<header class="flex items-center gap-2 px-1">
         <h3 class="flex-1 ${ui.cls.label}">${title}${count === undefined ? '' : ` <span class="tabular-nums text-overlay0">${count}</span>`}</h3>${extra}
     </header>`;
@@ -75,7 +75,7 @@ views.settings = (() => {
         <p class="break-all text-subtext1">${esc(d.key)}</p>
         <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span data-tip="Current" class="break-all ${d.actual === 'missing' ? 'italic text-overlay1' : 'text-peach line-through decoration-peach/50'}">${esc(d.actual)}</span>
-            <i data-lucide="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
+            <i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
             <span data-tip="Default" class="break-all text-green">${esc(d.expected)}</span>
         </p>
     </li>`;
@@ -195,16 +195,16 @@ views.settings = (() => {
     const accountsBody = () => `
         ${usageSection()}
         <p class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3">
-            <i data-lucide="folder-root" class="size-4 shrink-0 text-overlay1"></i>
+            <i data-icon="folder-root" class="size-4 shrink-0 text-overlay1"></i>
             <span class="${ui.cls.label}">Projects root</span>
             <span data-tip="${esc(s.data.root)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} text-right font-mono text-sm text-text">${esc(s.data.root)}</span>
             <span data-tip="Read-only" class="text-overlay0">${icon('lock', 'size-3.5')}</span>
         </p>
         <a href="#/settings/defaults" data-action="settings-section" data-section="defaults" class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3 transition-colors hover:bg-surface0 3xl:hidden ${ui.cls.focus}">
-            <i data-lucide="sliders-horizontal" class="size-4 shrink-0 text-overlay1"></i>
+            <i data-icon="sliders-horizontal" class="size-4 shrink-0 text-overlay1"></i>
             <span class="${ui.cls.label}">Defaults</span>
             <span class="min-w-0 flex-1 text-right text-sm text-text">${fmt.plural(s.data.defaultsCount, 'active key')}</span>
-            <i data-lucide="chevron-right" class="size-4 shrink-0 text-overlay0"></i>
+            <i data-icon="chevron-right" class="size-4 shrink-0 text-overlay0"></i>
         </a>
         <ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${s.data.accounts.map(accountCard).join('')}${s.data.antigravity?.installed ? agyCard(s.data.antigravity) : ''}</ul>`;
 
@@ -308,7 +308,7 @@ views.settings = (() => {
         const removing = busy(`remove:${p.name}`);
         return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
             <header class="flex items-center gap-3">
-                <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl ${ui.tone.chip('neutral')}"><i class="fab fa-github text-lg"></i></span>
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl ${ui.tone.chip('neutral')}"><i data-icon="fa-github" class="size-4.5"></i></span>
                 <hgroup class="min-w-0 flex-1">
                     <h4 class="truncate font-display font-medium text-text">${esc(p.name)}</h4>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(p.repo)}</p>
@@ -332,7 +332,7 @@ views.settings = (() => {
             <span class="grid gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
                 <label class="relative block">
                     <span class="sr-only">Repository</span>
-                    <i class="fab fa-github pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-overlay1"></i>
+                    <i data-icon="fa-github" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i>
                     <input name="track-repo" data-field="track.repo" value="${esc(s.track.repo)}" placeholder="owner/repo" autocomplete="off" spellcheck="false" ${disabled} class="${ui.cls.input} pl-10 font-mono disabled:opacity-60">
                 </label>
                 <input name="track-path" data-field="track.path" value="${esc(s.track.path)}" placeholder="preset path (optional)" aria-label="Preset path" autocomplete="off" spellcheck="false" ${disabled} class="${ui.cls.input} font-mono disabled:opacity-60">

@@ -21,7 +21,7 @@
     };
 
     const loginRow = (l) => `<li class="flex items-center gap-3 px-2 py-1.5">
-        <span class="grid size-8 shrink-0 place-items-center text-overlay1"><i data-lucide="user-round" class="size-4"></i></span>
+        <span class="grid size-8 shrink-0 place-items-center text-overlay1"><i data-icon="user-round" class="size-4"></i></span>
         <div class="min-w-0 flex-1"><p data-tip="${ui.esc(l.label)}" data-tip-truncate class="${ui.cls.rowText} text-sm text-subtext0">${ui.esc(l.label)}</p><p class="truncate font-mono text-xs text-overlay1">${ui.esc(l.dir)}</p></div>
         ${l.error ? `<span data-tip="${ui.esc(l.error)}">${ui.status('Check failed', 'peach')}</span>` : loginChip(l)}
     </li>`;
@@ -202,7 +202,15 @@
                 else load();
             }
             (async () => {
-                await (term.ready ??= term.create());
+                try {
+                    await (term.ready ??= term.create().catch((err) => {
+                        term.ready = null;
+                        throw err;
+                    }));
+                } catch (err) {
+                    ui.toast(`Terminal failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+                    return;
+                }
                 if (el !== root) return;
                 root.querySelector('[data-term-slot]').replaceWith(term.frame);
                 term.fit.fit();

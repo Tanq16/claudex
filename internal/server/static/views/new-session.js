@@ -4,7 +4,7 @@ views.newSession = (() => {
     const section = ({ icon, title, aside = '', body, cls = '' }) => `
         <section class="flex flex-col gap-4 ${cls}">
             <header class="flex items-center gap-2.5">
-                <i data-lucide="${icon}" class="size-4 text-overlay1"></i>
+                <i data-icon="${icon}" class="size-4 text-overlay1"></i>
                 <h3 class="flex-1 font-display text-[16px] font-medium text-text">${title}</h3>
                 ${aside}
             </header>
@@ -13,10 +13,10 @@ views.newSession = (() => {
 
     const note = (tone, icon, text, attrs = '') => {
         const tones = { muted: 'text-overlay1', red: 'text-red', green: 'text-green', peach: 'text-peach' };
-        return `<p ${attrs} class="flex items-start gap-2 px-1 text-xs leading-relaxed ${tones[tone]}"><i data-lucide="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0">${text}</span></p>`;
+        return `<p ${attrs} class="flex items-start gap-2 px-1 text-xs leading-relaxed ${tones[tone]}"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0">${text}</span></p>`;
     };
 
-    const spinner = (text) => `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>${ui.esc(text)}</p>`;
+    const spinner = (text) => `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-icon="loader-circle" class="size-3.5 animate-spin"></i>${ui.esc(text)}</p>`;
 
     function open(prefill = {}) {
         const s = {
@@ -137,7 +137,7 @@ views.newSession = (() => {
         };
 
         const reposHtml = () => {
-            if (s.reposError) return `<li class="flex flex-col items-center gap-3 px-3 py-10 text-center text-sm text-red"><i data-lucide="circle-alert" class="size-5"></i><span>${ui.esc(s.reposError)}</span>${ui.button('Retry', { size: 'sm', icon: 'rotate-ccw', attrs: 'data-ns="retry-repos"' })}</li>`;
+            if (s.reposError) return `<li class="flex flex-col items-center gap-3 px-3 py-10 text-center text-sm text-red"><i data-icon="circle-alert" class="size-5"></i><span>${ui.esc(s.reposError)}</span>${ui.button('Retry', { size: 'sm', icon: 'rotate-ccw', attrs: 'data-ns="retry-repos"' })}</li>`;
             if (!s.repos) {
                 return Array.from({ length: 6 }, (_, i) => `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5">${ui.skeleton('size-4 shrink-0')}<span class="flex min-w-0 flex-1 flex-col gap-1.5">${ui.skeleton(`h-3 ${['w-2/5', 'w-3/5', 'w-1/2'][i % 3]}`)}${ui.skeleton('h-2.5 w-1/2')}</span></li>`).join('');
             }
@@ -148,13 +148,13 @@ views.newSession = (() => {
                 const [owner, name] = r.full.split('/');
                 const on = r.full === s.repo;
                 return `<li><button type="button" role="option" aria-selected="${on}" data-ns="repo" data-repo="${ui.esc(r.full)}" class="group flex w-full items-center gap-3 ${ui.cls.row} px-3 py-2.5 text-left aria-selected:bg-surface0 aria-selected:hover:bg-surface0 ${ui.cls.focus}">
-                    <i data-lucide="${r.private ? 'lock' : 'book-marked'}" class="size-4 shrink-0 text-overlay1 group-aria-selected:text-mauve"></i>
+                    <i data-icon="${r.private ? 'lock' : 'book-marked'}" class="size-4 shrink-0 text-overlay1 group-aria-selected:text-mauve"></i>
                     <span class="min-w-0 flex-1">
                         <span class="block ${ui.cls.rowText} text-sm"><span class="text-overlay1">${ui.esc(owner)}/</span><span class="text-text">${ui.esc(name)}</span></span>
                         <span class="block truncate text-xs text-overlay1">${ui.esc(r.description)}</span>
                     </span>
                     <span class="hidden shrink-0 text-xs text-overlay0 sm:inline">${ui.timeAgo(r.updatedAt)}</span>
-                    <i data-lucide="check" class="size-4 shrink-0 text-mauve ${on ? '' : 'invisible'}"></i>
+                    <i data-icon="check" class="size-4 shrink-0 text-mauve ${on ? '' : 'invisible'}"></i>
                 </button></li>`;
             }).join('');
         };
@@ -174,7 +174,7 @@ views.newSession = (() => {
             }
             return `
                 <p class="flex items-center gap-2.5 px-1 text-sm text-subtext0">
-                    <i class="fab fa-github text-[16px] text-overlay1"></i>
+                    <i data-icon="fa-github" class="size-4 shrink-0 text-overlay1"></i>
                     <span class="flex-1">Your GitHub repositories</span>
                     ${s.repos ? ui.chip(`${s.repos.length} repos`) : ''}
                 </p>

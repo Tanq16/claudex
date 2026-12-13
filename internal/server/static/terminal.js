@@ -46,7 +46,10 @@ const term = {
     },
 
     async create() {
-        await Promise.all(['"JetBrains Mono"', '"Symbols Nerd Font Mono"'].map((f) => document.fonts.load(`${term.font}px ${f}`)));
+        await Promise.all([
+            ui.load('/static/css/xterm.css', ...['xterm', 'addon-webgl', 'addon-fit', 'addon-clipboard', 'addon-web-links', 'addon-unicode11'].map((f) => `/static/js/${f}.js`)),
+            ...['"JetBrains Mono"', '"Symbols Nerd Font Mono"'].map((f) => document.fonts.load(`${term.font}px ${f}`)),
+        ]);
         const frame = document.createElement('section');
         frame.className = 'group/term relative h-full overflow-hidden rounded-3xl bg-crust ring-1 ring-surface0';
         frame.innerHTML = `

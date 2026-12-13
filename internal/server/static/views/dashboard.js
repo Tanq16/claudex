@@ -58,7 +58,7 @@ views.dashboard = {
         const inactive = projects.length - active;
         const header = this.root.querySelector('[data-dash-header]');
         header.innerHTML = `
-            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-mantle text-mauve"><i data-lucide="folder-tree" class="size-5"></i></span>
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-mantle text-mauve"><i data-icon="folder-tree" class="size-5"></i></span>
             <div class="min-w-0 flex-1">
                 <h1 data-tip="${ui.esc(root)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(root)}</h1>
                 <p class="truncate text-xs text-overlay1">${fmt.plural(projects.length, 'project')}${this.multiAccount() ? ` across ${accounts.length} accounts` : ''}</p>
@@ -177,7 +177,7 @@ views.dashboard = {
                 </header>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
                     ${meta.map((m) => `<div class="min-w-0">
-                        <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="${m.icon}" class="size-3.5"></i>${m.label}</dt>
+                        <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-icon="${m.icon}" class="size-3.5"></i>${m.label}</dt>
                         <dd class="mt-0.5 truncate text-sm text-subtext1">${m.value}</dd>
                     </div>`).join('')}
                 </dl>
@@ -225,8 +225,8 @@ views.dashboard = {
                 </span>
                 <span class="block truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-truncate>${ui.esc(p.dir)}</span>
                 ${p.agent === 'antigravity'
-                    ? '<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="orbit" class="size-3 shrink-0"></i><span class="truncate">Antigravity</span></span>'
-                    : this.multiAccount() ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-lucide="user-round" class="size-3 shrink-0"></i><span class="truncate">${ui.esc(this.accountLabel(p.account))}</span></span>` : ''}
+                    ? '<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-icon="orbit" class="size-3 shrink-0"></i><span class="truncate">Antigravity</span></span>'
+                    : this.multiAccount() ? `<span class="mt-0.5 flex items-center gap-1.5 text-xs text-overlay1"><i data-icon="user-round" class="size-3 shrink-0"></i><span class="truncate">${ui.esc(this.accountLabel(p.account))}</span></span>` : ''}
             </span>
             ${ui.iconButton('plus', { tip: 'New session', size: 'sm', variant: 'secondary', action: 'dash-new', attrs: `data-name="${name}"` })}
             ${ui.iconButton('folder-open', { tip: 'Browse files', size: 'sm', action: 'dash-open', attrs: `data-name="${name}"` })}

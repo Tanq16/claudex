@@ -1,4 +1,4 @@
-.PHONY: help assets verify-assets font fontawesome pdfjs xterm clean build build-for build-all version
+.PHONY: help assets verify-assets icons font pdfjs xterm clean build build-for build-all version
 
 APP_NAME := claudex
 
@@ -20,13 +20,39 @@ NERDFONT_VERSION    := 3.5.1
 FONTTOOLS_VERSION   := 4.69.1
 BROTLI_VERSION      := 1.2.1
 
+ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arrow-right arrow-up arrow-up-right asterisk \
+  bell book-marked book-open bot braces brain brush-cleaning cable calendar calendar-clock \
+  calendar-days check check-check chevron-down chevron-left chevron-right chevron-up chevrons-down-up chevrons-up-down circle \
+  circle-alert circle-check circle-dashed circle-dot circle-help circle-minus circle-stop circle-x clipboard-check clipboard-copy \
+  clock cloud-download cloud-off cloud-upload code copy corner-down-right download ellipsis eraser \
+  external-link eye eye-off file file-box file-braces file-code file-cog file-image file-json \
+  file-pen-line file-plus file-search file-text file-warning file-x-2 file-x-corner fold-horizontal folder folder-down \
+  folder-git-2 folder-lock folder-open folder-plus folder-root folder-search folder-tree folder-x folders gauge \
+  git-branch git-commit-horizontal git-merge git-pull-request git-pull-request-closed git-pull-request-draft globe hash history image-off \
+  import info key-round layers layout-dashboard lightbulb link-2 list list-checks list-todo \
+  list-tree loader-circle lock lock-keyhole log-in log-out maximize-2 message-circle-question message-square message-square-dashed \
+  messages-square moon move-horizontal move-vertical notebook-pen octagon-x orbit package package-open palette \
+  panel-left-close panel-left-open panel-right-close panel-right-open paperclip pause pencil pencil-line play plug \
+  plus puzzle refresh-cw repeat rocket rotate-ccw rotate-cw scissors scroll-text search \
+  search-x server settings-2 sheet shield shield-alert shield-check shield-off shield-question shield-x \
+  shrink sliders-horizontal smartphone sparkles square square-slash square-terminal star sticky-note store \
+  swatch-book tags target terminal timer timer-off trash-2 triangle-alert undo-2 unplug \
+  upload user-round user-round-plus users-round variable wand-sparkles workflow wrap-text wrench x \
+  zap zoom-in zoom-out
+FA_ICONS := brands/github
+
 STATIC_DIR := internal/server/static
 JS_DIR     := $(STATIC_DIR)/js
 CSS_DIR    := $(STATIC_DIR)/css
 FONTS_DIR  := $(STATIC_DIR)/fonts
-FA_DIR     := $(STATIC_DIR)/fontawesome
 PDFJS_DIR  := $(JS_DIR)/pdfjs
 STAMP      := $(STATIC_DIR)/.assets-stamp
+
+TAILWIND_PLATFORM := $(if $(filter Darwin,$(shell uname -s)),macos,linux)-$(if $(filter arm64 aarch64,$(shell uname -m)),arm64,x64)$(if $(wildcard /lib/ld-musl-*),-musl)
+TAILWIND     := .tools/tailwindcss-$(TAILWIND_VERSION)-$(TAILWIND_PLATFORM)
+TAILWIND_IN  := internal/server/tailwind.css
+TAILWIND_OUT := $(CSS_DIR)/tailwind.css
+APP_SOURCES  := $(shell find $(STATIC_DIR) \( -path $(JS_DIR) -o -path $(CSS_DIR) \) -prune -o -type f \( -name '*.html' -o -name '*.js' \) -print 2>/dev/null)
 
 # Google Fonts serves woff2 only to a browser-shaped User-Agent; an unrecognized
 # one gets ttf, which is roughly twice the bytes.
@@ -45,22 +71,20 @@ help: ## Show this help
 
 clean: ## Remove built binaries and downloaded assets
 	@rm -f $(APP_NAME) $(APP_NAME)-* $(STAMP)
-	@rm -rf $(JS_DIR) $(CSS_DIR) $(FONTS_DIR) $(FA_DIR)
+	@rm -rf $(JS_DIR) $(CSS_DIR) $(FONTS_DIR)
 	@echo "$(GREEN)Cleaned$(NC)"
 
-assets: $(STAMP) ## Download pinned frontend assets (never committed)
+assets: $(STAMP) $(TAILWIND_OUT) ## Download pinned frontend assets and compile the stylesheet (never committed)
 	@:
 
 # Every pin lives in this file, so bumping one invalidates the stamp and re-downloads.
 $(STAMP): $(MAKEFILE_LIST)
-	@mkdir -p $(JS_DIR) $(CSS_DIR) $(FONTS_DIR) $(FA_DIR)/css $(FA_DIR)/webfonts
-	@curl -sfL "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@$(TAILWIND_VERSION)" -o "$(JS_DIR)/tailwind.js"
-	@curl -sfL "https://cdn.jsdelivr.net/npm/lucide@$(LUCIDE_VERSION)/dist/umd/lucide.min.js" -o "$(JS_DIR)/lucide.min.js"
+	@mkdir -p $(JS_DIR) $(CSS_DIR) $(FONTS_DIR)
+	@$(MAKE) --no-print-directory icons
 	@curl -sfL "https://cdn.jsdelivr.net/npm/marked@$(MARKED_VERSION)/lib/marked.umd.js" -o "$(JS_DIR)/marked.umd.js"
 	@curl -sfL "https://cdn.jsdelivr.net/npm/dompurify@$(DOMPURIFY_VERSION)/dist/purify.min.js" -o "$(JS_DIR)/purify.min.js"
 	@curl -sfL "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@$(HIGHLIGHTJS_VERSION)/highlight.min.js" -o "$(JS_DIR)/highlight.min.js"
 	@curl -sfL "https://cdn.jsdelivr.net/npm/mermaid@$(MERMAID_VERSION)/dist/mermaid.min.js" -o "$(JS_DIR)/mermaid.min.js"
-	@$(MAKE) --no-print-directory fontawesome
 	@$(MAKE) --no-print-directory pdfjs
 	@$(MAKE) --no-print-directory xterm
 	@$(MAKE) --no-print-directory font FAMILY="Inter" SLUG=inter WEIGHTS="400;500;600;700"
@@ -87,15 +111,27 @@ font:
 	  | xargs -P 8 -n 2 sh -c 'curl -sfL "$$1" -o "$(FONTS_DIR)/$$2"' _
 	@rm -f "$(CSS_DIR)/$(SLUG).raw"
 
-# Font Awesome's stylesheet points at ../webfonts, which does not resolve once the
-# file is served from /static/fontawesome/css/.
-fontawesome:
-	@curl -sfL "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@$(FONTAWESOME_VERSION)/css/all.min.css" -o "$(FA_DIR)/css/all.min.css"
-	@for f in fa-brands-400 fa-regular-400 fa-solid-900; do \
-	  curl -sfL "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@$(FONTAWESOME_VERSION)/webfonts/$$f.woff2" -o "$(FA_DIR)/webfonts/$$f.woff2"; \
-	done
-	@sed -i.bak 's|../webfonts/|/static/fontawesome/webfonts/|g' "$(FA_DIR)/css/all.min.css"
-	@rm -f "$(FA_DIR)/css/all.min.css.bak"
+icons:
+	@set -e; out="$(JS_DIR)/icons.js.part"; trap 'rm -f "$$out"' EXIT; \
+	printf '/* @license lucide-static %s - ISC */\nconst ICONS = {\n' "$(LUCIDE_VERSION)" > "$$out"; \
+	for n in $(ICONS); do \
+	  svg="$$(curl -sfL "https://cdn.jsdelivr.net/npm/lucide-static@$(LUCIDE_VERSION)/icons/$$n.svg")" || { echo "icon $$n is not in lucide-static $(LUCIDE_VERSION)"; exit 1; }; \
+	  printf "    '%s': '%s',\n" "$$n" "$$(printf '%s' "$$svg" | grep -v '^<!--' | tr -s ' \n' ' ')" >> "$$out"; \
+	done; \
+	for n in $(FA_ICONS); do \
+	  svg="$$(curl -sfL "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@$(FONTAWESOME_VERSION)/svgs/$$n.svg")" || { echo "icon $$n is not in Font Awesome Free $(FONTAWESOME_VERSION)"; exit 1; }; \
+	  printf "    'fa-%s': '%s',\n" "$${n#*/}" "$$(printf '%s' "$$svg" | sed 's/<svg /<svg width="24" height="24" /')" >> "$$out"; \
+	done; \
+	echo '};' >> "$$out"; \
+	mv "$$out" "$(JS_DIR)/icons.js"
+
+$(TAILWIND):
+	@mkdir -p .tools
+	@curl -sfL "https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TAILWIND_VERSION)/tailwindcss-$(TAILWIND_PLATFORM)" -o "$@.part"
+	@chmod +x "$@.part" && mv "$@.part" "$@"
+
+$(TAILWIND_OUT): $(TAILWIND) $(TAILWIND_IN) $(APP_SOURCES) $(STAMP)
+	@$(TAILWIND) -i $(TAILWIND_IN) -o $@ --minify --silent && touch $@
 
 pdfjs:
 	@mkdir -p $(PDFJS_DIR)/build $(PDFJS_DIR)/web/images $(PDFJS_DIR)/wasm
@@ -118,8 +154,8 @@ xterm:
 	  || (echo "symbols font conversion failed, the xterm target needs uv" && exit 1)
 
 verify-assets: ## Fail early if the embedded tree is missing an asset
-	@test -s $(JS_DIR)/tailwind.js || (echo "tailwind.js missing, run 'make assets'" && exit 1)
-	@test -s $(JS_DIR)/lucide.min.js || (echo "lucide.min.js missing, run 'make assets'" && exit 1)
+	@test -s $(TAILWIND_OUT) || (echo "tailwind.css missing, run 'make assets'" && exit 1)
+	@test -s $(JS_DIR)/icons.js || (echo "icons.js missing, run 'make assets'" && exit 1)
 	@test -s $(CSS_DIR)/inter.css || (echo "inter.css missing, run 'make assets'" && exit 1)
 	@test -s $(CSS_DIR)/google-sans.css || (echo "google-sans.css missing, run 'make assets'" && exit 1)
 	@test -s $(CSS_DIR)/jetbrains-mono.css || (echo "jetbrains-mono.css missing, run 'make assets'" && exit 1)

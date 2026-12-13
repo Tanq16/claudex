@@ -1,9 +1,9 @@
 claudex
 claudex-*
 .claude
+.tools/
 
 internal/server/static/js/
 internal/server/static/css/
 internal/server/static/fonts/
-internal/server/static/fontawesome/
 internal/server/static/.assets-stamp
