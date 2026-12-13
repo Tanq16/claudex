@@ -356,8 +356,11 @@ func (s *Session) acpOpen(ctx context.Context, id, model, effort, mode string) e
 	s.mu.Unlock()
 	raw, err := s.call(ctx, method, params)
 	s.mu.Lock()
-	a.replaying = false
 	s.acpFlushLocked()
+	if a.replaying {
+		a.replaying = false
+		s.log.renew(time.Now())
+	}
 	if err != nil {
 		s.mu.Unlock()
 		return err

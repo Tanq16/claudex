@@ -191,7 +191,7 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	pw.Close()
 	s.laterArmLocked()
 	s.startedAt = time.Now()
-	s.log.epoch = strconv.FormatInt(s.startedAt.UnixMilli(), 36)
+	s.log.renew(s.startedAt)
 
 	s.background(func() { s.write(stdin) })
 	s.background(func() { s.read(stdout) })
@@ -565,6 +565,9 @@ func controlRequest(id, subtype string, fields map[string]any) ([]byte, error) {
 }
 
 func (s *Session) publishLocked(ev Event) {
+	if s.acp != nil && s.acp.replaying {
+		return
+	}
 	for sub := range s.subs {
 		select {
 		case sub.ch <- ev:
