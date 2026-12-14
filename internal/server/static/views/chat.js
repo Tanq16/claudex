@@ -42,6 +42,7 @@ views.chat = (() => {
     };
 
     let C = null;
+    const parked = new Map();
     const drafts = new Map();
     const draftKey = (name) => `claudex.draft.${name}`;
     const draftOf = (name) => {
@@ -177,6 +178,12 @@ views.chat = (() => {
 
     function mount(pane, name, hooks = {}, kept = null) {
         unmount();
+        const saved = parked.get(name);
+        if (saved) {
+            parked.delete(name);
+            resume(saved, pane, hooks, kept);
+            return;
+        }
         C = {
             name,
             pane,
@@ -294,25 +301,74 @@ views.chat = (() => {
             if (C?.stick && s.scrollHeight - s.scrollTop - s.clientHeight > 1) scrollDown();
             jump();
         });
-        C.resize.observe(C.scroller);
-        C.resize.observe(C.log);
         C.added = new MutationObserver(collectTimers);
-        C.added.observe(C.log, { childList: true, subtree: true });
         ui.icons(pane);
-        C.ticker = setInterval(tick, 250);
-        C.poller = setInterval(pollTails, 2000);
+        run();
         renderComposer();
         renderStatus();
         renderFiles();
         renderOutbox();
-        const d = draftOf(name);
-        if (d.focus) {
-            C.input.focus();
-            C.input.setSelectionRange(...d.focus);
-            d.focus = null;
-        }
+        refocus();
         live.watch(name, onLive);
     }
+
+    const run = () => {
+        C.resize.observe(C.scroller);
+        C.resize.observe(C.log);
+        C.added.observe(C.log, { childList: true, subtree: true });
+        C.ticker = setInterval(tick, 1000);
+        C.poller = setInterval(pollTails, 2000);
+    };
+
+    const refocus = () => {
+        const d = draftOf(C.name);
+        if (!d.focus) return;
+        C.input.focus();
+        C.input.setSelectionRange(...d.focus);
+        d.focus = null;
+    };
+
+    const resume = (saved, pane, hooks, kept) => {
+        C = saved;
+        C.hooks = hooks;
+        C.stateKey = null;
+        C.pane.hidden = pane.hidden;
+        pane.replaceWith(C.pane);
+        C.pane.querySelectorAll('[data-column]').forEach((n) => {
+            n.classList.toggle('max-w-4xl', column.confined);
+            n.classList.toggle('max-w-full', !column.confined);
+        });
+        C.kept = kept;
+        C.stick = kept == null;
+        if (C.pane.checkVisibility()) {
+            C.scroller.scrollTop = kept ?? C.scroller.scrollHeight;
+            C.top = C.scroller.scrollTop;
+            C.kept = null;
+        }
+        run();
+        renderFiles();
+        applySnapshot(C.snap);
+        jump();
+        refocus();
+        live.watch(C.name, onLive, C.epoch ? `${C.epoch}:${C.seq}` : '');
+    };
+
+    const park = (c) => {
+        if (!c.ready || !app.strip().some((p) => p.name === c.name)) return;
+        if (c.drain) {
+            cancelAnimationFrame(c.drain.frame);
+            clearTimeout(c.drain.timer);
+            c.drain = null;
+        }
+        c.queue = [];
+        parked.set(c.name, c);
+        prune();
+    };
+
+    const prune = () => {
+        const shown = new Set(app.strip().map((p) => p.name));
+        for (const name of parked.keys()) if (!shown.has(name)) parked.delete(name);
+    };
 
     function unmount(remount = false) {
         if (!C) return;
@@ -322,6 +378,7 @@ views.chat = (() => {
         C.resize.disconnect();
         C.added.disconnect();
         slash.close();
+        park(C);
         C = null;
         live.unwatch();
     }
@@ -425,6 +482,7 @@ views.chat = (() => {
         }
         if (catchUp(data, id)) return;
         const cur = C;
+        cur.ready = false;
         let history = [];
         try {
             const [h] = await Promise.all([api.history(C.name), md.ready()]);
@@ -497,6 +555,7 @@ views.chat = (() => {
             C.kept = null;
             jump();
         }
+        C.ready = true;
     };
 
     const settle = () => {
@@ -2251,7 +2310,10 @@ views.chat = (() => {
         if (!box.items.length) box.held = false;
         saveBox(C.name);
     });
-    document.addEventListener('live-summary', () => Object.keys(live.summary).forEach(observe));
+    document.addEventListener('live-summary', () => {
+        Object.keys(live.summary).forEach(observe);
+        prune();
+    });
     window.addEventListener('storage', (e) => {
         const name = e.key?.startsWith(boxKey('')) ? e.key.slice(boxKey('').length) : '';
         const b = boxes.get(name);

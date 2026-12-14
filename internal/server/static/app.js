@@ -157,9 +157,13 @@ const app = {
         ui.cursor.resolveAt();
     },
 
+    strip() {
+        return (store.state?.projects ?? []).filter((p) => p.active).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
+    },
+
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
-        const recent = (store.state?.projects ?? []).filter((p) => p.active).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
+        const recent = app.strip();
         const narrow = recent.slice(0, 4);
         const shown = recent.toSorted((a, b) => a.name.localeCompare(b.name));
         const first = shown.findIndex((p) => narrow.includes(p));

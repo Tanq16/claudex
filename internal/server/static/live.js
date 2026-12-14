@@ -122,11 +122,11 @@ const live = (() => {
             open('');
         },
 
-        watch(name, handler) {
+        watch(name, handler, after = '') {
             s.session = name;
             s.handler = handler;
-            s.lastId = '';
-            open('');
+            s.lastId = after;
+            open(after);
         },
 
         unwatch() {
