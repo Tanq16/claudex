@@ -1054,20 +1054,10 @@
         }
         renderViewer(true);
         loadTree();
-        if (m) restoreView(m);
-    };
-
-    const restoreView = async (m) => {
-        const cur = S;
-        if (!cur.tree) await cur.treeLoad;
-        if (S !== cur || !m.selected) return;
-        const node = await findNode(m.selected);
-        if (S !== cur || !node || node.type === 'dir') return;
-        openFile(m.selected, m.pane === 'file');
     };
 
     const remember = () => {
-        if (S.name) memory.set(S.name, { selected: S.selected, expanded: new Set(S.expanded), pane: S.pane, chat: views.chat.scrollMark(), tree: S.tree, index: S.index });
+        if (S.name) memory.set(S.name, { expanded: new Set(S.expanded), chat: views.chat.scrollMark(), tree: S.tree, index: S.index });
     };
 
     const fresh = (el, name) => {
