@@ -902,10 +902,11 @@
     };
 
     const showPane = (which) => {
-        if (S.pane === 'chat' && which !== 'chat') views.chat.saveScroll();
+        const from = S.pane;
+        if (from === 'chat' && which !== 'chat') views.chat.saveScroll();
         S.pane = which;
         S.el.querySelectorAll('[data-p-pane]').forEach((el) => { el.hidden = el.dataset.pPane !== which; });
-        if (which === 'chat') views.chat.restoreScroll();
+        if (which === 'chat' && from !== 'chat') views.chat.restoreScroll();
         if (which === 'file' && S.stale != null) renderViewer(S.stale);
         if (which === 'file' && S.file?.kind === 'pdf' && !reader.full && reader.host?.root !== S.el && $('[data-p-content] [data-reader-container]')) reader.open(S.el, S.file.url, S.file.path);
         renderPaneSwitch();
