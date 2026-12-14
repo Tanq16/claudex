@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -282,49 +283,67 @@ func rawURL(name, rel string) string {
 	return "/api/projects/" + url.PathEscape(name) + "/raw?path=" + url.QueryEscape(rel)
 }
 
-func (s *Server) handleFile(r *http.Request) (any, error) {
+func (s *Server) handleFile(w http.ResponseWriter, r *http.Request, _ auth.Access) {
+	view, tag, err := s.readView(r)
+	if err == nil && tag != "" {
+		h := w.Header()
+		h.Set("ETag", tag)
+		h.Set("Cache-Control", "no-cache")
+		if view == nil {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	reply(w, r, view, err)
+}
+
+func (s *Server) readView(r *http.Request) (*fileView, string, error) {
 	name, root, err := s.projectRoot(r)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer root.Close()
 	query := r.URL.Query().Get("path")
 	rel, err := localPath(query, false)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	info, err := root.Lstat(rel)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fail(http.StatusNotFound, "%s not found", query)
+		return nil, "", fail(http.StatusNotFound, "%s not found", query)
 	}
 	if err != nil {
-		return nil, fail(http.StatusBadRequest, "%s cannot be read inside the project: %v", query, err)
+		return nil, "", fail(http.StatusBadRequest, "%s cannot be read inside the project: %v", query, err)
 	}
-	view := fileView{Path: query}
+	view := &fileView{Path: query}
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		view.Kind = "symlink"
 		view.Target, _ = root.Readlink(rel)
-		return view, nil
+		return view, "", nil
 	case info.IsDir():
-		return nil, fail(http.StatusBadRequest, "%s is a directory", query)
+		return nil, "", fail(http.StatusBadRequest, "%s is a directory", query)
 	}
 
+	tag := fmt.Sprintf(`W/"%x-%x"`, info.Size(), info.ModTime().UnixNano())
+	if r.Header.Get("If-None-Match") == tag {
+		return nil, tag, nil
+	}
 	size := info.Size()
 	view.Size = &size
 	kind, lang := classify(info.Name(), nil)
 	if kind == "image" || kind == "pdf" {
 		view.Kind, view.URL = kind, rawURL(name, query)
-		return view, nil
+		return view, tag, nil
 	}
 	if size > maxTextFile {
 		view.Kind = "binary"
-		return view, nil
+		return view, tag, nil
 	}
 	data, err := root.ReadFile(rel)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if kind == "binary" {
 		kind, lang = classify(info.Name(), data[:min(len(data), sniffLen)])
@@ -336,7 +355,7 @@ func (s *Server) handleFile(r *http.Request) (any, error) {
 	if kind != "binary" {
 		view.Content = new(string(data))
 	}
-	return view, nil
+	return view, tag, nil
 }
 
 func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request, _ auth.Access) {

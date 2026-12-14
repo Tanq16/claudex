@@ -212,7 +212,7 @@ func (s *Server) Setup() (err error) {
 
 	s.route("GET /api/projects/{name}/tree", auth.Account, s.api(s.handleTree))
 	s.route("GET /api/projects/{name}/git", auth.Account, s.api(s.handleGit))
-	s.route("GET /api/projects/{name}/file", auth.Account, s.api(s.handleFile))
+	s.route("GET /api/projects/{name}/file", auth.Account, s.handleFile)
 	s.route("GET /api/projects/{name}/raw", auth.Account, s.handleRaw)
 	s.route("POST /api/projects/{name}/files", auth.Account, s.api(s.handleCreateFile))
 	s.route("POST /api/projects/{name}/upload", auth.Account, s.api(s.handleUpload))
@@ -378,16 +378,20 @@ func statusOf(err error) int {
 func (s *Server) api(fn func(r *http.Request) (any, error)) auth.Handler {
 	return func(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 		v, err := fn(r)
-		if err != nil {
-			status := statusOf(err)
-			if status >= http.StatusInternalServerError {
-				slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
-			}
-			respond.Error(w, r, status, err.Error())
-			return
-		}
-		respond.JSON(w, r, http.StatusOK, v)
+		reply(w, r, v, err)
 	}
+}
+
+func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
+	if err != nil {
+		status := statusOf(err)
+		if status >= http.StatusInternalServerError {
+			slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		}
+		respond.Error(w, r, status, err.Error())
+		return
+	}
+	respond.JSON(w, r, http.StatusOK, v)
 }
 
 func logPanic() {
