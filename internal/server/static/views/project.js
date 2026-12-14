@@ -1043,14 +1043,14 @@
         renderSession();
         renderGit();
         loadGit();
-        if (S.tree) {
-            renderTree();
+        const m = S.restore;
+        S.restore = null;
+        if (S.tree) renderTree();
+        if (S.tree && !m) {
             renderViewer(false);
             showPane(S.pane);
             return;
         }
-        const m = S.restore;
-        S.restore = null;
         renderViewer(true);
         loadTree();
         if (m) restoreView(m);
@@ -1058,7 +1058,7 @@
 
     const restoreView = async (m) => {
         const cur = S;
-        await cur.treeLoad;
+        if (!cur.tree) await cur.treeLoad;
         if (S !== cur || !m.selected) return;
         const node = await findNode(m.selected);
         if (S !== cur || !node || node.type === 'dir') return;
@@ -1066,7 +1066,7 @@
     };
 
     const remember = () => {
-        if (S.name) memory.set(S.name, { selected: S.selected, expanded: new Set(S.expanded), pane: S.pane, chat: views.chat.scrollMark() });
+        if (S.name) memory.set(S.name, { selected: S.selected, expanded: new Set(S.expanded), pane: S.pane, chat: views.chat.scrollMark(), tree: S.tree, index: S.index });
     };
 
     const fresh = (el, name) => {
@@ -1075,8 +1075,8 @@
             el,
             name,
             tier: null,
-            tree: null,
-            index: new Map(),
+            tree: m?.tree ?? null,
+            index: m?.index ?? new Map(),
             expanded: new Set(m?.expanded),
             selected: null,
             folder: '',
