@@ -55,19 +55,19 @@ views.settings = (() => {
     const pageHead = () => {
         const c = counts();
         const attention = s.data?.accounts.some((a) => compliance(a).tone !== 'green' || a.unmanaged?.length) || agyAttention();
-        return `<header class="flex shrink-0 items-center gap-3">
-            <h1 class="mr-auto font-display text-2xl text-text max-md:hidden">Settings</h1>
-            <nav aria-label="Settings sections" class="inline-flex min-w-0 gap-1 overflow-x-auto rounded-full bg-mantle p-1 max-md:flex-1 3xl:hidden">
+        return `<h1 class="shrink-0 font-display text-2xl text-text sm:hidden">Settings</h1>
+        <header data-bar class="flex shrink-0 flex-wrap items-center gap-3">
+            <nav aria-label="Settings sections" class="inline-flex min-w-0 gap-1 overflow-x-auto rounded-full bg-mantle p-1 max-sm:flex-1 3xl:hidden">
                 ${sections.map((x) => {
                     const on = x.id === s.section;
-                    return `<a href="#/settings/${x.id}" data-action="settings-section" data-section="${x.id}" ${on ? 'aria-current="page"' : `data-tip="${x.label}" data-tip-collapse data-tip-side="bottom"`} class="flex h-8 items-center justify-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-md:flex-1 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}">
-                        ${icon(x.icon, `size-4 ${on ? 'text-mauve' : ''}`)}<span data-label class="max-sm:hidden">${x.label}</span>
+                    return `<a href="#/settings/${x.id}" data-action="settings-section" data-section="${x.id}" ${on ? 'aria-current="page"' : `data-tip="${x.label}" data-tip-collapse data-tip-side="bottom"`} class="flex h-8 items-center justify-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}">
+                        ${icon(x.icon, `size-4 ${on ? 'text-mauve' : ''}`)}<span data-label class="folded:hidden">${x.label}</span>
                         ${x.id === 'accounts' && attention ? '<span data-tip="An account needs attention" class="size-1.5 rounded-full bg-peach"></span>' : ''}
-                        ${c[x.id] === undefined ? '' : `<span class="text-xs tabular-nums text-overlay1 max-sm:hidden">${c[x.id]}</span>`}
+                        ${c[x.id] === undefined ? '' : `<span class="text-xs tabular-nums text-overlay1 folded:hidden">${c[x.id]}</span>`}
                     </a>`;
                 }).join('')}
             </nav>
-            ${ui.button('Sign out', { icon: 'log-out', variant: 'ghost', action: 'auth-logout', collapse: true })}
+            <span class="ml-auto">${ui.button('Sign out', { icon: 'log-out', variant: 'ghost', action: 'auth-logout', collapse: true })}</span>
         </header>`;
     };
 
