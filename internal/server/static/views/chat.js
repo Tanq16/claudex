@@ -690,7 +690,7 @@ views.chat = (() => {
 
     const append = (markup) => {
         const stick = !C.replaying && C.stick;
-        C.log.querySelector(':scope > [data-chat-empty]')?.remove();
+        if (C.log.firstElementChild?.hasAttribute('data-chat-empty')) C.log.firstElementChild.remove();
         const tpl = document.createElement('template');
         tpl.innerHTML = markup.trim();
         const node = C.log.appendChild(tpl.content.firstElementChild);
