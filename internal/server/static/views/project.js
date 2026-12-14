@@ -1,6 +1,7 @@
 (() => {
     let S = null;
     let poll = 0;
+    let shelved = null;
     const holds = new Set();
     const memory = new Map();
 
@@ -1586,9 +1587,29 @@
 
     const mqs = [matchMedia('(max-width: 767px)'), matchMedia('(min-width: 1920px)')];
 
+    const reuse = (prev, name) => {
+        S = fresh(prev.el, name);
+        S.mode = prev.mode;
+        const p = project();
+        const title = $('[data-p-title]');
+        if (!p || !title) return render();
+        S.tier = prev.tier;
+        S.panels = prev.panels;
+        setDrawer(false);
+        title.textContent = p.name;
+        title.dataset.tip = p.dir;
+        const list = $('[data-p-tree-list]');
+        list.replaceChildren();
+        list.scrollTop = 0;
+        $('[data-p-pane="file"]').outerHTML = filePaneHtml();
+        $('[data-p-pane="chat"]').hidden = false;
+        fill();
+    };
+
     views.project = {
         mount(el, params) {
-            S = fresh(el, params[0] || '');
+            const prev = shelved;
+            shelved = null;
             poll = setInterval(() => {
                 if (document.visibilityState !== 'visible' || treeHidden()) return;
                 loadGit(true);
@@ -1599,6 +1620,11 @@
             document.addEventListener('drop', onDrop);
             document.addEventListener('keydown', onKey);
             mqs.forEach((q) => q.addEventListener('change', onMedia));
+            if (prev?.el === el && prev.tier === tierOf()) {
+                reuse(prev, params[0] || '');
+                return;
+            }
+            S = fresh(el, params[0] || '');
             render();
         },
 
@@ -1607,22 +1633,7 @@
             remember();
             holds.forEach((release) => release());
             prev.sheet?.close();
-            S = fresh(prev.el, params[0] || '');
-            S.mode = prev.mode;
-            const p = project();
-            const title = $('[data-p-title]');
-            if (!p || !title) return render();
-            S.tier = prev.tier;
-            S.panels = prev.panels;
-            setDrawer(false);
-            title.textContent = p.name;
-            title.dataset.tip = p.dir;
-            const list = $('[data-p-tree-list]');
-            list.replaceChildren();
-            list.scrollTop = 0;
-            $('[data-p-pane="file"]').outerHTML = filePaneHtml();
-            $('[data-p-pane="chat"]').hidden = false;
-            fill();
+            reuse(prev, params[0] || '');
         },
 
         async update() {
@@ -1670,6 +1681,7 @@
             reader.close();
             views.chat.unmount();
             S.sheet?.close();
+            shelved = $('[data-project]') ? { el: S.el, tier: S.tier, panels: S.panels, mode: S.mode } : null;
             S = null;
         },
     };

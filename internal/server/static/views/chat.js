@@ -177,7 +177,7 @@ views.chat = (() => {
         else if (top < 0) t.scrollTop += Math.floor(top);
     };
 
-    const conceal = (pane, on) => ['pointer-events-none', '[content-visibility:hidden]'].forEach((k) => pane.classList.toggle(k, on));
+    const conceal = (pane, on) => CONCEALED.forEach((k) => pane.classList.toggle(k, on));
 
     function mount(deck, name, hooks = {}, kept = null) {
         unmount();
