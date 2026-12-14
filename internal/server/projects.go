@@ -212,28 +212,35 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		return nil, err
 	}
 
+	if s.host.Live(req.Name) {
+		return nil, fail(http.StatusConflict, "%s already has a running session", req.Name)
+	}
+	if err := s.prepareSource(r, req, dir); err != nil {
+		return nil, err
+	}
+	discard := func() {
+		if req.Source == "existing" {
+			return
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			slog.Warn("could not remove the folder of a failed launch", "dir", dir, "err", err)
+		}
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
 	if err != nil {
+		discard()
 		return nil, err
 	}
-	previous := st.Projects[dir]
 	if s.host.Live(req.Name) {
 		return nil, fail(http.StatusConflict, "%s already has a running session", req.Name)
 	}
 
-	if err := s.prepareSource(r, req, dir); err != nil {
-		return nil, err
-	}
-
-	p := launchProject(req, agent, account, previous)
+	p := launchProject(req, agent, account, st.Projects[dir])
 	if err := s.startAttached(req.Name, dir, p, req.Continue); err != nil {
-		if req.Source != "existing" {
-			if rmErr := os.RemoveAll(dir); rmErr != nil {
-				slog.Warn("could not remove the folder of a failed launch", "dir", dir, "err", rmErr)
-			}
-		}
+		discard()
 		return nil, err
 	}
 	st.Projects[dir] = p

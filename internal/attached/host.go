@@ -68,6 +68,10 @@ type Host struct {
 	watchMu  sync.Mutex
 	watchers map[chan struct{}]struct{}
 
+	summaryMu   sync.Mutex
+	summary     map[string]Summary
+	summaryJSON []byte
+
 	usageMu      sync.Mutex
 	usageReading bool
 	usageAt      time.Time
@@ -188,6 +192,20 @@ func (h *Host) Summary() map[string]Summary {
 		s.mu.Unlock()
 	}
 	return out
+}
+
+func (h *Host) SummaryJSON() []byte {
+	cur := h.Summary()
+	h.summaryMu.Lock()
+	defer h.summaryMu.Unlock()
+	if h.summaryJSON == nil || !maps.Equal(cur, h.summary) {
+		data, err := json.Marshal(cur, json.Deterministic(true))
+		if err != nil {
+			return nil
+		}
+		h.summary, h.summaryJSON = cur, data
+	}
+	return h.summaryJSON
 }
 
 func (h *Host) Epoch(name string) string {
@@ -339,8 +357,14 @@ func (sub *Subscription) Snapshot() ([]byte, bool) {
 		return nil, false
 	}
 	sub.version = s.version
-	data, err := json.Marshal(s.r.public(), lenient)
-	return data, err == nil
+	if s.publicAt != s.version || s.publicJSON == nil {
+		data, err := json.Marshal(s.r.public(), lenient)
+		if err != nil {
+			return nil, false
+		}
+		s.publicJSON, s.publicAt = data, s.version
+	}
+	return s.publicJSON, true
 }
 
 func KillLeftover(pid int, startedAt time.Time) bool {

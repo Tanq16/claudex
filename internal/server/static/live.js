@@ -50,7 +50,6 @@ const live = (() => {
             s.refreshTimer = setTimeout(() => app.refresh(), 300);
         }
         s.started = true;
-        app.renderNav();
         document.dispatchEvent(new CustomEvent('live-summary'));
     };
 
@@ -122,11 +121,11 @@ const live = (() => {
             open('');
         },
 
-        watch(name, handler) {
+        watch(name, handler, after = '') {
             s.session = name;
             s.handler = handler;
-            s.lastId = '';
-            open('');
+            s.lastId = after;
+            open(after);
         },
 
         unwatch() {
@@ -143,11 +142,6 @@ const live = (() => {
 
         get summary() {
             return s.summary;
-        },
-
-        awayPending() {
-            const here = onScreen();
-            return Object.entries(s.summary).filter(([n, v]) => v.pending > 0 && n !== here).length;
         },
 
         stateChip,

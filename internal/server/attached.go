@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -365,8 +364,8 @@ func (sw *sseWriter) event(id, name string, data []byte) {
 }
 
 func (sw *sseWriter) summary(host *attached.Host) {
-	data, err := json.Marshal(host.Summary(), json.Deterministic(true))
-	if err != nil || bytes.Equal(data, sw.lastSummary) {
+	data := host.SummaryJSON()
+	if data == nil || bytes.Equal(data, sw.lastSummary) {
 		return
 	}
 	sw.lastSummary = data

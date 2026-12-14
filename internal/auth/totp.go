@@ -46,13 +46,9 @@ func matchStep(secret, code string, now time.Time) int64 {
 	return 0
 }
 
-func (a *Auth) acceptCode(u *User, code string, now time.Time) bool {
+func acceptCode(u *User, code string, now time.Time) (int64, bool) {
 	step := matchStep(u.TOTPSecret, code, now)
-	if step <= u.TOTPLastStep {
-		return false
-	}
-	u.TOTPLastStep = step
-	return true
+	return step, step > u.TOTPLastStep
 }
 
 func (a *Auth) mfaOn(id string) bool {

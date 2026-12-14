@@ -145,7 +145,12 @@ views.newSession = (() => {
             const q = s.repoQuery.trim();
             const items = q ? s.repos.map((r) => ({ r, score: ui.fuzzy(q, r.full) })).filter((x) => x.score >= 0).sort((a, b) => b.score - a.score).map((x) => x.r) : s.repos;
             if (!items.length) return `<li class="px-3 py-10 text-center text-sm text-overlay1">No repository matches “${ui.esc(q)}”</li>`;
-            return items.map((r) => {
+            const shown = items.slice(0, LIST_CAP);
+            if (s.repo && !shown.some((r) => r.full === s.repo)) {
+                const picked = items.find((r) => r.full === s.repo);
+                if (picked) shown.unshift(picked);
+            }
+            return shown.map((r) => {
                 const [owner, name] = r.full.split('/');
                 const on = r.full === s.repo;
                 return `<li><button type="button" role="option" aria-selected="${on}" data-ns="repo" data-repo="${ui.esc(r.full)}" class="group flex w-full items-center gap-3 ${ui.cls.row} px-3 py-2.5 text-left aria-selected:bg-surface0 aria-selected:hover:bg-surface0 ${ui.cls.focus}">
@@ -157,7 +162,7 @@ views.newSession = (() => {
                     <span class="hidden shrink-0 text-xs text-overlay0 sm:inline">${ui.timeAgo(r.updatedAt)}</span>
                     <i data-icon="check" class="size-4 shrink-0 text-mauve ${on ? '' : 'invisible'}"></i>
                 </button></li>`;
-            }).join('');
+            }).join('') + moreRow(items);
         };
 
         const nameField = (field, value, placeholder) => `

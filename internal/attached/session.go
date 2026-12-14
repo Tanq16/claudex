@@ -122,6 +122,9 @@ type Session struct {
 	waiting  map[string]chan reply
 	shutdown bool
 
+	publicAt   uint64
+	publicJSON []byte
+
 	thinkingLine  []byte
 	thinkingSent  time.Time
 	thinkingTimer *time.Timer

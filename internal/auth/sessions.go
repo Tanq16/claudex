@@ -60,12 +60,16 @@ func (a *Auth) session(value string) (Access, bool) {
 	return Access{User: *u, Session: hash}, true
 }
 
-func (a *Auth) newSession(userID string) string {
+func (a *Auth) newSession(userID string) (string, error) {
 	value := secret()
 	now := time.Now()
-	a.sessions[digest(value)] = &Session{UserID: userID, Created: now, LastSeen: now}
-	a.saveLogged(sessionsFile)
-	return value
+	next := maps.Clone(a.sessions)
+	next[digest(value)] = &Session{UserID: userID, Created: now, LastSeen: now}
+	if err := a.write(sessionsFile, next); err != nil {
+		return "", err
+	}
+	a.sessions = next
+	return value, nil
 }
 
 func (a *Auth) endSession(hash string) {
@@ -179,12 +183,14 @@ func (c *closers) close(key string) {
 	c.mu.Unlock()
 	for p := range fns {
 		go func() {
-			defer func() {
-				if v := recover(); v != nil {
-					slog.Error("recovered from a panic", "panic", v, "stack", string(debug.Stack()))
-				}
-			}()
+			defer logPanic()
 			(*p)()
 		}()
+	}
+}
+
+func logPanic() {
+	if p := recover(); p != nil {
+		slog.Error("recovered from a panic", "panic", p, "stack", string(debug.Stack()))
 	}
 }

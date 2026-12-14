@@ -44,7 +44,7 @@
     </li>`;
 
     const bodyHtml = () => {
-        if (!machine) return `<div class="flex flex-col gap-3 px-2 pt-2">${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-2/3')}</div>`;
+        if (!machine) return loading ? `<div class="flex flex-col gap-3 px-2 pt-2">${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-full')}${ui.skeleton('h-10 w-2/3')}</div>` : '';
         const m = machine;
         const r = release;
         const offer = offered() ? ui.button(`Update to ${r.latest}`, { icon: 'download', size: 'sm', variant: 'primary', action: 'term-update' }) : '';

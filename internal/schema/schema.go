@@ -34,7 +34,7 @@ var client = &http.Client{
 type Entry struct {
 	Key         string         `json:"key"`
 	Kind        string         `json:"kind"`
-	Enum        []string       `json:"enum,omitzero"`
+	Enum        []string       `json:"enum,omitempty"`
 	Description string         `json:"description,omitzero"`
 	Default     jsontext.Value `json:"default,omitzero"`
 }

@@ -55,7 +55,7 @@ const term = {
         const frame = document.createElement('section');
         frame.className = 'group/term relative h-full overflow-hidden rounded-3xl bg-crust ring-1 ring-surface0';
         frame.innerHTML = `
-            <div class="absolute inset-0 py-3 pr-1.5 pl-4"><div data-term-host data-cursor="text" class="size-full text-[14px]"></div></div>
+            <div class="absolute inset-0 py-3 pr-1.5 pl-4"><div data-term-host data-cursor="text" class="size-full cursor-text text-[14px]"></div></div>
             <div data-term-pill class="absolute top-3 right-3 z-10 flex gap-0.5 rounded-full bg-mantle p-1 ring-1 ring-surface0 transition-opacity duration-300 group-data-quiet/term:opacity-30 md:group-data-docked/term:hidden"><span class="md:hidden">${ui.iconButton('server', { tip: 'Machine', size: 'sm', action: 'term-machine', attrs: 'data-tip-side="left"' })}</span><span data-term-controls></span></div>`;
         term.frame = frame;
         ui.icons(frame.querySelector('[data-term-pill]'));
@@ -215,6 +215,7 @@ const term = {
         let timer;
         const pill = frame.querySelector('[data-term-pill]');
         const quiet = () => {
+            if ('quiet' in frame.dataset) return;
             clearTimeout(timer);
             if (term.alive && !pill.matches(':hover, :has(:focus-visible)')) frame.dataset.quiet = '';
         };

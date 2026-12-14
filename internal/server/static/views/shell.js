@@ -74,8 +74,11 @@ views.shell = (() => {
             if (follow) scroller.scrollTop = scroller.scrollHeight;
             ui.cursor.resolveAt();
         };
-        const tick = () => host.querySelectorAll('[data-start]').forEach((n) => { n.textContent = fmt.dur(Date.now() - Number(n.dataset.start)); });
-        const ticker = setInterval(tick, 250);
+        const tick = () => host.querySelectorAll('[data-start]').forEach((n) => {
+            const text = fmt.dur(Date.now() - Number(n.dataset.start));
+            if (n.textContent !== text) n.textContent = text;
+        });
+        const ticker = setInterval(tick, 1000);
         s.draw = draw;
         m.el.querySelector('[data-shell-form]').addEventListener('submit', (e) => {
             e.preventDefault();

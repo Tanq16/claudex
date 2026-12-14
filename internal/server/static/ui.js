@@ -204,10 +204,10 @@ const ui = {
         const sizes = { sm: 'h-8 px-3 text-xs gap-1.5', md: 'h-10 px-4 text-sm gap-2', lg: 'h-12 px-6 text-sm gap-2' };
         const iconSize = size === 'sm' ? 'size-3.5' : 'size-4';
         const i = (name, extra = '') => `<i data-icon="${name}" class="${iconSize} shrink-0 ${extra}"></i>`;
-        const labelHtml = collapse ? `<span data-label class="max-sm:hidden">${ui.esc(label)}</span>` : `<span>${ui.esc(label)}</span>`;
+        const labelHtml = collapse ? `<span data-label class="folded:hidden">${ui.esc(label)}</span>` : `<span>${ui.esc(label)}</span>`;
         const tipText = tip || (collapse ? label : '');
         const tipAttrs = `data-tip="${ui.esc(tipText)}" ${tip ? '' : 'data-tip-collapse'}`;
-        const btn = `<button type="${type}" ${tipText && !disabled ? tipAttrs : ''} ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} class="inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${collapse ? `${{ sm: 'max-sm:w-8', md: 'max-sm:w-10', lg: 'max-sm:w-12' }[size]} max-sm:px-0` : ''} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}>${icon ? i(icon, spin ? 'animate-spin' : '') : ''}${labelHtml}${iconRight ? i(iconRight, '-mr-1 opacity-70') : ''}</button>`;
+        const btn = `<button type="${type}" ${tipText && !disabled ? tipAttrs : ''} ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} class="inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${collapse ? `${{ sm: 'folded:w-8', md: 'folded:w-10', lg: 'folded:w-12' }[size]} folded:px-0` : ''} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}>${icon ? i(icon, spin ? 'animate-spin' : '') : ''}${labelHtml}${iconRight ? i(iconRight, '-mr-1 opacity-70') : ''}</button>`;
         return disabled && tipText ? `<span ${tipAttrs} class="inline-flex">${btn}</span>` : btn;
     },
 
@@ -375,7 +375,7 @@ const ui = {
         return `<span role="radiogroup" data-ui="radiogroup" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" class="${track} items-center gap-1 rounded-full ${fill.track} p-1">
             ${options.map((o) => {
                 const on = o.value === value;
-                const radio = `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${vertical || o.compact ? `aria-label="${ui.esc(o.label)}" ${o.disabled ? '' : `data-tip="${ui.esc(o.label)}"`} ${o.compact ? 'data-tip-collapse' : ''}` : ''} ${o.disabled ? 'disabled' : ''} class="group flex ${full ? 'flex-1' : ''} min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full ${vertical ? 'size-8' : 'px-3.5 py-1.5'} text-sm font-medium text-overlay1 transition-colors hover:text-text ${fill.on} aria-checked:text-text disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">${o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 group-aria-checked:text-mauve"></i>` : ''}${vertical ? '' : `<span ${o.compact ? 'data-label' : ''} class="truncate ${o.icon && o.compact ? 'max-sm:hidden' : ''}">${ui.esc(o.label)}</span>`}${o.count !== undefined ? `<span class="${ui.cls.count} ${fill.count} text-subtext0 group-aria-checked:bg-mauve/15 group-aria-checked:text-mauve">${o.count}</span>` : ''}</button>`;
+                const radio = `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${vertical || o.compact ? `aria-label="${ui.esc(o.label)}" ${o.disabled ? '' : `data-tip="${ui.esc(o.label)}"`} ${o.compact ? 'data-tip-collapse' : ''}` : ''} ${o.disabled ? 'disabled' : ''} class="group flex ${full ? 'flex-1' : ''} min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full ${vertical ? 'size-8' : 'px-3.5 py-1.5'} text-sm font-medium text-overlay1 transition-colors hover:text-text ${fill.on} aria-checked:text-text disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">${o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 group-aria-checked:text-mauve"></i>` : ''}${vertical ? '' : `<span ${o.compact ? 'data-label' : ''} class="truncate ${o.icon && o.compact ? 'folded:hidden' : ''}">${ui.esc(o.label)}</span>`}${o.count !== undefined ? `<span class="${ui.cls.count} ${fill.count} text-subtext0 group-aria-checked:bg-mauve/15 group-aria-checked:text-mauve">${o.count}</span>` : ''}</button>`;
                 return vertical && o.disabled ? `<span data-tip="${ui.esc(o.label)}" class="inline-flex">${radio}</span>` : radio;
             }).join('')}
         </span>`;
@@ -401,8 +401,8 @@ const ui = {
         const label = current ? current.label : placeholder;
         const sm = pill && size === 'sm';
         const shape = !pill ? 'w-full rounded-2xl gap-2.5 px-4 py-2.5 text-sm' : sm ? 'h-8 w-auto max-w-full rounded-full gap-1.5 px-3 text-xs' : 'h-10 w-auto max-w-full rounded-full gap-2.5 px-4 py-2.5 text-sm';
-        const folded = collapse ? `max-sm:justify-center max-sm:px-0 ${sm ? 'max-sm:w-8' : 'max-sm:w-10'}` : '';
-        const hide = collapse ? 'max-sm:hidden' : '';
+        const folded = collapse ? `folded:justify-center folded:px-0 ${sm ? 'folded:w-8' : 'folded:w-10'}` : '';
+        const hide = collapse ? 'folded:hidden' : '';
         return `<button type="button" data-ui="select" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" ${collapse ? `data-tip="${ui.esc(label)}" data-tip-collapse` : ''} aria-haspopup="listbox" aria-expanded="false" class="flex ${shape} ${folded} items-center bg-surface0 text-left transition-colors hover:bg-surface1 aria-expanded:bg-surface1 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
             <span data-select-lead class="contents ${sm ? '[&_svg]:size-3.5' : ''}">${lead}</span>
             <span data-select-label ${collapse ? 'data-label' : ''} class="min-w-0 flex-1 truncate ${hide} ${current ? 'text-text' : 'text-overlay0'}">${ui.esc(label)}</span>
@@ -1164,15 +1164,29 @@ const ui = {
 
     keyedAt: 0,
 
+    fitBar(bar) {
+        if (bar._fit) return;
+        bar._fit = true;
+        const fit = () => {
+            delete bar.dataset.tight;
+            const shown = [...bar.children].filter((c) => c.checkVisibility());
+            const [a, z] = [shown[0], shown.at(-1)];
+            if (shown.length > 1 && z.offsetTop >= a.offsetTop + a.offsetHeight) bar.dataset.tight = '';
+        };
+        new ResizeObserver(fit).observe(bar.parentElement);
+        bar.addEventListener('ui-change', fit);
+        document.fonts.ready.then(fit);
+    },
+
     initScrollObserver() {
         document.addEventListener('keydown', (e) => {
             if (e.target === document.body) ui.keyedAt = performance.now();
         }, true);
         const each = (el) => (el.dataset.scroll === 'lane' ? ui.scrollbar(el) : el._scrollbar || ui.scrollSeen.observe(el));
-        const attach = (root) => {
-            if (root.matches?.('[data-scroll]')) each(root);
-            root.querySelectorAll?.('[data-scroll]').forEach(each);
-        };
+        const attach = (root) => [['[data-scroll]', each], ['[data-bar]', ui.fitBar]].forEach(([sel, fn]) => {
+            if (root.matches?.(sel)) fn(root);
+            root.querySelectorAll?.(sel).forEach(fn);
+        });
         attach(document.body);
         new MutationObserver((records) => {
             for (const r of records) r.addedNodes.forEach((n) => n.nodeType === 1 && n.isConnected && attach(n));
@@ -1353,7 +1367,14 @@ const ui = {
         handle.innerHTML = '<span class="h-10 w-1 rounded-full bg-surface1 opacity-0 transition-opacity group-hover/handle:opacity-100 group-active/handle:bg-mauve group-active/handle:opacity-100"></span>';
         panel.appendChild(handle);
 
+        let hide = 0;
         const apply = (animate) => {
+            clearTimeout(hide);
+            if (!state.collapsed && panel.style.display === 'none') {
+                panel.style.display = '';
+                // Reading offsetWidth lays the panel out at width 0 first, so the expand animates.
+                if (animate) panel.offsetWidth;
+            }
             panel.style.transition = animate ? 'width .2s ease, opacity .2s ease, margin .2s ease' : 'none';
             panel.style.width = state.collapsed ? '0px' : `${state.width}px`;
             panel.style.margin = state.collapsed ? '0' : '';
@@ -1363,7 +1384,10 @@ const ui = {
             panel.inert = state.collapsed;
             panel.dataset.collapsed = String(state.collapsed);
             handle.style.display = state.collapsed ? 'none' : '';
-            ctl.onToggle?.(state.collapsed);
+            if (state.collapsed) {
+                if (animate) hide = setTimeout(() => { panel.style.display = 'none'; }, 200);
+                else panel.style.display = 'none';
+            }
         };
 
         handle.addEventListener('pointerdown', (e) => {
@@ -1401,6 +1425,7 @@ const ui = {
                 state.collapsed = typeof force === 'boolean' ? force : !state.collapsed;
                 save('collapsed', state.collapsed);
                 apply(true);
+                ctl.onToggle?.(state.collapsed);
             },
         };
         apply(false);
@@ -1443,6 +1468,8 @@ Object.assign(ui, {
         fontSize: 14,
         last: 0,
         frame: 0,
+        masked: false,
+        drawn: (() => { try { return localStorage.getItem('claudex.pointer') !== 'native'; } catch { return true; } })(),
         fine: matchMedia('(pointer: fine) and (hover: hover)'),
         calm: matchMedia('(prefers-reduced-motion: reduce)'),
         hiddenCls: ['cursor-none!', '[&_*]:cursor-none!'],
@@ -1462,8 +1489,8 @@ Object.assign(ui, {
                 <span data-shape class="absolute top-0 left-0 block -translate-x-1/2 -translate-y-1/2 bg-text ring-[1.5px] ring-crust transition-[background-color,border-color,border-width,box-shadow] duration-200 group-data-[state=point]:border-2 group-data-[state=point]:border-text group-data-[state=point]:bg-text/10 group-data-[state=snap]:bg-text/15 group-data-[state=snap]:ring-text/40 group-data-[state=grab]:bg-text/25 group-data-[state=grab]:group-data-[pressed=true]:bg-text/45 group-data-[state=text]:ring-1 group-data-[state=disabled]:border-2 group-data-[state=disabled]:border-overlay1 group-data-[state=disabled]:bg-crust/60 group-data-[state=busy]:border-2 group-data-[state=busy]:border-text/25 group-data-[state=busy]:bg-crust/60"></span>
                 <span data-pin class="absolute top-0 left-0 size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-text ring-1 ring-crust opacity-0 transition-opacity duration-200 group-data-[state=snap]:opacity-100 group-data-[state=grab]:opacity-100"></span>
                 <span class="absolute top-0 left-0 h-[2px] w-[14px] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-overlay1 opacity-0 transition-opacity duration-200 group-data-[state=disabled]:opacity-100"></span>
-                <span class="absolute top-0 left-0 size-6 -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-data-[state=busy]:opacity-100"><span class="block size-full animate-spin rounded-full border-2 border-transparent border-t-mauve"></span></span>
-                <span data-badge class="absolute top-0 left-0"><span class="absolute top-2 left-2 grid size-4 scale-50 place-items-center rounded-full bg-crust opacity-0 ring-1 ring-surface1 transition duration-200 group-data-[badge=progress]:scale-100 group-data-[badge=progress]:opacity-100 group-data-[badge=external]:scale-100 group-data-[badge=external]:opacity-100 group-data-[state=busy]:opacity-0!"><span class="absolute size-2.5 animate-spin rounded-full border-[1.5px] border-mauve/25 border-t-mauve opacity-0 group-data-[badge=progress]:opacity-100"></span><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute size-2.5 stroke-text opacity-0 group-data-[badge=external]:opacity-100"><path d="M5 11 11 5M6 5h5v5"/></svg></span></span>`;
+                <span class="absolute top-0 left-0 size-6 -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-data-[state=busy]:opacity-100"><span class="block size-full group-data-[on=true]:group-data-[state=busy]:animate-spin rounded-full border-2 border-transparent border-t-mauve"></span></span>
+                <span data-badge class="absolute top-0 left-0"><span class="absolute top-2 left-2 grid size-4 scale-50 place-items-center rounded-full bg-crust opacity-0 ring-1 ring-surface1 transition duration-200 group-data-[badge=progress]:scale-100 group-data-[badge=progress]:opacity-100 group-data-[badge=external]:scale-100 group-data-[badge=external]:opacity-100 group-data-[state=busy]:opacity-0!"><span class="absolute size-2.5 group-data-[on=true]:group-data-[badge=progress]:animate-spin rounded-full border-[1.5px] border-mauve/25 border-t-mauve opacity-0 group-data-[badge=progress]:opacity-100"></span><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute size-2.5 stroke-text opacity-0 group-data-[badge=external]:opacity-100"><path d="M5 11 11 5M6 5h5v5"/></svg></span></span>`;
             ui.layer().appendChild(el);
             ui.cursor.el = el;
             ui.cursor.shape = el.querySelector('[data-shape]');
@@ -1472,7 +1499,8 @@ Object.assign(ui, {
 
             document.addEventListener('pointermove', (e) => {
                 const c = ui.cursor;
-                if (e.pointerType !== 'mouse') return c.show(false);
+                if (e.pointerType !== 'mouse' || !c.drawn) return c.show(false);
+                c.mask(true);
                 const moved = e.clientX !== c.x || e.clientY !== c.y;
                 c.x = e.clientX;
                 c.y = e.clientY;
@@ -1490,13 +1518,13 @@ Object.assign(ui, {
                 c.request();
             }, { passive: true });
             document.addEventListener('pointerover', (e) => {
-                if (e.pointerType === 'mouse') ui.cursor.resolve(e.target);
+                if (e.pointerType === 'mouse' && ui.cursor.drawn) ui.cursor.resolve(e.target);
             });
             document.addEventListener('pointerout', (e) => {
-                if (!e.relatedTarget) ui.cursor.show(false);
+                if (!e.relatedTarget) ui.cursor.leave();
             });
             document.addEventListener('pointerdown', (e) => {
-                if (e.pointerType !== 'mouse') return;
+                if (e.pointerType !== 'mouse' || !ui.cursor.drawn) return;
                 ui.cursor.settle(e.target);
                 ui.cursor.pressed = true;
                 ui.cursor.el.dataset.pressed = 'true';
@@ -1515,20 +1543,17 @@ Object.assign(ui, {
             document.addEventListener('pointercancel', release, true);
             document.addEventListener('scroll', (e) => ui.cursor.scrolled(e.target), { capture: true, passive: true });
             document.addEventListener('keydown', (e) => {
+                if (!ui.cursor.on) return;
                 const typing = e.target.matches?.(TEXT_FIELD);
                 if (typing && !e.metaKey && !e.ctrlKey && e.key.length === 1) ui.cursor.show(false);
-                else if (e.key === 'Tab' || (!typing && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key))) ui.cursor.show(false);
+                else if (e.key === 'Tab' || (!typing && ui.caret.moves.has(e.key))) ui.cursor.show(false);
             }, true);
             document.addEventListener('fullscreenchange', () => ui.layer().appendChild(el));
-            window.addEventListener('blur', () => ui.cursor.show(false));
+            window.addEventListener('blur', () => ui.cursor.leave());
             window.addEventListener('resize', () => ui.cursor.resolveAt());
-            const fit = () => {
-                const live = ui.cursor.fine.matches;
-                ui.cursor.hiddenCls.forEach((k) => document.body.classList.toggle(k, live));
-                if (!live) ui.cursor.show(false);
-            };
-            fit();
-            ui.cursor.fine.addEventListener('change', fit);
+            ui.cursor.fine.addEventListener('change', () => {
+                if (!ui.cursor.fine.matches) ui.cursor.leave();
+            });
         },
 
         show(on) {
@@ -1539,9 +1564,31 @@ Object.assign(ui, {
             c.el.dataset.on = String(on);
         },
 
+        mask(on) {
+            const c = ui.cursor;
+            on = on && c.fine.matches;
+            if (on === c.masked) return;
+            c.masked = on;
+            c.hiddenCls.forEach((k) => document.body.classList.toggle(k, on));
+        },
+
+        leave() {
+            ui.cursor.show(false);
+            ui.cursor.mask(false);
+        },
+
+        set(drawn) {
+            const c = ui.cursor;
+            c.drawn = drawn;
+            try { localStorage.setItem('claudex.pointer', drawn ? 'drawn' : 'native'); } catch {}
+            if (!drawn) c.leave();
+            ui.caret.attach(document.activeElement);
+        },
+
         busy(on) {
             const c = ui.cursor;
             c.busyCount = Math.max(0, c.busyCount + (on ? 1 : -1));
+            document.documentElement.toggleAttribute('data-busy', c.busyCount > 0);
             c.resolveAt();
         },
 
@@ -1768,10 +1815,12 @@ Object.assign(ui, {
         after: null,
         field: null,
         jump: false,
+        follow: false,
         frame: 0,
         at: { x: 0, y: 0 },
         watch: null,
-        drawable: 'input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], textarea:not(.xterm-helper-textarea)',
+        drawable: 'input:not([type]), input[type=text], input[type=password], input[type=search], input[type=email], input[type=url], input[type=tel], textarea:not(.xterm-helper-textarea)',
+        moves: new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']),
         copied: ['boxSizing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'fontVariantNumeric', 'fontFeatureSettings', 'fontKerning', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent', 'textAlign', 'tabSize'],
 
         init() {
@@ -1795,8 +1844,14 @@ Object.assign(ui, {
             const q = () => k.request();
             k.watch = new ResizeObserver(q);
             document.addEventListener('selectionchange', q);
-            document.addEventListener('input', q, true);
-            document.addEventListener('keydown', q, true);
+            document.addEventListener('input', (e) => {
+                if (e.target === k.field) k.follow = true;
+                k.request();
+            }, true);
+            document.addEventListener('keydown', (e) => {
+                if (e.target === k.field && k.moves.has(e.key)) k.follow = true;
+                k.request();
+            }, true);
             document.addEventListener('pointerup', q, true);
             document.addEventListener('scroll', (e) => {
                 if (e.target === document || e.target.contains(k.field)) k.request();
@@ -1814,7 +1869,7 @@ Object.assign(ui, {
             const k = ui.caret;
             if (k.field) k.field.style.caretColor = '';
             k.watch.disconnect();
-            k.field = f?.matches?.(k.drawable) && !f.readOnly && !f.disabled ? f : null;
+            k.field = ui.cursor.drawn && f?.matches?.(k.drawable) && !f.readOnly && !f.disabled ? f : null;
             if (k.field) {
                 k.field.style.caretColor = 'transparent';
                 k.jump = true;
@@ -1825,6 +1880,7 @@ Object.assign(ui, {
 
         request() {
             const k = ui.caret;
+            if (!k.field && k.el.style.opacity !== '1') return;
             if (!k.frame) k.frame = requestAnimationFrame(() => {
                 k.frame = 0;
                 k.place();
@@ -1840,8 +1896,9 @@ Object.assign(ui, {
             m.style.width = `${f.offsetWidth}px`;
             m.style.whiteSpace = area ? 'pre-wrap' : 'pre';
             m.style.overflowWrap = area ? 'break-word' : 'normal';
-            k.before.nodeValue = f.value.slice(0, f.selectionEnd);
-            k.after.nodeValue = f.value.slice(f.selectionEnd);
+            const text = f.type === 'password' ? '•'.repeat(f.value.length) : f.value;
+            k.before.nodeValue = text.slice(0, f.selectionEnd);
+            k.after.nodeValue = text.slice(f.selectionEnd);
             const mr = m.getBoundingClientRect();
             const kr = k.mark.getBoundingClientRect();
             return {
@@ -1851,9 +1908,23 @@ Object.assign(ui, {
             };
         },
 
+        reveal(f, p) {
+            const cs = getComputedStyle(f);
+            const line = parseFloat(cs.lineHeight) || p.h;
+            const y = p.y - f.clientTop;
+            const top = y - (line - p.h) / 2 - parseFloat(cs.paddingTop);
+            const bottom = y + (line + p.h) / 2 + parseFloat(cs.paddingBottom) - f.clientHeight;
+            const from = f.scrollTop;
+            if (bottom > 0) f.scrollTop += Math.ceil(bottom);
+            else if (top < 0) f.scrollTop += Math.floor(top);
+            return { ...p, y: p.y - (f.scrollTop - from) };
+        },
+
         place() {
             const k = ui.caret;
             const f = k.field;
+            const follow = k.follow;
+            k.follow = false;
             if (!f || !f.isConnected || f.selectionStart !== f.selectionEnd) {
                 k.el.style.opacity = '0';
                 return;
@@ -1861,7 +1932,7 @@ Object.assign(ui, {
             const r = f.getBoundingClientRect();
             const moved = r.left !== k.at.x || r.top !== k.at.y;
             k.at = { x: r.left, y: r.top };
-            const p = k.measure(f);
+            const p = follow && f.tagName === 'TEXTAREA' ? k.reveal(f, k.measure(f)) : k.measure(f);
             const dpr = devicePixelRatio || 1;
             const x = Math.round((r.left + p.x - 1.25) * dpr) / dpr;
             const y = Math.round((r.top + p.y) * dpr) / dpr;

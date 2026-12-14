@@ -42,6 +42,7 @@ views.chat = (() => {
     };
 
     let C = null;
+    const parked = new Map();
     const drafts = new Map();
     const draftKey = (name) => `claudex.draft.${name}`;
     const draftOf = (name) => {
@@ -143,7 +144,7 @@ views.chat = (() => {
 
     const html = () => `
         <div data-chat-scroller data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-4">
-            <ol data-chat-log data-column class="mx-auto flex w-full flex-col gap-4 py-4 transition-[max-width] duration-300 ease-out data-status:pb-13 ${column.cls()}"></ol>
+            <ol data-chat-log data-column class="mx-auto flex w-full flex-col gap-4 py-4 *:[content-visibility:auto] *:[contain-intrinsic-size:auto_120px] transition-[max-width] duration-300 ease-out data-status:pb-13 ${column.cls()}"></ol>
         </div>
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
@@ -177,6 +178,12 @@ views.chat = (() => {
 
     function mount(pane, name, hooks = {}, kept = null) {
         unmount();
+        const saved = parked.get(name);
+        if (saved) {
+            parked.delete(name);
+            resume(saved, pane, hooks, kept);
+            return;
+        }
         C = {
             name,
             pane,
@@ -294,25 +301,74 @@ views.chat = (() => {
             if (C?.stick && s.scrollHeight - s.scrollTop - s.clientHeight > 1) scrollDown();
             jump();
         });
-        C.resize.observe(C.scroller);
-        C.resize.observe(C.log);
         C.added = new MutationObserver(collectTimers);
-        C.added.observe(C.log, { childList: true, subtree: true });
         ui.icons(pane);
-        C.ticker = setInterval(tick, 250);
-        C.poller = setInterval(pollTails, 2000);
+        run();
         renderComposer();
         renderStatus();
         renderFiles();
         renderOutbox();
-        const d = draftOf(name);
-        if (d.focus) {
-            C.input.focus();
-            C.input.setSelectionRange(...d.focus);
-            d.focus = null;
-        }
+        refocus();
         live.watch(name, onLive);
     }
+
+    const run = () => {
+        C.resize.observe(C.scroller);
+        C.resize.observe(C.log);
+        C.added.observe(C.log, { childList: true, subtree: true });
+        C.ticker = setInterval(tick, 1000);
+        C.poller = setInterval(pollTails, 2000);
+    };
+
+    const refocus = () => {
+        const d = draftOf(C.name);
+        if (!d.focus) return;
+        C.input.focus();
+        C.input.setSelectionRange(...d.focus);
+        d.focus = null;
+    };
+
+    const resume = (saved, pane, hooks, kept) => {
+        C = saved;
+        C.hooks = hooks;
+        C.stateKey = null;
+        C.pane.hidden = pane.hidden;
+        pane.replaceWith(C.pane);
+        C.pane.querySelectorAll('[data-column]').forEach((n) => {
+            n.classList.toggle('max-w-4xl', column.confined);
+            n.classList.toggle('max-w-full', !column.confined);
+        });
+        C.kept = kept;
+        C.stick = kept == null;
+        if (C.pane.checkVisibility()) {
+            C.scroller.scrollTop = kept ?? C.scroller.scrollHeight;
+            C.top = C.scroller.scrollTop;
+            C.kept = null;
+        }
+        run();
+        renderFiles();
+        applySnapshot(C.snap);
+        jump();
+        refocus();
+        live.watch(C.name, onLive, C.epoch ? `${C.epoch}:${C.seq}` : '');
+    };
+
+    const park = (c) => {
+        if (!c.ready || !app.strip().some((p) => p.name === c.name)) return;
+        if (c.drain) {
+            cancelAnimationFrame(c.drain.frame);
+            clearTimeout(c.drain.timer);
+            c.drain = null;
+        }
+        c.queue = [];
+        parked.set(c.name, c);
+        prune();
+    };
+
+    const prune = () => {
+        const shown = new Set(app.strip().map((p) => p.name));
+        for (const name of parked.keys()) if (!shown.has(name)) parked.delete(name);
+    };
 
     function unmount(remount = false) {
         if (!C) return;
@@ -322,6 +378,7 @@ views.chat = (() => {
         C.resize.disconnect();
         C.added.disconnect();
         slash.close();
+        park(C);
         C = null;
         live.unwatch();
     }
@@ -362,6 +419,7 @@ views.chat = (() => {
                 else if (accept(item.id)) {
                     record(item);
                     dispatch(item);
+                    if (C.loaded && C.snap?.state === 'exited') settle();
                     if (item.data?.type === 'result') {
                         boxOf(C.name).waiting = false;
                         flush(C.name);
@@ -425,6 +483,7 @@ views.chat = (() => {
         }
         if (catchUp(data, id)) return;
         const cur = C;
+        cur.ready = false;
         let history = [];
         try {
             const [h] = await Promise.all([api.history(C.name), md.ready()]);
@@ -497,18 +556,29 @@ views.chat = (() => {
             C.kept = null;
             jump();
         }
+        C.ready = true;
     };
+
+    const ended = '<i data-icon="circle-minus" class="size-3.5 text-overlay0"></i>';
 
     const settle = () => {
         for (const wf of C.workflows.values()) {
-            if (wf.done) continue;
-            wf.done = true;
-            paint(wf.el.querySelector('[data-wf-state]'), ui.chip('Ended'));
-            paint(wf.el.querySelector('[data-wf-stop]'), '');
-            wf.el.removeAttribute('data-live-task');
+            if (!wf.done) {
+                wf.done = true;
+                paint(wf.el.querySelector('[data-wf-state]'), ui.chip('Ended'));
+                paint(wf.el.querySelector('[data-wf-stop]'), '');
+                wf.el.removeAttribute('data-live-task');
+            }
+            const body = wf.el.querySelector('[data-wf-body]');
+            const spins = body.querySelectorAll('.animate-spin');
+            if (!spins.length) continue;
+            spins.forEach((n) => { n.parentElement.innerHTML = ended; });
+            body.querySelectorAll('[data-start]').forEach((n) => n.remove());
+            ui.icons(body);
         }
+        for (const t of C.tasks.values()) if (t.card) bgDone(t.card, 'stopped');
         for (const a of C.agents.values()) if (!a.done) agentDone(a, { status: 'completed' });
-        endRows('<i data-icon="circle-minus" class="size-3.5 text-overlay0"></i>');
+        endRows(ended);
     };
 
     const endRows = (icon) => {
@@ -534,6 +604,7 @@ views.chat = (() => {
     const applySnapshot = (snap) => {
         if (!C) return;
         C.snap = snap;
+        if (C.loaded && snap?.state === 'exited') settle();
         if (snap && !C.init && LIVE.has(snap.state) && C.initRetry !== C.epoch) {
             C.initRetry = C.epoch;
             live.reconnect(true);
@@ -1037,9 +1108,11 @@ views.chat = (() => {
             const r = await api.taskOutput(C.name, id);
             if (cur !== C || !r?.output) return;
             const pre = card.querySelector('[data-tail]');
+            const text = `${r.truncated ? '…\n' : ''}${ansi(r.output).replace(/\n$/, '')}`;
+            if (pre.textContent === text) return;
             const stick = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 24;
             pre.classList.remove('hidden');
-            pre.textContent = `${r.truncated ? '…\n' : ''}${ansi(r.output).replace(/\n$/, '')}`;
+            pre.textContent = text;
             if (stick) pre.scrollTop = pre.scrollHeight;
         } catch {} finally {
             cur.tailing.delete(id);
@@ -1047,7 +1120,7 @@ views.chat = (() => {
     };
 
     const pollTails = () => {
-        if (!C || !isLive() || document.visibilityState !== 'visible') return;
+        if (covered() || !isLive()) return;
         C.log.querySelectorAll(':scope > [data-bg][data-live-task]').forEach((card) => tail(card));
     };
 
@@ -1632,19 +1705,25 @@ views.chat = (() => {
         }
     };
 
+    const write = (n, text) => {
+        if (n.textContent !== text) n.textContent = text;
+    };
+
+    const covered = () => !C || C.pane.hidden || viewer.current || document.visibilityState !== 'visible';
+
     const tick = () => {
-        if (!C) return;
+        if (covered()) return;
         const now = Date.now();
         collectTimers(C.added.takeRecords());
         for (const n of C.timers) {
-            if (n.isConnected) n.textContent = fmt.dur(now - Number(n.dataset.start));
+            if (n.isConnected) write(n, fmt.dur(now - Number(n.dataset.start)));
             else C.timers.delete(n);
         }
         const t = $('[data-turn-elapsed]');
-        if (t && C.turn.start) t.textContent = fmt.dur(now - C.turn.start);
+        if (t && C.turn.start) write(t, fmt.dur(now - C.turn.start));
         C.foot.querySelectorAll('[data-later-at]').forEach((n) => {
             const left = Number(n.dataset.laterAt) - now;
-            n.textContent = left > 0 ? `in ${fmt.dur(left)}` : 'Due';
+            write(n, left > 0 ? `in ${fmt.dur(left)}` : 'Due');
         });
     };
 
@@ -1974,8 +2053,9 @@ views.chat = (() => {
             });
         } else {
             const five = fiveHour();
-            if (five && five.utilization >= 0.8 && C.dismissed !== five.resetsAt) {
-                body = ui.banner({ tone: 'peach', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-text">${Math.round(five.utilization * 100)}%</span>${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
+            const level = five && ui.level(shareLeft(five));
+            if (five && level !== 'ok' && C.dismissed !== five.resetsAt) {
+                body = ui.banner({ tone: level === 'out' ? 'red' : 'peach', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-text">${Math.round(shareLeft(five) * 100)}%</span> left${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
             }
         }
         paint('[data-chat-banner]', body);
@@ -2004,7 +2084,7 @@ views.chat = (() => {
     const paintRings = () => {
         const w = C.snap?.limits?.unifiedWindows || {};
         const shown = LIMITS.filter(([key]) => w[key]).map(([key, label, mark, when]) => {
-            const left = Math.max(0, 1 - (w[key].utilization || 0));
+            const left = shareLeft(w[key]);
             return { key, mark, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}` };
         });
         const keys = shown.map((x) => x.key).join();
@@ -2027,7 +2107,9 @@ views.chat = (() => {
     const paintLive = () => {
         if (!C) return;
         const markup = liveHtml();
-        document.querySelectorAll('[data-p-live]').forEach((el) => paint(el, markup));
+        document.querySelectorAll('[data-p-live]').forEach((el) => {
+            if (!el.closest('[data-collapsed="true"]')) paint(el, markup);
+        });
         paintRings();
     };
 
@@ -2251,7 +2333,15 @@ views.chat = (() => {
         if (!box.items.length) box.held = false;
         saveBox(C.name);
     });
-    document.addEventListener('live-summary', () => Object.keys(live.summary).forEach(observe));
+    document.addEventListener('live-summary', () => {
+        Object.keys(live.summary).forEach(observe);
+        prune();
+    });
+    document.addEventListener('store-change', prune);
+    document.addEventListener('visibilitychange', () => {
+        tick();
+        pollTails();
+    });
     window.addEventListener('storage', (e) => {
         const name = e.key?.startsWith(boxKey('')) ? e.key.slice(boxKey('').length) : '';
         const b = boxes.get(name);
@@ -2313,6 +2403,8 @@ views.chat = (() => {
         restoreScroll() {
             if (!C) return;
             C.scroller.scrollTop = C.kept ?? C.scroller.scrollHeight;
+            tick();
+            pollTails();
         },
         state: (name) => stateOf(name) || null,
     };

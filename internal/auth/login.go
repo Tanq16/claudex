@@ -175,10 +175,15 @@ func (a *Auth) HandleSetup(w http.ResponseWriter, r *http.Request, _ Access) {
 	}
 	a.users = next
 	a.setupToken = ""
-	value := a.newSession(u.ID)
+	value, err := a.newSession(u.ID)
 	a.mu.Unlock()
-	a.cookie(w, sessionSuffix, value, sessionAbsolute)
 	a.event(r, "setup.completed", name, "")
+	if err != nil {
+		slog.Error("failed to save a new session", "err", err)
+		respond.Error(w, r, http.StatusInternalServerError, "The account was created, but the sign-in could not be saved. Sign in again.")
+		return
+	}
+	a.cookie(w, sessionSuffix, value, sessionAbsolute)
 	respond.JSON(w, r, http.StatusOK, map[string]string{"next": "done"})
 }
 
@@ -222,12 +227,15 @@ func (a *Auth) HandleLogin(w http.ResponseWriter, r *http.Request, _ Access) {
 	}
 	if stale {
 		if fresh, err := a.hash(r.Context(), in.Password); err == nil {
-			a.mu.Lock()
-			if cur := a.users[u.ID]; cur != nil && cur.PasswordHash == u.PasswordHash {
-				cur.PasswordHash = fresh
-				a.saveLogged(usersFile)
+			err := a.updateUser(u.ID, func(c *User) error {
+				if c.PasswordHash == u.PasswordHash {
+					c.PasswordHash = fresh
+				}
+				return nil
+			})
+			if err != nil {
+				slog.Error("failed to save a rehashed password", "err", err)
 			}
-			a.mu.Unlock()
 		}
 	}
 	if u.TOTPSecret != "" {
@@ -269,7 +277,8 @@ func (a *Auth) HandleLoginCode(w http.ResponseWriter, r *http.Request, _ Access)
 		respond.JSON(w, r, http.StatusUnauthorized, again)
 		return
 	}
-	if !a.acceptCode(u, strings.TrimSpace(in.Code), now) {
+	step, ok := acceptCode(u, strings.TrimSpace(in.Code), now)
+	if !ok {
 		p.tries++
 		restart := p.tries >= codeTries
 		if restart {
@@ -281,9 +290,18 @@ func (a *Auth) HandleLoginCode(w http.ResponseWriter, r *http.Request, _ Access)
 		respond.JSON(w, r, http.StatusUnauthorized, map[string]any{"error": "That code didn't work", "restart": restart})
 		return
 	}
-	delete(a.logins, hash)
-	a.saveLogged(usersFile)
 	user := *u
+	user.TOTPLastStep = step
+	next := maps.Clone(a.users)
+	next[user.ID] = &user
+	if err := a.write(usersFile, next); err != nil {
+		a.mu.Unlock()
+		slog.Error("failed to save the accepted code step", "err", err)
+		respond.Error(w, r, http.StatusInternalServerError, "The sign-in could not be saved")
+		return
+	}
+	a.users = next
+	delete(a.logins, hash)
 	a.mu.Unlock()
 	a.cookie(w, loginSuffix, "", -time.Second)
 	a.finish(w, r, user)
@@ -291,8 +309,13 @@ func (a *Auth) HandleLoginCode(w http.ResponseWriter, r *http.Request, _ Access)
 
 func (a *Auth) finish(w http.ResponseWriter, r *http.Request, u User) {
 	a.mu.Lock()
-	value := a.newSession(u.ID)
+	value, err := a.newSession(u.ID)
 	a.mu.Unlock()
+	if err != nil {
+		slog.Error("failed to save a new session", "err", err)
+		respond.Error(w, r, http.StatusInternalServerError, "The sign-in could not be saved")
+		return
+	}
 	a.cookie(w, sessionSuffix, value, sessionAbsolute)
 	a.event(r, "login.success", u.Username, "")
 	respond.JSON(w, r, http.StatusOK, map[string]string{"next": "done"})
