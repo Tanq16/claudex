@@ -215,6 +215,7 @@ const term = {
         let timer;
         const pill = frame.querySelector('[data-term-pill]');
         const quiet = () => {
+            if ('quiet' in frame.dataset) return;
             clearTimeout(timer);
             if (term.alive && !pill.matches(':hover, :has(:focus-visible)')) frame.dataset.quiet = '';
         };
