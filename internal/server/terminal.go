@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json/v2"
 	"log/slog"
@@ -20,6 +21,8 @@ const (
 	termStale = 90 * time.Second
 	termPing  = 25 * time.Second
 	termWrite = 10 * time.Second
+	termFlush = 4 * time.Millisecond
+	termBatch = 64 << 10
 )
 
 var termUpgrader = websocket.Upgrader{}
@@ -163,16 +166,28 @@ func (t *termSession) stop() {
 }
 
 func (t *termSession) run(cmd *exec.Cmd, tty *os.File) {
+	out := make(chan []byte, 16)
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		defer logPanic()
+		t.forward(tty, out)
+	}()
 	buf := make([]byte, 32<<10)
 	for {
 		n, err := tty.Read(buf)
-		if n > 0 && t.owns(tty) && t.write(websocket.BinaryMessage, buf[:n]) != nil {
-			t.conn.Close()
+		if n > 0 {
+			select {
+			case out <- bytes.Clone(buf[:n]):
+			case <-sent:
+			}
 		}
 		if err != nil {
 			break
 		}
 	}
+	close(out)
+	<-sent
 	tty.Close()
 	cmd.Wait()
 	t.mu.Lock()
@@ -183,6 +198,39 @@ func (t *termSession) run(cmd *exec.Cmd, tty *os.File) {
 	t.detach()
 	t.epoch++
 	t.send(termOut{T: "exited", Epoch: t.epoch, Code: new(cmd.ProcessState.ExitCode())})
+}
+
+func (t *termSession) forward(tty *os.File, out <-chan []byte) {
+	var batch []byte
+	var window <-chan time.Time
+	flush := func() {
+		if len(batch) > 0 && t.owns(tty) && t.write(websocket.BinaryMessage, batch) != nil {
+			t.conn.Close()
+		}
+		batch = batch[:0]
+		window = time.After(termFlush)
+	}
+	for {
+		select {
+		case chunk, ok := <-out:
+			if !ok {
+				if len(batch) > 0 {
+					flush()
+				}
+				return
+			}
+			batch = append(batch, chunk...)
+			if window == nil || len(batch) >= termBatch {
+				flush()
+			}
+		case <-window:
+			if len(batch) == 0 {
+				window = nil
+				continue
+			}
+			flush()
+		}
+	}
 }
 
 func (t *termSession) current(epoch int) *os.File {
