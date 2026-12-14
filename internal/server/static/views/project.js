@@ -884,9 +884,9 @@
         <header data-p-viewer-header class="flex h-12 shrink-0 items-center gap-2 px-3"></header>
         <div data-p-content class="relative flex min-h-0 flex-1 flex-col"></div>`;
 
-    const centerHtml = () => `
-        <div data-p-pane="chat" class="flex min-h-0 flex-1 flex-col">${views.chat.html()}</div>
-        <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`;
+    const filePaneHtml = () => `<div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`;
+
+    const centerHtml = () => `<div data-p-pane="chat" class="relative min-h-0 flex-1"></div>${filePaneHtml()}`;
 
     const renderPaneSwitch = () => {
         const options = [
@@ -1620,7 +1620,8 @@
             const list = $('[data-p-tree-list]');
             list.replaceChildren();
             list.scrollTop = 0;
-            $('[data-p-center]').innerHTML = centerHtml();
+            $('[data-p-pane="file"]').outerHTML = filePaneHtml();
+            $('[data-p-pane="chat"]').hidden = false;
             fill();
         },
 
