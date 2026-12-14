@@ -312,7 +312,7 @@ const reader = {
             });
             reader.observer = new ResizeObserver(() => {
                 const v = reader.view;
-                if (v === pdfViewer && v.pdfDocument && ['auto', 'page-width', 'page-fit'].includes(v.currentScaleValue)) {
+                if (v === pdfViewer && v.pdfDocument && container.checkVisibility() && ['auto', 'page-width', 'page-fit'].includes(v.currentScaleValue)) {
                     // PDF.js does not refit on resize; assigning the same preset recomputes it for the new width.
                     v.currentScaleValue = v.currentScaleValue;
                 }
