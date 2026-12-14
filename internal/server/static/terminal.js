@@ -253,7 +253,9 @@ const term = {
             if (frame.getBoundingClientRect().right - e.clientX < 24) show();
         });
         frame.addEventListener('wheel', () => { touched = performance.now(); }, { capture: true, passive: true });
-        frame.addEventListener('keydown', () => { touched = performance.now(); }, true);
+        frame.addEventListener('keydown', (e) => {
+            if (e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) touched = performance.now();
+        }, true);
         frame.addEventListener('pointerdown', (e) => {
             if (!e.target.closest('.scrollbar')) return;
             held = true;
