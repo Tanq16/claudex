@@ -18,7 +18,7 @@ type agentStatus struct {
 	Version string         `json:"version,omitzero"`
 	Missing bool           `json:"missing,omitzero"`
 	Error   string         `json:"error,omitzero"`
-	Logins  []accountLogin `json:"logins,omitzero"`
+	Logins  []accountLogin `json:"logins,omitempty"`
 }
 
 type accountLogin struct {
