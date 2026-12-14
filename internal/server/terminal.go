@@ -53,6 +53,7 @@ type termSession struct {
 	epoch int
 	cmd   *exec.Cmd
 	tty   *os.File
+	gate  chan struct{}
 }
 
 func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request, a auth.Access) {
@@ -95,7 +96,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request, a auth.A
 			t.send(termOut{T: "error", Msg: "bad message"})
 			continue
 		}
-		if msg.T != "hb" {
+		if msg.T != "hb" && msg.T != "pause" && msg.T != "resume" {
 			s.auth.Touch(a)
 		}
 		switch msg.T {
@@ -111,6 +112,8 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request, a auth.A
 			if tty := t.current(msg.E); tty != nil {
 				pty.Setsize(tty, termSize(msg.Cols, msg.Rows))
 			}
+		case "pause", "resume":
+			t.hold(msg.E, msg.T == "pause")
 		case "hb":
 		default:
 			t.send(termOut{T: "error", Msg: "bad message"})
@@ -161,6 +164,7 @@ func (t *termSession) stop() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.cmd != nil {
+		t.release()
 		hangup(t.cmd, t.tty)
 	}
 }
@@ -175,6 +179,9 @@ func (t *termSession) run(cmd *exec.Cmd, tty *os.File) {
 	}()
 	buf := make([]byte, 32<<10)
 	for {
+		if gate := t.held(tty); gate != nil {
+			<-gate
+		}
 		n, err := tty.Read(buf)
 		if n > 0 {
 			select {
@@ -248,7 +255,37 @@ func (t *termSession) owns(tty *os.File) bool {
 	return t.tty == tty
 }
 
+func (t *termSession) hold(epoch int, on bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if epoch != t.epoch || t.tty == nil {
+		return
+	}
+	if !on {
+		t.release()
+	} else if t.gate == nil {
+		t.gate = make(chan struct{})
+	}
+}
+
+func (t *termSession) held(tty *os.File) chan struct{} {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.tty != tty {
+		return nil
+	}
+	return t.gate
+}
+
+func (t *termSession) release() {
+	if t.gate != nil {
+		close(t.gate)
+		t.gate = nil
+	}
+}
+
 func (t *termSession) detach() (*exec.Cmd, *os.File) {
+	t.release()
 	cmd, tty := t.cmd, t.tty
 	t.cmd, t.tty = nil, nil
 	return cmd, tty

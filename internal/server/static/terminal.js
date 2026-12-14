@@ -6,6 +6,8 @@ const term = {
     ws: null,
     alive: false,
     epoch: 0,
+    pending: 0,
+    paused: false,
     font: 14,
     altBase: {
         Minus: '-_', Equal: '=+', BracketLeft: '[{', BracketRight: ']}', Backslash: '\\|', Semicolon: ';:', Quote: '\'"', Backquote: '`~', Comma: ',<', Period: '.>', Slash: '/?',
@@ -139,7 +141,7 @@ const term = {
         });
         ws.addEventListener('message', (e) => {
             if (e.data instanceof ArrayBuffer) {
-                term.xterm.write(new Uint8Array(e.data));
+                term.receive(new Uint8Array(e.data));
                 return;
             }
             const msg = JSON.parse(e.data);
@@ -157,6 +159,21 @@ const term = {
         });
     },
 
+    receive(data) {
+        term.pending += data.length;
+        if (!term.paused && term.pending > 1 << 20) {
+            term.paused = true;
+            term.send({ t: 'pause', e: term.epoch });
+        }
+        term.xterm.write(data, () => {
+            term.pending -= data.length;
+            if (term.paused && term.pending < 256 << 10) {
+                term.paused = false;
+                term.send({ t: 'resume', e: term.epoch });
+            }
+        });
+    },
+
     start() {
         if (!term.ws) return term.connect();
         if (term.frame.isConnected) term.fit.fit();
@@ -166,6 +183,7 @@ const term = {
     started(epoch) {
         term.epoch = epoch;
         term.alive = true;
+        term.paused = false;
         term.xterm.reset();
         term.xterm.write('\x1b[?25h');
         term.send({ t: 'resize', cols: term.xterm.cols, rows: term.xterm.rows, e: epoch });
