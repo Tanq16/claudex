@@ -33,6 +33,7 @@ views.chat = (() => {
     const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
     const LIVE = new Set(['idle', 'running', 'requires_action']);
     const BUSY = new Set(['running', 'requires_action']);
+    const CATCH_UP_MAX = 300;
     const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
     const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
     const TASK_KINDS = {
@@ -478,6 +479,10 @@ views.chat = (() => {
         const events = data.events || [];
         if (!C.loaded || !data.session || !id || parseId(id)[0] !== C.epoch) return false;
         if (events.length && parseId(events[0].id)[1] > C.seq + 1) return false;
+        if (events.length && parseId(events.at(-1).id)[1] - C.seq > CATCH_UP_MAX) {
+            if (!C.stick) C.kept ??= C.scroller.scrollTop;
+            return false;
+        }
         C.init = data.init || C.init;
         C.snap = data.session;
         C.backlog = true;
