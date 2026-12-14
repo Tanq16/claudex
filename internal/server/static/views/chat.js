@@ -2041,7 +2041,7 @@ views.chat = (() => {
         } else {
             const five = fiveHour();
             if (five && five.utilization >= 0.8 && C.dismissed !== five.resetsAt) {
-                body = ui.banner({ tone: 'peach', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-text">${Math.round(five.utilization * 100)}%</span>${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
+                body = ui.banner({ tone: 'peach', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-text">${Math.round(Math.max(0, 1 - five.utilization) * 100)}%</span> left${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
             }
         }
         paint('[data-chat-banner]', body);
