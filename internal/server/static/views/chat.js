@@ -77,7 +77,7 @@ views.chat = (() => {
         return boxes.get(name);
     };
 
-    const $ = (sel) => C.pane.querySelector(sel);
+    const $ = (sel) => C.foot.querySelector(sel);
     const ts = (m) => Date.parse(m?.timestamp) || 0;
     const ansi = (t) => String(t ?? '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
     const rise = () => (C.replaying ? '' : '[animation:rise-in_.2s_ease-out]');
@@ -126,6 +126,7 @@ views.chat = (() => {
 
     const transcript = () => ({
         rows: new Map(),
+        running: new Set(),
         agents: new Map(),
         groups: new Map(),
         workflows: new Map(),
@@ -183,6 +184,8 @@ views.chat = (() => {
             log: pane.querySelector('[data-chat-log]'),
             scroller: pane.querySelector('[data-chat-scroller]'),
             input: pane.querySelector('[data-chat-input]'),
+            foot: pane.querySelector(':scope > footer'),
+            timers: new Set(),
             queue: [],
             pumping: false,
             epoch: '',
@@ -293,6 +296,8 @@ views.chat = (() => {
         });
         C.resize.observe(C.scroller);
         C.resize.observe(C.log);
+        C.added = new MutationObserver(collectTimers);
+        C.added.observe(C.log, { childList: true, subtree: true });
         ui.icons(pane);
         C.ticker = setInterval(tick, 250);
         C.poller = setInterval(pollTails, 2000);
@@ -315,6 +320,7 @@ views.chat = (() => {
         clearInterval(C.ticker);
         clearInterval(C.poller);
         C.resize.disconnect();
+        C.added.disconnect();
         slash.close();
         C = null;
         live.unwatch();
@@ -323,14 +329,31 @@ views.chat = (() => {
     const onLive = (name, data, id) => {
         if (!C) return;
         C.queue.push({ name, data, id });
-        pump();
+        drainSoon();
+    };
+
+    const drainSoon = () => {
+        if (C.drain) return;
+        const cur = C;
+        const run = () => {
+            cancelAnimationFrame(cur.drain.frame);
+            clearTimeout(cur.drain.timer);
+            cur.drain = null;
+            if (cur === C) pump();
+        };
+        C.drain = { frame: requestAnimationFrame(run), timer: setTimeout(run, 100) };
     };
 
     const pump = async () => {
         if (!C || C.pumping) return;
         const cur = C;
         cur.pumping = true;
+        const began = performance.now();
         while (cur === C && cur.queue.length) {
+            if (performance.now() - began > 12) {
+                drainSoon();
+                break;
+            }
             const item = cur.queue.shift();
             try {
                 if (item.name === 'reset') await applyReset(item.data, item.id);
@@ -449,6 +472,8 @@ views.chat = (() => {
         shown.replaceWith(C.log);
         C.resize.unobserve(shown);
         C.resize.observe(C.log);
+        C.added.disconnect();
+        C.added.observe(C.log, { childList: true, subtree: true });
         applySnapshot(C.snap);
         const rest = [...built.children];
         const s = C.scroller;
@@ -483,10 +508,17 @@ views.chat = (() => {
             wf.el.removeAttribute('data-live-task');
         }
         for (const a of C.agents.values()) if (!a.done) agentDone(a, { status: 'completed' });
-        C.log.querySelectorAll('[data-tool-row] [data-state] .animate-spin').forEach((n) => {
-            n.parentElement.innerHTML = '<i data-icon="circle-minus" class="size-3.5 text-overlay0"></i>';
-        });
-        C.log.querySelectorAll('[data-tool-row] [data-meta] [data-start]').forEach((n) => n.remove());
+        endRows('<i data-icon="circle-minus" class="size-3.5 text-overlay0"></i>');
+    };
+
+    const endRows = (icon) => {
+        for (const row of C.running) {
+            const spin = row.el.querySelector('[data-state] .animate-spin');
+            if (spin) spin.parentElement.innerHTML = icon;
+            row.el.querySelector('[data-meta] [data-start]')?.remove();
+            ui.icons(row.el);
+        }
+        C.running.clear();
     };
 
     const safe = (fn) => {
@@ -559,14 +591,16 @@ views.chat = (() => {
             C.scroller.scrollTop = C.scroller.scrollHeight;
             return;
         }
+        if (C.downFrame) return;
         const cur = C;
-        requestAnimationFrame(() => {
+        cur.downFrame = requestAnimationFrame(() => {
+            cur.downFrame = 0;
             if (C === cur) C.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' });
         });
     };
 
     const append = (markup) => {
-        const stick = !C.replaying && nearBottom();
+        const stick = !C.replaying && C.stick;
         C.log.querySelector(':scope > [data-chat-empty]')?.remove();
         const tpl = document.createElement('template');
         tpl.innerHTML = markup.trim();
@@ -577,7 +611,7 @@ views.chat = (() => {
     };
 
     const keepDown = () => {
-        if (!C.replaying && nearBottom()) scrollDown();
+        if (!C.replaying && C.stick) scrollDown();
     };
 
     const closeGroup = () => {
@@ -590,7 +624,10 @@ views.chat = (() => {
         head.classList.remove('hidden');
         head.classList.add('flex');
         head.querySelector('[data-group-count]').textContent = fmt.plural(n, 'tool call');
-        g.querySelector('[data-group-body]').classList.add('hidden');
+        const body = g.querySelector('[data-group-body]');
+        body.classList.add('hidden');
+        g._rows = document.createDocumentFragment();
+        g._rows.append(...body.children);
     };
 
     const notice = (icon, text, tone = 'overlay1') => {
@@ -643,16 +680,8 @@ views.chat = (() => {
 
     const interrupted = () => {
         C.turn.interrupted = true;
-        abortRows();
+        endRows('<i data-icon="circle-x" class="size-3.5 text-red"></i>');
         notice('octagon-x', 'Interrupted', 'red');
-    };
-
-    const abortRows = () => {
-        C.log.querySelectorAll('[data-tool-row] [data-state] .animate-spin').forEach((s) => {
-            s.parentElement.innerHTML = '<i data-icon="circle-x" class="size-3.5 text-red"></i>';
-        });
-        C.log.querySelectorAll('[data-tool-row] [data-meta] [data-start]').forEach((s) => s.remove());
-        ui.icons(C.log);
     };
 
     const user = (m) => {
@@ -736,7 +765,9 @@ views.chat = (() => {
         body.insertAdjacentHTML('beforeend', toolRow(block, false, start));
         const el = body.lastElementChild;
         ui.icons(el);
-        C.rows.set(block.id, { el, block, start });
+        const row = { el, block, start };
+        C.rows.set(block.id, row);
+        C.running.add(row);
         C.activity = block.name === 'Bash' ? block.input?.description || 'Running a command' : `${block.name} ${toolArg(block)}`.trim();
         renderStatus();
         keepDown();
@@ -778,6 +809,7 @@ views.chat = (() => {
         if (agent) return agentResult(agent, m, c);
         const row = C.rows.get(c.tool_use_id);
         if (!row) return;
+        C.running.delete(row);
         const r = m.tool_use_result && typeof m.tool_use_result === 'object' ? m.tool_use_result : {};
         const { block, el } = row;
         if (FILE_TOOLS.has(block.name) && !C.replaying && !C.backlog) C.hooks.onFileChange?.();
@@ -872,7 +904,9 @@ views.chat = (() => {
         nested.insertAdjacentHTML('beforeend', toolRow(block, true, start));
         const el = nested.lastElementChild;
         ui.icons(el);
-        C.rows.set(block.id, { el, block, start });
+        const row = { el, block, start };
+        C.rows.set(block.id, row);
+        C.running.add(row);
         a.el.querySelector('[data-activity]').textContent = `${block.name} ${toolArg(block)}`.trim();
     };
 
@@ -1588,13 +1622,27 @@ views.chat = (() => {
         ui.cursor.resolveAt();
     };
 
+    const collectTimers = (records) => {
+        for (const r of records) {
+            for (const n of r.addedNodes) {
+                if (n.nodeType !== Node.ELEMENT_NODE) continue;
+                if (n.hasAttribute('data-start')) C.timers.add(n);
+                for (const t of n.querySelectorAll('[data-start]')) C.timers.add(t);
+            }
+        }
+    };
+
     const tick = () => {
         if (!C) return;
         const now = Date.now();
-        C.pane.querySelectorAll('[data-start]').forEach((n) => { n.textContent = fmt.dur(now - Number(n.dataset.start)); });
-        const t = C.pane.querySelector('[data-turn-elapsed]');
+        collectTimers(C.added.takeRecords());
+        for (const n of C.timers) {
+            if (n.isConnected) n.textContent = fmt.dur(now - Number(n.dataset.start));
+            else C.timers.delete(n);
+        }
+        const t = $('[data-turn-elapsed]');
         if (t && C.turn.start) t.textContent = fmt.dur(now - C.turn.start);
-        C.pane.querySelectorAll('[data-later-at]').forEach((n) => {
+        C.foot.querySelectorAll('[data-later-at]').forEach((n) => {
             const left = Number(n.dataset.laterAt) - now;
             n.textContent = left > 0 ? `in ${fmt.dur(left)}` : 'Due';
         });
@@ -1867,7 +1915,7 @@ views.chat = (() => {
     };
 
     const renderStatus = () => {
-        if (!C) return;
+        if (!C || C.replaying || C.backlog) return;
         const snap = C.snap;
         const state = snap?.state;
         let left = '';
@@ -2142,7 +2190,12 @@ views.chat = (() => {
         b.setAttribute('aria-expanded', String(open));
     });
     ui.on('chat-group', (b) => {
-        const body = b.parentElement.querySelector('[data-group-body]');
+        const g = b.parentElement;
+        const body = g.querySelector('[data-group-body]');
+        if (g._rows) {
+            body.append(g._rows);
+            g._rows = null;
+        }
         const open = body.classList.toggle('hidden') === false;
         b.setAttribute('aria-expanded', String(open));
     });

@@ -445,6 +445,7 @@
         }
         S.selected = path;
         S.folder = dirname(path);
+        S.stale = null;
         if (show) showPane('file');
         else renderPaneSwitch();
         expandTo(path);
@@ -745,6 +746,11 @@
     };
 
     const renderViewer = (resetScroll) => {
+        if (S.pane !== 'file') {
+            S.stale = !!S.stale || resetScroll;
+            return;
+        }
+        S.stale = null;
         renderViewerHeader();
         renderViewerBody(resetScroll).catch((err) => ui.toast(`Preview failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
         ui.cursor.resolveAt();
@@ -889,6 +895,7 @@
         S.pane = which;
         S.el.querySelectorAll('[data-p-pane]').forEach((el) => { el.hidden = el.dataset.pPane !== which; });
         if (which === 'chat') views.chat.restoreScroll();
+        if (which === 'file' && S.stale != null) renderViewer(S.stale);
         if (which === 'file' && S.file?.kind === 'pdf' && !reader.full && reader.host?.root !== S.el && $('[data-p-content] [data-reader-container]')) reader.open(S.el, S.file.url, S.file.path);
         renderPaneSwitch();
     };
