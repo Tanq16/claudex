@@ -419,6 +419,7 @@ views.chat = (() => {
                 else if (accept(item.id)) {
                     record(item);
                     dispatch(item);
+                    if (C.loaded && C.snap?.state === 'exited') settle();
                     if (item.data?.type === 'result') {
                         boxOf(C.name).waiting = false;
                         flush(C.name);
@@ -558,16 +559,26 @@ views.chat = (() => {
         C.ready = true;
     };
 
+    const ended = '<i data-icon="circle-minus" class="size-3.5 text-overlay0"></i>';
+
     const settle = () => {
         for (const wf of C.workflows.values()) {
-            if (wf.done) continue;
-            wf.done = true;
-            paint(wf.el.querySelector('[data-wf-state]'), ui.chip('Ended'));
-            paint(wf.el.querySelector('[data-wf-stop]'), '');
-            wf.el.removeAttribute('data-live-task');
+            if (!wf.done) {
+                wf.done = true;
+                paint(wf.el.querySelector('[data-wf-state]'), ui.chip('Ended'));
+                paint(wf.el.querySelector('[data-wf-stop]'), '');
+                wf.el.removeAttribute('data-live-task');
+            }
+            const body = wf.el.querySelector('[data-wf-body]');
+            const spins = body.querySelectorAll('.animate-spin');
+            if (!spins.length) continue;
+            spins.forEach((n) => { n.parentElement.innerHTML = ended; });
+            body.querySelectorAll('[data-start]').forEach((n) => n.remove());
+            ui.icons(body);
         }
+        for (const t of C.tasks.values()) if (t.card) bgDone(t.card, 'stopped');
         for (const a of C.agents.values()) if (!a.done) agentDone(a, { status: 'completed' });
-        endRows('<i data-icon="circle-minus" class="size-3.5 text-overlay0"></i>');
+        endRows(ended);
     };
 
     const endRows = (icon) => {
@@ -2040,8 +2051,9 @@ views.chat = (() => {
             });
         } else {
             const five = fiveHour();
-            if (five && five.utilization >= 0.8 && C.dismissed !== five.resetsAt) {
-                body = ui.banner({ tone: 'peach', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-text">${Math.round(Math.max(0, 1 - five.utilization) * 100)}%</span> left${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
+            const level = five && ui.level(shareLeft(five));
+            if (five && level !== 'ok' && C.dismissed !== five.resetsAt) {
+                body = ui.banner({ tone: level === 'out' ? 'red' : 'peach', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-text">${Math.round(shareLeft(five) * 100)}%</span> left${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
             }
         }
         paint('[data-chat-banner]', body);
@@ -2070,7 +2082,7 @@ views.chat = (() => {
     const paintRings = () => {
         const w = C.snap?.limits?.unifiedWindows || {};
         const shown = LIMITS.filter(([key]) => w[key]).map(([key, label, mark, when]) => {
-            const left = Math.max(0, 1 - (w[key].utilization || 0));
+            const left = shareLeft(w[key]);
             return { key, mark, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}` };
         });
         const keys = shown.map((x) => x.key).join();
@@ -2322,6 +2334,11 @@ views.chat = (() => {
     document.addEventListener('live-summary', () => {
         Object.keys(live.summary).forEach(observe);
         prune();
+    });
+    document.addEventListener('store-change', prune);
+    document.addEventListener('visibilitychange', () => {
+        tick();
+        pollTails();
     });
     window.addEventListener('storage', (e) => {
         const name = e.key?.startsWith(boxKey('')) ? e.key.slice(boxKey('').length) : '';

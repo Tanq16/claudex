@@ -421,9 +421,15 @@ const fmt = {
     },
 };
 
+const LIST_CAP = 50;
+
+const moreRow = (rows) => (rows.length > LIST_CAP ? `<li class="px-3 py-3 text-center text-xs text-overlay1">${rows.length - LIST_CAP} more. Type to narrow the list.</li>` : '');
+
+const shareLeft = (win) => Math.max(0, 1 - (win.utilization || 0));
+
 const limitBar = (label, win, when, cls = '') => {
     if (!win) return '';
-    const left = Math.max(0, 1 - (win.utilization || 0));
+    const left = shareLeft(win);
     const pct = Math.round(left * 100);
     const tone = { out: 'red', low: 'peach', ok: 'mauve' }[ui.level(left)];
     return `<div class="${cls}"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span> left${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, tone, 'h-1.5')}</div>`;
