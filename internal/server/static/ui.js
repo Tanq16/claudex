@@ -50,7 +50,7 @@ const ui = {
         focus: 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mauve/40',
         count: 'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 font-mono text-[11px] tabular-nums',
         rowText: 'truncate pointer-coarse:whitespace-normal pointer-coarse:wrap-break-word',
-        reveal: 'opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-md:opacity-100',
+        reveal: 'opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 max-md:opacity-100',
     },
 
     tone: {
@@ -631,7 +631,7 @@ const ui = {
 
         const pop = ui.popover.open(button, `
             ${searchable ? `<span class="mb-1 block">${ui.search({ name: `${name}-search` })}</span>` : ''}
-            <ul role="listbox" data-scroll="lane" class="-mr-1.5 max-h-72 overflow-y-auto">${listHtml()}</ul>`, {
+            <ul role="listbox" data-scroll class="max-h-72 overflow-y-auto">${listHtml()}</ul>`, {
             matchWidth: true,
             onClose: () => button.setAttribute('aria-expanded', 'false'),
         });
@@ -789,7 +789,6 @@ const ui = {
             ui.tooltip.el = el;
             const r = t.getBoundingClientRect();
             const p = { ...ui.tooltip.pointer };
-            // The Tailwind browser build compiles a first-seen class after insertion, so a synchronous measure reads an unstyled, full-width box.
             requestAnimationFrame(() => {
                 if (atPointer) {
                     const w = el.offsetWidth;
@@ -829,7 +828,7 @@ const ui = {
 
     menu(anchor, items, { align = 'end' } = {}) {
         anchor.setAttribute('aria-expanded', 'true');
-        const el = ui.popover.open(anchor, `<div data-scroll="lane" class="-mr-1.5 max-h-72 overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
+        const el = ui.popover.open(anchor, `<div data-scroll class="max-h-72 overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
             <button type="button" data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${item.danger ? 'text-red hover:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text'}">
                 <i data-icon="${item.icon}" class="size-4 shrink-0"></i><span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}
             </button>`)).join('')}</div>`, { align, width: 260, onClose: () => anchor.setAttribute('aria-expanded', 'false') });

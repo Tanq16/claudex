@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tanq16/claudex/internal/auth"
+	"github.com/tanq16/claudex/internal/respond"
 	"github.com/tanq16/claudex/internal/update"
 )
 
@@ -62,24 +63,24 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request, _ auth.Acc
 		Tag string `json:"tag"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		respond.Error(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
 	if s.cfg.Version == DevBuild {
-		writeError(w, http.StatusConflict, "a local build does not update itself")
+		respond.Error(w, r, http.StatusConflict, "a local build does not update itself")
 		return
 	}
 	if !s.updating.CompareAndSwap(false, true) {
-		writeError(w, http.StatusConflict, "an update is already running")
+		respond.Error(w, r, http.StatusConflict, "an update is already running")
 		return
 	}
 	exe, err := s.install(r.Context(), req.Tag)
 	if err != nil {
 		s.updating.Store(false)
-		writeError(w, statusOf(err), err.Error())
+		respond.Error(w, r, statusOf(err), err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"version": req.Tag})
+	respond.JSON(w, r, http.StatusOK, map[string]string{"version": req.Tag})
 	http.NewResponseController(w).Flush()
 	s.restart <- exe
 }

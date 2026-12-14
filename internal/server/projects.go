@@ -144,23 +144,70 @@ type startRequest struct {
 	InitGit        bool   `json:"initGit"`
 }
 
-func (s *Server) handleStart(r *http.Request) (any, error) {
-	var req startRequest
-	if err := decode(r, &req); err != nil {
-		return nil, err
+func (s *Server) readStart(r *http.Request) (req startRequest, agent, dir, account string, err error) {
+	if err = decode(r, &req); err != nil {
+		return
 	}
-	agent, err := agentOf(req.Agent)
-	if err != nil {
-		return nil, err
+	if agent, err = agentOf(req.Agent); err != nil {
+		return
 	}
 	if agent == state.AgentAntigravity {
 		req.Connectors = false
 	}
-	dir, err := s.dirOf(req.Name)
+	if dir, err = s.dirOf(req.Name); err != nil {
+		return
+	}
+	account, err = s.resolveAccount(req.Account)
+	return
+}
+
+func launchProject(req startRequest, agent, account string, previous state.Project) state.Project {
+	last := state.Attached{}
+	if previous.Attached != nil && previous.Agent == agent {
+		last = *previous.Attached
+	}
+	return state.Project{
+		Account:    account,
+		Connectors: req.Connectors,
+		LastActive: time.Now().UnixMilli(),
+		Agent:      agent,
+		Attached: &state.Attached{
+			Model:          cmp.Or(strings.TrimSpace(req.Model), last.Model),
+			Effort:         cmp.Or(strings.TrimSpace(req.Effort), last.Effort),
+			PermissionMode: cmp.Or(strings.TrimSpace(req.PermissionMode), last.PermissionMode),
+		},
+		Schedule: previous.Schedule,
+		Later:    previous.Later,
+	}
+}
+
+func (s *Server) handleCommand(r *http.Request) (any, error) {
+	req, agent, dir, account, err := s.readStart(r)
 	if err != nil {
 		return nil, err
 	}
-	account, err := s.resolveAccount(req.Account)
+	s.mu.Lock()
+	st, err := s.loadState()
+	s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	p := launchProject(req, agent, account, st.Projects[dir])
+	cfg := s.launchConfig(req.Name, dir, p, req.Continue)
+	l := attached.LaunchFor(cfg)
+	if !cfg.Antigravity && account != s.defaultAccount {
+		l.Env = append([]string{"CLAUDE_CONFIG_DIR=" + s.abbrev(account)}, l.Env...)
+	}
+	for i, arg := range l.Args {
+		if arg == cfg.LogFile {
+			l.Args[i] = s.abbrev(arg)
+		}
+	}
+	return l, nil
+}
+
+func (s *Server) handleStart(r *http.Request) (any, error) {
+	req, agent, dir, account, err := s.readStart(r)
 	if err != nil {
 		return nil, err
 	}
@@ -180,22 +227,7 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		return nil, err
 	}
 
-	last := state.Attached{}
-	if previous.Attached != nil && previous.Agent == agent {
-		last = *previous.Attached
-	}
-	p := state.Project{
-		Account:    account,
-		Connectors: req.Connectors,
-		LastActive: time.Now().UnixMilli(),
-		Agent:      agent,
-		Attached: &state.Attached{
-			Model:          cmp.Or(strings.TrimSpace(req.Model), last.Model),
-			Effort:         cmp.Or(strings.TrimSpace(req.Effort), last.Effort),
-			PermissionMode: cmp.Or(strings.TrimSpace(req.PermissionMode), last.PermissionMode),
-		},
-	}
-	p.Schedule, p.Later = previous.Schedule, previous.Later
+	p := launchProject(req, agent, account, previous)
 	if err := s.startAttached(req.Name, dir, p, req.Continue); err != nil {
 		if req.Source != "existing" {
 			if rmErr := os.RemoveAll(dir); rmErr != nil {

@@ -37,7 +37,7 @@ views.shell = (() => {
             <header class="flex min-w-0 items-center gap-2">
                 <code class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text" data-tip="${ui.esc(r.command)}" data-tip-truncate><span class="select-none text-mauve">$ </span>${ui.esc(r.command)}</code>
                 <span class="flex shrink-0 items-center gap-1.5">${chips.join('')}</span>
-                ${res ? `<span class="${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy output', size: 'sm', attrs: `data-shell-copy="${i}"` })}</span>` : ''}
+                ${res ? ui.iconButton('copy', { tip: 'Copy output', size: 'sm', attrs: `data-shell-copy="${i}"` }) : ''}
             </header>
             ${body}
         </li>`;

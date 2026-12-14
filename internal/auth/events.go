@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/tanq16/claudex/internal/respond"
 )
 
 const eventKeep = 500
@@ -38,7 +40,7 @@ func (a *Auth) HandleLog(w http.ResponseWriter, r *http.Request, _ Access) {
 	if list == nil {
 		list = []Event{}
 	}
-	reply(w, http.StatusOK, list)
+	respond.JSON(w, r, http.StatusOK, list)
 }
 
 func (a *Auth) clientIP(r *http.Request) string {

@@ -41,6 +41,7 @@ views.newSession = (() => {
             effort: '',
             permissionMode: '',
             connectors: false,
+            command: null,
             prefilledFor: undefined,
             launching: false,
             closed: false,
@@ -261,22 +262,48 @@ views.newSession = (() => {
                 </span>`;
         };
 
+        const launchRequest = () => {
+            const req = {
+                name: target(),
+                source: s.source,
+                agent: s.agent,
+                account: s.account || defaultAccount(),
+                continue: continuing(),
+                connectors: agy() ? false : s.connectors,
+                initGit: s.initGit,
+            };
+            if (s.model) req.model = s.model;
+            if (s.effort) req.effort = s.effort;
+            if (s.permissionMode) req.permissionMode = s.permissionMode;
+            if (s.source === 'clone') req.repo = s.repo;
+            return req;
+        };
+
+        const quote = (v) => (/^[\w@%+=:,./~-]+$/.test(v) ? v : `'${v.replaceAll("'", `'\\''`)}'`);
+
         const command = () => {
-            if (agy()) {
-                const mode = s.permissionMode || (project() ? '' : 'bypassPermissions');
-                return [['bin', 'agy'], ['flag', 'acp'], ['flag', '--disable-telemetry'], ...(mode === 'bypassPermissions' ? [['flag', '--dangerously-skip-permissions']] : [])];
-            }
-            const parts = [];
-            const account = s.account || defaultAccount();
-            if (multiAccount() && account !== defaultAccount()) parts.push(['env', `CLAUDE_CONFIG_DIR=${account}`]);
-            if (s.connectors) parts.push(['env', 'ENABLE_CLAUDEAI_MCP_SERVERS=true']);
-            parts.push(['bin', 'claude'], ['flag', '-p'], ['flag', '--input-format'], ['value', 'stream-json'], ['flag', '--output-format'], ['value', 'stream-json']);
-            if (continuing()) parts.push(['flag', '--continue']);
-            if (s.model) parts.push(['flag', '--model'], ['value', s.model]);
-            if (s.effort) parts.push(['flag', '--effort'], ['value', s.effort]);
-            const mode = s.permissionMode || (project() ? '' : 'bypassPermissions');
-            if (mode && mode !== 'default') parts.push(['flag', '--permission-mode'], ['value', mode]);
-            return parts;
+            const c = s.command;
+            if (!c) return [];
+            const env = c.env.map((kv) => {
+                const [key, ...rest] = kv.split('=');
+                return ['env', `${key}=${quote(rest.join('='))}`];
+            });
+            return [...env, ['bin', c.bin], ...c.args.map((a) => [a.startsWith('-') ? 'flag' : 'value', quote(a)])];
+        };
+
+        let commandSeq = 0;
+        let commandTimer = 0;
+        const refreshCommand = () => {
+            clearTimeout(commandTimer);
+            commandTimer = setTimeout(async () => {
+                const seq = ++commandSeq;
+                try {
+                    const c = await api.command({ ...launchRequest(), name: target() || 'NAME' });
+                    if (seq !== commandSeq || s.closed) return;
+                    s.command = c;
+                    paint('command', commandHtml());
+                } catch {}
+            }, 120);
         };
 
         const commandHtml = () => {
@@ -318,6 +345,7 @@ views.newSession = (() => {
             footer: footerHtml(),
             onClose: () => {
                 s.closed = true;
+                clearTimeout(commandTimer);
                 document.removeEventListener('store-change', onStore);
             },
         });
@@ -351,7 +379,7 @@ views.newSession = (() => {
         };
 
         const paintFooter = () => {
-            paint('command', commandHtml());
+            refreshCommand();
             paint('footer-actions', actionsHtml());
         };
 
@@ -395,20 +423,7 @@ views.newSession = (() => {
                 nameInput().focus();
                 return;
             }
-            const req = {
-                name: target(),
-                source: s.source,
-                agent: s.agent,
-                account: s.account || defaultAccount(),
-                continue: continuing(),
-                connectors: s.connectors,
-                initGit: s.initGit,
-            };
-            if (agy()) req.connectors = false;
-            if (s.model) req.model = s.model;
-            if (s.effort) req.effort = s.effort;
-            if (s.permissionMode) req.permissionMode = s.permissionMode;
-            if (s.source === 'clone') req.repo = s.repo;
+            const req = launchRequest();
             s.launching = true;
             body.inert = true;
             body.classList.add('opacity-60');
@@ -522,6 +537,7 @@ views.newSession = (() => {
             paintFooter();
         });
 
+        refreshCommand();
         return m;
     }
 

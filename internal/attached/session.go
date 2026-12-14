@@ -21,6 +21,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/schedule"
 )
 
@@ -59,7 +60,11 @@ var ignored = map[string]bool{
 	"files_persisted":          true,
 }
 
-var stripped = []string{"CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT"}
+var (
+	stripped  = []string{"CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT"}
+	claudeEnv = []string{"CLAUDE_CODE_ENTRYPOINT=claudex", "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1"}
+	agyEnv    = []string{agy.NoAutoUpdate, "AGY_CLI_AUTO_COMPACT_OVERRIDE=100%"}
+)
 
 type Config struct {
 	Name           string
@@ -204,13 +209,22 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	return s, nil
 }
 
-func command(cfg Config) (*exec.Cmd, error) {
+type Launch struct {
+	Bin  string   `json:"bin"`
+	Args []string `json:"args"`
+	Env  []string `json:"env"`
+}
+
+func LaunchFor(cfg Config) Launch {
 	if cfg.Antigravity {
-		return acpCommand(cfg)
-	}
-	claude, err := exec.LookPath("claude")
-	if err != nil {
-		return nil, err
+		args := []string{"acp", "--disable-telemetry"}
+		if cfg.PermissionMode == modeBypass {
+			args = append(args, "--dangerously-skip-permissions")
+		}
+		if cfg.LogFile != "" {
+			args = append(args, "--log-file", cfg.LogFile)
+		}
+		return Launch{Bin: agy.Binary, Args: args, Env: slices.Clone(agyEnv)}
 	}
 	args := streamArgs("--permission-prompt-tool=stdio", "--thinking-display", "summarized", "--allow-dangerously-skip-permissions")
 	if cfg.Continue {
@@ -225,8 +239,21 @@ func command(cfg Config) (*exec.Cmd, error) {
 	if cfg.PermissionMode != "" && cfg.PermissionMode != "default" {
 		args = append(args, "--permission-mode", cfg.PermissionMode)
 	}
-	cmd := exec.Command(claude, append(args, cfg.Args...)...)
-	cmd.Env = environ(cfg.Env)
+	return Launch{Bin: "claude", Args: append(args, cfg.Args...), Env: slices.Clone(claudeEnv)}
+}
+
+func command(cfg Config) (*exec.Cmd, error) {
+	l := LaunchFor(cfg)
+	bin, err := exec.LookPath(l.Bin)
+	if err != nil {
+		return nil, err
+	}
+	base := cfg.Env
+	if !cfg.Antigravity {
+		base = withoutNested(base)
+	}
+	cmd := exec.Command(bin, l.Args...)
+	cmd.Env = append(slices.Clone(base), l.Env...)
 	return cmd, nil
 }
 
@@ -234,15 +261,15 @@ func streamArgs(extra ...string) []string {
 	return append([]string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}, extra...)
 }
 
-func environ(base []string) []string {
-	env := slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
+func withoutNested(base []string) []string {
+	return slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
 		return slices.Contains(stripped, name)
 	})
-	return append(env,
-		"CLAUDE_CODE_ENTRYPOINT=claudex",
-		"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1",
-	)
+}
+
+func environ(base []string) []string {
+	return append(withoutNested(base), claudeEnv...)
 }
 
 func (s *Session) write(stdin io.WriteCloser) {

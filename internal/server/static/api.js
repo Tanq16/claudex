@@ -76,6 +76,7 @@ const api = (() => {
         repos: () => get('/api/repos'),
 
         start: (req) => post('/api/sessions', req),
+        command: (req) => post('/api/sessions/command', req),
         stop: (name) => post(`${project(name)}/stop`),
         restart: (name) => post(`${project(name)}/restart`),
         setConnectors: (name, connectors) => put(`${project(name)}/connectors`, { connectors }),

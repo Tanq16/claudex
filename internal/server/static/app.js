@@ -231,6 +231,163 @@ const viewer = {
     },
 };
 
+const PDFJS = '/static/js/pdfjs';
+
+const readerTools = (full) => {
+    const tool = (icon, tip, action) => ui.iconButton(icon, { tip, size: 'sm', variant: full ? 'inset' : 'ghost', action });
+    const divider = full ? viewer.divider : '';
+    return `<input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" class="h-8 w-12 rounded-full ${full ? 'bg-surface1' : 'bg-surface0'} text-center text-sm text-text tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px]">
+        <span data-reader-count class="px-1.5 text-xs whitespace-nowrap tabular-nums text-overlay1">/ 0</span>${divider}
+        <span class="flex items-center gap-0.5 ${full ? '' : 'max-sm:hidden'}">${tool('zoom-out', 'Zoom out', 'reader-zoom-out')}${tool('move-horizontal', 'Fit to width', 'reader-fit')}${tool('zoom-in', 'Zoom in', 'reader-zoom-in')}</span>${divider}
+        ${tool('external-link', "Open in the browser's viewer", 'reader-open')}`;
+};
+
+const readerBody = (pad) => `
+    <div data-reader-container data-scroll tabindex="-1" class="absolute inset-0 overflow-auto overscroll-contain outline-none"><div class="pdfViewer ${pad}"></div></div>
+    <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-overlay1">${ui.spinner('size-6')}</div>`;
+
+const reader = {
+    modules: null,
+    view: null,
+    task: null,
+    seq: 0,
+    pinch: 1,
+    abort: null,
+    observer: null,
+    host: null,
+    full: false,
+
+    load() {
+        reader.modules ||= (async () => {
+            const css = ui.load(`${PDFJS}/web/pdf_viewer.css`);
+            const lib = await import(`${PDFJS}/build/pdf.min.mjs`);
+            lib.GlobalWorkerOptions.workerSrc = `${PDFJS}/build/pdf.worker.min.mjs`;
+            const viewer = await import(`${PDFJS}/web/pdf_viewer.mjs`);
+            await css;
+            return { lib, viewer };
+        })().catch((err) => {
+            reader.modules = null;
+            throw err;
+        });
+        return reader.modules;
+    },
+
+    async open(root, src, title, start = 1) {
+        reader.close();
+        const seq = reader.seq;
+        reader.host = { root, src, title };
+        const container = root.querySelector('[data-reader-container]');
+        const loading = root.querySelector('[data-reader-loading]');
+        const page = root.querySelector('[data-reader-page]');
+        reader.abort = new AbortController();
+        const { signal } = reader.abort;
+        loading.hidden = false;
+        try {
+            const { lib, viewer } = await reader.load();
+            if (seq !== reader.seq) return;
+            const eventBus = new viewer.EventBus();
+            const linkService = new viewer.PDFLinkService({ eventBus, externalLinkTarget: viewer.LinkTarget.BLANK, externalLinkRel: 'noopener noreferrer' });
+            const pdfViewer = new viewer.PDFViewer({ container, viewer: container.firstElementChild, eventBus, linkService, removePageBorders: true, annotationEditorMode: lib.AnnotationEditorType.DISABLE });
+            linkService.setViewer(pdfViewer);
+            eventBus.on('pagesinit', () => {
+                pdfViewer.currentScaleValue = ui.media.mobile() ? 'page-width' : 'auto';
+                container.scrollTop = 0;
+                if (start > 1) pdfViewer.currentPageNumber = start;
+                loading.hidden = true;
+            });
+            eventBus.on('pagechanging', ({ pageNumber }) => { if (document.activeElement !== page) page.value = String(pageNumber); });
+            eventBus.on('scalechanging', ({ presetValue }) => reader.renderFit(root, presetValue));
+            new lib.TouchManager({
+                container,
+                isPinchingDisabled: () => !pdfViewer.pdfDocument,
+                onPinching: (origin, prev, dist) => {
+                    reader.pinch *= dist / prev;
+                    const scale = pdfViewer.currentScale;
+                    if (Math.round(scale * reader.pinch * 100) === Math.round(scale * 100)) return;
+                    pdfViewer.updateScale({ scaleFactor: reader.pinch, origin, drawingDelay: 400 });
+                    reader.pinch = 1;
+                },
+                onPinchEnd: () => { reader.pinch = 1; },
+                signal,
+            });
+            reader.observer = new ResizeObserver(() => {
+                const v = reader.view;
+                if (v === pdfViewer && v.pdfDocument && ['auto', 'page-width', 'page-fit'].includes(v.currentScaleValue)) {
+                    // PDF.js does not refit on resize; assigning the same preset recomputes it for the new width.
+                    v.currentScaleValue = v.currentScaleValue;
+                }
+            });
+            reader.observer.observe(container);
+            reader.view = pdfViewer;
+            reader.task = lib.getDocument({ url: src, wasmUrl: `${PDFJS}/wasm/` });
+            const doc = await reader.task.promise;
+            if (seq !== reader.seq) return;
+            pdfViewer.setDocument(doc);
+            linkService.setDocument(doc);
+            root.querySelector('[data-reader-count]').textContent = `/ ${doc.numPages}`;
+            page.value = '1';
+        } catch (err) {
+            if (seq !== reader.seq) return;
+            loading.hidden = true;
+            ui.toast(`Failed to open "${title}": ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+        }
+
+        page.addEventListener('focus', () => page.select(), { signal });
+        page.addEventListener('keydown', (e) => { if (e.key === 'Enter') page.blur(); }, { signal });
+        page.addEventListener('change', () => {
+            const v = reader.view;
+            if (!v?.pdfDocument) return;
+            const n = Math.round(Number(page.value));
+            if (n >= 1 && n <= v.pagesCount) v.currentPageNumber = n;
+            page.value = String(v.currentPageNumber);
+        }, { signal });
+    },
+
+    openFull(src, title) {
+        const back = reader.host && { ...reader.host, page: reader.view?.currentPageNumber || 1 };
+        reader.full = true;
+        const v = viewer.open(`${readerBody('pt-16 pb-3')}${viewer.bar(title, readerTools(true), 'reader-close')}`, {
+            onClose: () => {
+                const page = reader.view?.currentPageNumber || 1;
+                reader.full = false;
+                reader.close();
+                const inline = back?.root.isConnected && back.root.querySelector('[data-reader-container]');
+                if (inline?.checkVisibility()) reader.open(back.root, back.src, back.title, back.src === src ? page : back.page);
+            },
+        });
+        reader.open(v.el, src, title, back?.src === src ? back.page : 1);
+    },
+
+    renderFit(root, preset) {
+        const b = root.querySelector('[data-action="reader-fit"]');
+        const width = preset === 'page-width';
+        b.innerHTML = `<i data-icon="${width ? 'move-vertical' : 'move-horizontal'}" class="size-4"></i>`;
+        b.dataset.tip = width ? 'Fit page' : 'Fit to width';
+        b.setAttribute('aria-label', b.dataset.tip);
+        ui.icons(b);
+    },
+
+    close() {
+        reader.seq++;
+        reader.abort?.abort();
+        reader.abort = null;
+        reader.observer?.disconnect();
+        reader.observer = null;
+        reader.view?.setDocument(null);
+        reader.view = null;
+        reader.task?.destroy();
+        reader.task = null;
+        reader.host = null;
+    },
+};
+ui.on('reader-zoom-in', () => reader.view?.increaseScale());
+ui.on('reader-zoom-out', () => reader.view?.decreaseScale());
+ui.on('reader-fit', () => {
+    if (reader.view) reader.view.currentScaleValue = reader.view.currentScaleValue === 'page-width' ? 'page-fit' : 'page-width';
+});
+ui.on('reader-open', () => reader.host && window.open(reader.host.src, '_blank', 'noopener'));
+ui.on('reader-close', () => viewer.current?.close());
+
 const fmt = {
     tokens(n) {
         if (n < 1000) return String(n);

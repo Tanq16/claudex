@@ -28,6 +28,7 @@ import (
 	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/paths"
+	"github.com/tanq16/claudex/internal/respond"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/update"
 	"github.com/tanq16/claudex/internal/workspace"
@@ -40,8 +41,7 @@ const (
 	maxJSONBody   = 32 << 20
 	maxPromptBody = 32 << 20
 	maxUploadBody = 1 << 30
-	gzipMin       = 1 << 10
-	csp           = "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	csp           = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 
 type Config struct {
@@ -181,6 +181,7 @@ func (s *Server) Setup() (err error) {
 	s.route("GET /api/repos", auth.Account, s.api(s.handleRepos))
 
 	s.route("POST /api/sessions", auth.Account, s.api(s.handleStart))
+	s.route("POST /api/sessions/command", auth.Account, s.api(s.handleCommand))
 	s.route("POST /api/projects/{name}/stop", auth.Account, s.api(s.handleStop))
 	s.route("POST /api/projects/{name}/restart", auth.Account, s.api(s.handleRestart))
 	s.route("PUT /api/projects/{name}/connectors", auth.Account, s.api(s.handleSetConnectors))
@@ -242,7 +243,7 @@ func (s *Server) Setup() (err error) {
 	s.route("DELETE /api/variables/{name}", auth.Account, s.api(s.handleDeleteVariable))
 
 	s.route("/api/", auth.Account, func(w http.ResponseWriter, r *http.Request, _ auth.Access) {
-		writeError(w, http.StatusNotFound, "no such API route: "+r.Method+" "+r.URL.Path)
+		respond.Error(w, r, http.StatusNotFound, "no such API route: "+r.Method+" "+r.URL.Path)
 	})
 	s.route("/", auth.Public, s.handleIndex)
 	return nil
@@ -305,7 +306,7 @@ func (s *Server) route(pattern string, lvl auth.Level, h auth.Handler) {
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		acc, status := s.auth.Check(r, lvl)
 		if status != 0 {
-			writeError(w, status, http.StatusText(status))
+			respond.Error(w, r, status, http.StatusText(status))
 			return
 		}
 		h(w, r, acc)
@@ -382,34 +383,10 @@ func (s *Server) api(fn func(r *http.Request) (any, error)) auth.Handler {
 			if status >= http.StatusInternalServerError {
 				slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 			}
-			writeError(w, status, err.Error())
+			respond.Error(w, r, status, err.Error())
 			return
 		}
-		data, err := json.Marshal(v, json.Deterministic(true))
-		if err != nil {
-			slog.Error("failed to encode a response", "method", r.Method, "path", r.URL.Path, "err", err)
-			writeError(w, http.StatusInternalServerError, "the response could not be encoded")
-			return
-		}
-		jsonHeaders(w.Header())
-		if len(data) >= gzipMin && acceptsGzip(r) {
-			w.Header().Set("Content-Encoding", "gzip")
-			data = gzipped(data)
-		}
-		w.Write(data)
-	}
-}
-
-func jsonHeaders(h http.Header) {
-	h.Set("Content-Type", "application/json")
-	h.Add("Vary", "Accept-Encoding")
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	jsonHeaders(w.Header())
-	w.WriteHeader(status)
-	if err := json.MarshalWrite(w, v, json.Deterministic(true)); err != nil {
-		slog.Error("failed to encode a response", "err", err)
+		respond.JSON(w, r, http.StatusOK, v)
 	}
 }
 
@@ -417,10 +394,6 @@ func logPanic() {
 	if p := recover(); p != nil {
 		slog.Error("recovered from a panic", "panic", p, "stack", string(debug.Stack()))
 	}
-}
-
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
 }
 
 func decode(r *http.Request, v any) error {

@@ -243,7 +243,7 @@ views.settings = (() => {
                 ${pending ? ui.spinner('size-4 text-overlay1') : ''}
                 ${valueControl(r)}
                 ${r.description ? ui.iconButton('info', { tip: open ? 'Hide description' : 'Show description', size: 'sm', action: 'settings-default-info', pressed: open, attrs }) : '<span class="size-8 shrink-0"></span>'}
-                <span class="${ui.cls.reveal}">${ui.iconButton('rotate-ccw', { tip: 'Reset', size: 'sm', action: 'settings-default-reset', disabled: pending, attrs })}</span>
+                ${ui.iconButton('rotate-ccw', { tip: 'Reset', size: 'sm', action: 'settings-default-reset', disabled: pending, attrs })}
             </span>
             ${open ? `<p class="basis-full pb-1 text-xs leading-relaxed text-subtext0">${esc(r.description)}</p>` : ''}
         </li>`;
@@ -362,7 +362,7 @@ views.settings = (() => {
                 <span class="block font-mono text-sm ${ui.cls.rowText} text-text">${esc(v.name)}</span>
                 <span class="block font-mono text-xs ${shown ? 'break-all text-subtext1' : 'tracking-widest text-overlay0'}">${shown ? (v.value === '' ? '<span class="tracking-normal text-overlay1">empty</span>' : esc(v.value)) : '••••••••••••'}</span>
             </span>
-            <span class="flex shrink-0 items-center gap-1 ${ui.cls.reveal}">
+            <span class="flex shrink-0 items-center gap-1">
                 ${ui.iconButton(shown ? 'eye-off' : 'eye', { tip: shown ? 'Hide value' : 'Show value', size: 'sm', action: 'settings-var-reveal', attrs })}
                 ${ui.iconButton('pencil', { tip: 'Edit', size: 'sm', action: 'settings-var-edit', disabled: deleting, attrs })}
                 ${ui.iconButton(deleting ? 'loader-circle' : 'trash-2', { tip: 'Delete', variant: 'danger', size: 'sm', action: 'settings-var-delete', spin: deleting, disabled: deleting, attrs })}
@@ -1063,9 +1063,9 @@ views.settings = (() => {
         if (res.ok) s.revealed.delete(name);
     });
 
-    const accountModal = ({ id, title, icon, tone = 'mauve', subtitle = '', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, fallback, send, done }) => {
+    const accountModal = ({ id, title, icon, tone = 'mauve', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, fallback, send, done }) => {
         let saving = false;
-        const m = ui.modal.open({ title, icon, tone, subtitle, size: 'sm', body: `<form id="${id}" novalidate class="flex flex-col gap-4 pt-1">${before}${fields}</form>`, footer: ' ' });
+        const m = ui.modal.open({ title, icon, tone, size: 'sm', body: `<form id="${id}" novalidate class="flex flex-col gap-4 pt-1">${before}${fields}</form>`, footer: ' ' });
         const form = m.el.querySelector('form');
         const footer = m.el.querySelector('[data-modal-footer]');
         const get = (name) => form.querySelector(`[data-name="${name}"]`);
@@ -1114,7 +1114,6 @@ views.settings = (() => {
         id: 'auth-password-form',
         title: 'Change password',
         icon: 'key-round',
-        subtitle: 'Signs out your other devices',
         before: username(),
         fields: `${ui.field('Current password', ui.input({ name: 'pw-current', type: 'password', autocomplete: 'current-password' }))}
             ${ui.field('New password', ui.input({ name: 'pw-new', type: 'password', autocomplete: 'new-password' }), { hint: 'At least 12 characters' })}
@@ -1146,7 +1145,6 @@ views.settings = (() => {
             id: 'auth-mfa-form',
             title: 'Set up two-factor',
             icon: 'smartphone',
-            subtitle: 'Scan the code with an authenticator app',
             before: `<div data-qr class="light mx-auto size-52 shrink-0 rounded-3xl bg-crust p-1 text-text"></div>
                 <div class="${ui.cls.well} flex items-center gap-2 p-1 pl-4"><code class="min-w-0 flex-1 font-mono text-sm break-all text-text select-all">${esc(begin.secret.match(/.{1,4}/g).join(' '))}</code>${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'auth-copy-secret', attrs: `data-copy="${esc(begin.secret)}"` })}</div>`,
             fields: ui.field('Code', ui.input({ name: 'mfa-code', mono: true, autocomplete: 'one-time-code', placeholder: '000000', attrs: 'inputmode="numeric" maxlength="6"' })),

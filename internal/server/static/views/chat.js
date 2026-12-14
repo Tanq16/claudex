@@ -608,7 +608,7 @@ views.chat = (() => {
     const userBubble = (text, images = [], docs = []) => {
         closeGroup();
         const li = append(`<li data-user class="group flex items-end justify-end gap-1 ${rise()}">
-            <span class="${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'chat-copy-prompt' })}</span>
+            ${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'chat-copy-prompt' })}
             <div class="flex max-w-5/6 min-w-0 flex-col items-end gap-2">${text ? '<div class="min-w-0 max-w-full rounded-3xl rounded-br-lg bg-surface0 px-4 py-2.5"><div class="markdown-body user-md"></div></div>' : ''}${thumbs(images, 'justify-end')}${docLinks(docs)}</div>
         </li>`);
         li.dataset.text = text;
@@ -979,7 +979,7 @@ views.chat = (() => {
                 <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${C.lastTs || Date.now()}"></span></span>
                 <span data-bg-stop>${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` })}</span>
             </header>
-            <pre data-tail data-scroll class="mt-3 hidden max-h-40 overflow-auto rounded-2xl bg-base p-3 font-mono text-xs leading-relaxed text-subtext0"></pre>
+            <pre data-tail data-scroll class="mt-3 hidden max-h-40 overflow-auto rounded-2xl bg-surface0 p-3 font-mono text-xs leading-relaxed text-subtext0"></pre>
         </section></li>`);
         C.tasks.get(m.task_id).card = li;
     };
@@ -1120,7 +1120,7 @@ views.chat = (() => {
             ${m.duration_ms ? `<span class="flex items-center gap-1"><i data-icon="clock" class="size-3"></i>${fmt.dur(m.duration_ms)}</span>` : ''}
             ${tools ? `<span class="flex items-center gap-1"><i data-icon="wrench" class="size-3"></i>${tools}</span>` : ''}
             ${tokens ? `<span class="flex items-center gap-1"><i data-icon="arrow-down" class="size-3"></i>${fmt.tokens(tokens)}</span>` : ''}
-            <span class="${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy reply', size: 'sm', action: 'chat-copy-reply' })}</span>
+            ${ui.iconButton('copy', { tip: 'Copy reply', size: 'sm', action: 'chat-copy-reply' })}
         </li>`);
     };
 
@@ -2151,7 +2151,7 @@ views.chat = (() => {
     ui.on('chat-image-close', () => viewer.current?.close());
     ui.on('chat-doc', (b) => {
         const url = URL.parse(b.dataset.href, location.href);
-        if (['http:', 'https:'].includes(url?.protocol)) window.open(url, '_blank', 'noopener');
+        if (['http:', 'https:'].includes(url?.protocol)) reader.openFull(url.href, 'PDF');
     });
     ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
     ui.on('chat-send', () => C && submit());

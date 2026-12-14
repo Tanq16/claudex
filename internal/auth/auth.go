@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tanq16/claudex/internal/fsutil"
+	"github.com/tanq16/claudex/internal/respond"
 )
 
 const (
@@ -120,28 +121,12 @@ func digest(value string) string {
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, bodyLimit), v); err != nil {
-		fail(w, http.StatusBadRequest, "the request body is not valid JSON")
+		respond.Error(w, r, http.StatusBadRequest, "the request body is not valid JSON")
 		return false
 	}
 	return true
 }
 
-func reply(w http.ResponseWriter, status int, v any) {
-	if v == nil {
-		w.WriteHeader(status)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.MarshalWrite(w, v); err != nil {
-		slog.Error("failed to encode an auth response", "err", err)
-	}
-}
-
-func fail(w http.ResponseWriter, status int, msg string) {
-	reply(w, status, map[string]string{"error": msg})
-}
-
-func failField(w http.ResponseWriter, status int, field, msg string) {
-	reply(w, status, map[string]string{"error": msg, "field": field})
+func failField(w http.ResponseWriter, r *http.Request, status int, field, msg string) {
+	respond.JSON(w, r, status, map[string]string{"error": msg, "field": field})
 }

@@ -63,11 +63,14 @@ func Globals(home string) ([]accounts.Global, error) {
 
 func readMCP(path string) (map[string]jsontext.Value, error) {
 	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) || len(bytes.TrimSpace(data)) == 0 {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, nil
 	}
 	doc := map[string]jsontext.Value{}
 	if err := json.Unmarshal(data, &doc); err != nil {

@@ -24,6 +24,7 @@ type accountView struct {
 	Dir       string `json:"dir"`
 	Label     string `json:"label"`
 	IsDefault bool   `json:"isDefault"`
+	path      string
 }
 
 type accountSettings struct {
@@ -48,11 +49,10 @@ type variableView struct {
 }
 
 func (s *Server) accounts() []accountView {
-	def := paths.DefaultAccount(s.cfg.Home)
 	var views []accountView
 	for _, dir := range paths.DiscoverAccounts(s.cfg.Home) {
-		label := cmp.Or(accounts.Email(dir, def), s.abbrev(dir))
-		views = append(views, accountView{Dir: s.abbrev(dir), Label: label, IsDefault: dir == def})
+		label := cmp.Or(accounts.Email(dir, s.defaultAccount), s.abbrev(dir))
+		views = append(views, accountView{Dir: s.abbrev(dir), Label: label, IsDefault: dir == s.defaultAccount, path: dir})
 	}
 	return views
 }
@@ -102,7 +102,7 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 	schemaKeys := catalogKeys(c)
 	var views []accountSettings
 	for _, a := range s.accounts() {
-		dir := paths.Expand(s.cfg.Home, a.Dir)
+		dir := a.path
 		report := accounts.Audit(dir, defaults, schemaKeys)
 		for i := range report.Drift {
 			report.Drift[i].Expected = s.abbrev(report.Drift[i].Expected)

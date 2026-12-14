@@ -21,11 +21,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/tanq16/claudex/internal/auth"
+	"github.com/tanq16/claudex/internal/respond"
 )
 
 const (
 	maxTextFile  = 2 << 20
 	maxUploadMem = 32 << 20
+	sniffLen     = 512
 )
 
 var skippedDirs = []string{".git", "node_modules", ".venv"}
@@ -87,10 +89,25 @@ func classify(name string, head []byte) (kind, lang string) {
 	if lang := cmp.Or(langByName[name], langByExt[ext]); lang != "" {
 		return "code", lang
 	}
+	if len(head) == sniffLen {
+		head = trimPartialRune(head)
+	}
 	if head != nil && utf8.Valid(head) && !bytes.Contains(head, []byte{0}) {
 		return "code", "plaintext"
 	}
 	return "binary", ""
+}
+
+func trimPartialRune(b []byte) []byte {
+	for i := len(b) - 1; i >= max(0, len(b)-utf8.UTFMax); i-- {
+		if utf8.RuneStart(b[i]) {
+			if !utf8.FullRune(b[i:]) {
+				return b[:i]
+			}
+			break
+		}
+	}
+	return b
 }
 
 func (s *Server) projectRoot(r *http.Request) (string, *os.Root, error) {
@@ -256,7 +273,7 @@ func sniff(root *os.Root, rel string) []byte {
 		return nil
 	}
 	defer f.Close()
-	head := make([]byte, 512)
+	head := make([]byte, sniffLen)
 	n, _ := io.ReadFull(f, head)
 	return head[:n]
 }
@@ -310,7 +327,7 @@ func (s *Server) handleFile(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if kind == "binary" {
-		kind, lang = classify(info.Name(), data[:min(len(data), 512)])
+		kind, lang = classify(info.Name(), data[:min(len(data), sniffLen)])
 	}
 	if kind != "binary" && !utf8.Valid(data) {
 		kind, lang = "binary", ""
@@ -325,25 +342,25 @@ func (s *Server) handleFile(r *http.Request) (any, error) {
 func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request, _ auth.Access) {
 	_, root, err := s.projectRoot(r)
 	if err != nil {
-		writeError(w, statusOf(err), err.Error())
+		respond.Error(w, r, statusOf(err), err.Error())
 		return
 	}
 	defer root.Close()
 	query := r.URL.Query().Get("path")
 	rel, err := localPath(query, false)
 	if err != nil {
-		writeError(w, statusOf(err), err.Error())
+		respond.Error(w, r, statusOf(err), err.Error())
 		return
 	}
 	f, err := root.Open(rel)
 	if err != nil {
-		writeError(w, http.StatusNotFound, query+" not found")
+		respond.Error(w, r, http.StatusNotFound, query+" not found")
 		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || info.IsDir() {
-		writeError(w, http.StatusBadRequest, query+" is not a file")
+		respond.Error(w, r, http.StatusBadRequest, query+" is not a file")
 		return
 	}
 	sandbox(w.Header())
