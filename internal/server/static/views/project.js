@@ -495,13 +495,19 @@
         const more = nav.querySelector('[data-crumbs-more]');
         const folders = [...nav.querySelectorAll('[data-crumb]')];
         folders.forEach((c) => { c.hidden = false; });
-        more.hidden = true;
+        more.hidden = false;
         file.classList.add('shrink-0');
-        for (const c of folders) {
-            if (nav.scrollWidth <= nav.clientWidth) break;
-            more.hidden = false;
-            c.hidden = true;
+        const gap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+        const widths = folders.map((c) => c.offsetWidth + gap);
+        const extra = more.offsetWidth + gap;
+        let over = nav.scrollWidth - extra - nav.clientWidth;
+        let hide = 0;
+        if (over > 0) {
+            over += extra;
+            while (over > 0 && hide < folders.length) over -= widths[hide++];
         }
+        folders.forEach((c, i) => { c.hidden = i < hide; });
+        more.hidden = hide === 0;
         file.classList.remove('shrink-0');
     };
 
@@ -781,7 +787,8 @@
                 const prev = cur.tree;
                 cur.tree = tree;
                 cur.index = index;
-                if (prev) patchTree(prev);
+                if (treeHidden()) cur.treeStale = true;
+                else if (prev) patchTree(prev);
                 else renderTree();
                 [...cur.expanded].filter((p) => index.get(p)?.lazy).forEach(loadDir);
             } catch (err) {
@@ -837,9 +844,11 @@
             const g = await api.git(S.name, latest);
             if (S !== cur) return;
             S.git = g;
-            renderGit();
+            if (!treeHidden()) renderGit();
         } catch {}
     };
+
+    const treeHidden = () => !!S.panels.tree?.collapsed;
 
     const treeSoon = () => {
         const cur = S;
@@ -995,7 +1004,16 @@
             const tree = $('[data-p-tree]');
             const details = $('[data-p-details]');
             S.panels.tree = ui.sidebar(tree, { key: `project.tree.${S.tier}`, min: 200, max: 560, initial: S.tier === 'wide' ? 340 : 280 });
-            S.panels.tree.onToggle = (c) => rail('left', tree, c);
+            S.panels.tree.onToggle = (c) => {
+                rail('left', tree, c);
+                if (c) return;
+                if (S.treeStale) {
+                    S.treeStale = false;
+                    renderTree();
+                }
+                renderGit();
+                loadGit(true);
+            };
             rail('left', tree, S.panels.tree.collapsed);
             S.panels.details = ui.sidebar(details, { key: `project.details.${S.tier}`, min: 280, max: 560, initial: S.tier === 'wide' ? 400 : 330, side: 'right', collapsed: S.tier === 'laptop' });
             S.panels.details.onToggle = (c) => {
@@ -1371,7 +1389,7 @@
             hits = q ? nodes.map((n) => {
                 const name = ui.fuzzy(q, n.name);
                 return { n, s: name >= 0 ? name + 1000 : ui.fuzzy(q, n.path) };
-            }).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s || a.n.path.length - b.n.path.length).slice(0, 50).map((x) => x.n) : [];
+            }).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s || a.n.path.length - b.n.path.length).slice(0, LIST_CAP).map((x) => x.n) : [];
             active = 0;
             draw();
         });
@@ -1572,7 +1590,7 @@
         mount(el, params) {
             S = fresh(el, params[0] || '');
             poll = setInterval(() => {
-                if (document.visibilityState !== 'visible') return;
+                if (document.visibilityState !== 'visible' || treeHidden()) return;
                 loadGit(true);
             }, 60000);
             document.addEventListener('dragenter', onDragEnter);

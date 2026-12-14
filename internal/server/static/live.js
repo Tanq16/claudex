@@ -50,7 +50,6 @@ const live = (() => {
             s.refreshTimer = setTimeout(() => app.refresh(), 300);
         }
         s.started = true;
-        app.renderNav();
         document.dispatchEvent(new CustomEvent('live-summary'));
     };
 

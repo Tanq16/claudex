@@ -210,7 +210,7 @@ views.dashboard = {
             })}</li>`;
             return;
         }
-        list.innerHTML = rows.map((p) => this.row(p)).join('');
+        list.innerHTML = rows.slice(0, LIST_CAP).map((p) => this.row(p)).join('') + moreRow(rows);
     },
 
     row(p) {

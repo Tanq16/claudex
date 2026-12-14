@@ -144,7 +144,7 @@ views.chat = (() => {
 
     const html = () => `
         <div data-chat-scroller data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-4">
-            <ol data-chat-log data-column class="mx-auto flex w-full flex-col gap-4 py-4 transition-[max-width] duration-300 ease-out data-status:pb-13 ${column.cls()}"></ol>
+            <ol data-chat-log data-column class="mx-auto flex w-full flex-col gap-4 py-4 *:[content-visibility:auto] *:[contain-intrinsic-size:auto_120px] transition-[max-width] duration-300 ease-out data-status:pb-13 ${column.cls()}"></ol>
         </div>
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
@@ -1120,7 +1120,7 @@ views.chat = (() => {
     };
 
     const pollTails = () => {
-        if (!C || C.pane.hidden || !isLive() || document.visibilityState !== 'visible') return;
+        if (covered() || !isLive()) return;
         C.log.querySelectorAll(':scope > [data-bg][data-live-task]').forEach((card) => tail(card));
     };
 
@@ -1709,8 +1709,10 @@ views.chat = (() => {
         if (n.textContent !== text) n.textContent = text;
     };
 
+    const covered = () => !C || C.pane.hidden || viewer.current || document.visibilityState !== 'visible';
+
     const tick = () => {
-        if (!C || C.pane.hidden) return;
+        if (covered()) return;
         const now = Date.now();
         collectTimers(C.added.takeRecords());
         for (const n of C.timers) {
@@ -2401,6 +2403,8 @@ views.chat = (() => {
         restoreScroll() {
             if (!C) return;
             C.scroller.scrollTop = C.kept ?? C.scroller.scrollHeight;
+            tick();
+            pollTails();
         },
         state: (name) => stateOf(name) || null,
     };

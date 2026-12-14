@@ -1388,7 +1388,6 @@ const ui = {
                 if (animate) hide = setTimeout(() => { panel.style.display = 'none'; }, 200);
                 else panel.style.display = 'none';
             }
-            ctl.onToggle?.(state.collapsed);
         };
 
         handle.addEventListener('pointerdown', (e) => {
@@ -1426,6 +1425,7 @@ const ui = {
                 state.collapsed = typeof force === 'boolean' ? force : !state.collapsed;
                 save('collapsed', state.collapsed);
                 apply(true);
+                ctl.onToggle?.(state.collapsed);
             },
         };
         apply(false);
