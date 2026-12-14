@@ -11,7 +11,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -145,23 +144,6 @@ func newACP(cfg Config) *acpSession {
 		requests: map[string]acpRequest{},
 		tools:    map[string]*acpTool{},
 	}
-}
-
-func acpCommand(cfg Config) (*exec.Cmd, error) {
-	bin, err := exec.LookPath(agy.Binary)
-	if err != nil {
-		return nil, err
-	}
-	args := []string{"acp", "--disable-telemetry"}
-	if cfg.PermissionMode == modeBypass {
-		args = append(args, "--dangerously-skip-permissions")
-	}
-	if cfg.LogFile != "" {
-		args = append(args, "--log-file", cfg.LogFile)
-	}
-	cmd := exec.Command(bin, args...)
-	cmd.Env = append(slices.Clone(cfg.Env), agy.NoAutoUpdate, "AGY_CLI_AUTO_COMPACT_OVERRIDE=100%")
-	return cmd, nil
 }
 
 func (a *acpSession) claudexMode() string {
@@ -356,8 +338,11 @@ func (s *Session) acpOpen(ctx context.Context, id, model, effort, mode string) e
 	s.mu.Unlock()
 	raw, err := s.call(ctx, method, params)
 	s.mu.Lock()
-	a.replaying = false
 	s.acpFlushLocked()
+	if a.replaying {
+		a.replaying = false
+		s.log.renew(time.Now())
+	}
 	if err != nil {
 		s.mu.Unlock()
 		return err

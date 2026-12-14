@@ -34,7 +34,7 @@ views.settings = (() => {
 
     const esc = ui.esc;
     const busy = (key) => s.pending.has(key);
-    const icon = (name, size = 'size-5') => `<i data-lucide="${name}" class="${size} shrink-0"></i>`;
+    const icon = (name, size = 'size-5') => `<i data-icon="${name}" class="${size} shrink-0"></i>`;
     const groupHeader = (title, count, extra = '') => `<header class="flex items-center gap-2 px-1">
         <h3 class="flex-1 ${ui.cls.label}">${title}${count === undefined ? '' : ` <span class="tabular-nums text-overlay0">${count}</span>`}</h3>${extra}
     </header>`;
@@ -75,7 +75,7 @@ views.settings = (() => {
         <p class="break-all text-subtext1">${esc(d.key)}</p>
         <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span data-tip="Current" class="break-all ${d.actual === 'missing' ? 'italic text-overlay1' : 'text-peach line-through decoration-peach/50'}">${esc(d.actual)}</span>
-            <i data-lucide="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
+            <i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
             <span data-tip="Default" class="break-all text-green">${esc(d.expected)}</span>
         </p>
     </li>`;
@@ -195,16 +195,16 @@ views.settings = (() => {
     const accountsBody = () => `
         ${usageSection()}
         <p class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3">
-            <i data-lucide="folder-root" class="size-4 shrink-0 text-overlay1"></i>
+            <i data-icon="folder-root" class="size-4 shrink-0 text-overlay1"></i>
             <span class="${ui.cls.label}">Projects root</span>
             <span data-tip="${esc(s.data.root)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} text-right font-mono text-sm text-text">${esc(s.data.root)}</span>
             <span data-tip="Read-only" class="text-overlay0">${icon('lock', 'size-3.5')}</span>
         </p>
         <a href="#/settings/defaults" data-action="settings-section" data-section="defaults" class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3 transition-colors hover:bg-surface0 3xl:hidden ${ui.cls.focus}">
-            <i data-lucide="sliders-horizontal" class="size-4 shrink-0 text-overlay1"></i>
+            <i data-icon="sliders-horizontal" class="size-4 shrink-0 text-overlay1"></i>
             <span class="${ui.cls.label}">Defaults</span>
             <span class="min-w-0 flex-1 text-right text-sm text-text">${fmt.plural(s.data.defaultsCount, 'active key')}</span>
-            <i data-lucide="chevron-right" class="size-4 shrink-0 text-overlay0"></i>
+            <i data-icon="chevron-right" class="size-4 shrink-0 text-overlay0"></i>
         </a>
         <ul class="grid gap-3 xl:grid-cols-2 3xl:grid-cols-1">${s.data.accounts.map(accountCard).join('')}${s.data.antigravity?.installed ? agyCard(s.data.antigravity) : ''}</ul>`;
 
@@ -243,7 +243,7 @@ views.settings = (() => {
                 ${pending ? ui.spinner('size-4 text-overlay1') : ''}
                 ${valueControl(r)}
                 ${r.description ? ui.iconButton('info', { tip: open ? 'Hide description' : 'Show description', size: 'sm', action: 'settings-default-info', pressed: open, attrs }) : '<span class="size-8 shrink-0"></span>'}
-                <span class="${ui.cls.reveal}">${ui.iconButton('rotate-ccw', { tip: 'Reset', size: 'sm', action: 'settings-default-reset', disabled: pending, attrs })}</span>
+                ${ui.iconButton('rotate-ccw', { tip: 'Reset', size: 'sm', action: 'settings-default-reset', disabled: pending, attrs })}
             </span>
             ${open ? `<p class="basis-full pb-1 text-xs leading-relaxed text-subtext0">${esc(r.description)}</p>` : ''}
         </li>`;
@@ -308,7 +308,7 @@ views.settings = (() => {
         const removing = busy(`remove:${p.name}`);
         return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
             <header class="flex items-center gap-3">
-                <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl ${ui.tone.chip('neutral')}"><i class="fab fa-github text-lg"></i></span>
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl ${ui.tone.chip('neutral')}"><i data-icon="fa-github" class="size-4.5"></i></span>
                 <hgroup class="min-w-0 flex-1">
                     <h4 class="truncate font-display font-medium text-text">${esc(p.name)}</h4>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(p.repo)}</p>
@@ -332,7 +332,7 @@ views.settings = (() => {
             <span class="grid gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
                 <label class="relative block">
                     <span class="sr-only">Repository</span>
-                    <i class="fab fa-github pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-overlay1"></i>
+                    <i data-icon="fa-github" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i>
                     <input name="track-repo" data-field="track.repo" value="${esc(s.track.repo)}" placeholder="owner/repo" autocomplete="off" spellcheck="false" ${disabled} class="${ui.cls.input} pl-10 font-mono disabled:opacity-60">
                 </label>
                 <input name="track-path" data-field="track.path" value="${esc(s.track.path)}" placeholder="preset path (optional)" aria-label="Preset path" autocomplete="off" spellcheck="false" ${disabled} class="${ui.cls.input} font-mono disabled:opacity-60">
@@ -362,7 +362,7 @@ views.settings = (() => {
                 <span class="block font-mono text-sm ${ui.cls.rowText} text-text">${esc(v.name)}</span>
                 <span class="block font-mono text-xs ${shown ? 'break-all text-subtext1' : 'tracking-widest text-overlay0'}">${shown ? (v.value === '' ? '<span class="tracking-normal text-overlay1">empty</span>' : esc(v.value)) : '••••••••••••'}</span>
             </span>
-            <span class="flex shrink-0 items-center gap-1 ${ui.cls.reveal}">
+            <span class="flex shrink-0 items-center gap-1">
                 ${ui.iconButton(shown ? 'eye-off' : 'eye', { tip: shown ? 'Hide value' : 'Show value', size: 'sm', action: 'settings-var-reveal', attrs })}
                 ${ui.iconButton('pencil', { tip: 'Edit', size: 'sm', action: 'settings-var-edit', disabled: deleting, attrs })}
                 ${ui.iconButton(deleting ? 'loader-circle' : 'trash-2', { tip: 'Delete', variant: 'danger', size: 'sm', action: 'settings-var-delete', spin: deleting, disabled: deleting, attrs })}
@@ -1063,9 +1063,9 @@ views.settings = (() => {
         if (res.ok) s.revealed.delete(name);
     });
 
-    const accountModal = ({ id, title, icon, tone = 'mauve', subtitle = '', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, fallback, send, done }) => {
+    const accountModal = ({ id, title, icon, tone = 'mauve', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, fallback, send, done }) => {
         let saving = false;
-        const m = ui.modal.open({ title, icon, tone, subtitle, size: 'sm', body: `<form id="${id}" novalidate class="flex flex-col gap-4 pt-1">${before}${fields}</form>`, footer: ' ' });
+        const m = ui.modal.open({ title, icon, tone, size: 'sm', body: `<form id="${id}" novalidate class="flex flex-col gap-4 pt-1">${before}${fields}</form>`, footer: ' ' });
         const form = m.el.querySelector('form');
         const footer = m.el.querySelector('[data-modal-footer]');
         const get = (name) => form.querySelector(`[data-name="${name}"]`);
@@ -1114,7 +1114,6 @@ views.settings = (() => {
         id: 'auth-password-form',
         title: 'Change password',
         icon: 'key-round',
-        subtitle: 'Signs out your other devices',
         before: username(),
         fields: `${ui.field('Current password', ui.input({ name: 'pw-current', type: 'password', autocomplete: 'current-password' }))}
             ${ui.field('New password', ui.input({ name: 'pw-new', type: 'password', autocomplete: 'new-password' }), { hint: 'At least 12 characters' })}
@@ -1146,7 +1145,6 @@ views.settings = (() => {
             id: 'auth-mfa-form',
             title: 'Set up two-factor',
             icon: 'smartphone',
-            subtitle: 'Scan the code with an authenticator app',
             before: `<div data-qr class="light mx-auto size-52 shrink-0 rounded-3xl bg-crust p-1 text-text"></div>
                 <div class="${ui.cls.well} flex items-center gap-2 p-1 pl-4"><code class="min-w-0 flex-1 font-mono text-sm break-all text-text select-all">${esc(begin.secret.match(/.{1,4}/g).join(' '))}</code>${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'auth-copy-secret', attrs: `data-copy="${esc(begin.secret)}"` })}</div>`,
             fields: ui.field('Code', ui.input({ name: 'mfa-code', mono: true, autocomplete: 'one-time-code', placeholder: '000000', attrs: 'inputmode="numeric" maxlength="6"' })),

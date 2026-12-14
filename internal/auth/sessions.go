@@ -4,9 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"log/slog"
+	"maps"
 	"net/http"
+	"runtime/debug"
 	"sync"
 	"time"
+
+	"github.com/tanq16/claudex/internal/respond"
 )
 
 const (
@@ -68,6 +73,21 @@ func (a *Auth) endSession(hash string) {
 	a.closers.close(hash)
 }
 
+func (a *Auth) endSessions(drop func(hash string, s *Session) bool) error {
+	next := maps.Clone(a.sessions)
+	maps.DeleteFunc(next, drop)
+	if err := a.write(sessionsFile, next); err != nil {
+		return err
+	}
+	for hash := range a.sessions {
+		if _, kept := next[hash]; !kept {
+			a.closers.close(hash)
+		}
+	}
+	a.sessions = next
+	return nil
+}
+
 func (a *Auth) Touch(acc Access) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -111,11 +131,15 @@ func (a *Auth) sweep(now time.Time) {
 
 func (a *Auth) HandleLogout(w http.ResponseWriter, r *http.Request, acc Access) {
 	a.mu.Lock()
-	a.endSession(acc.Session)
-	a.saveLogged(sessionsFile)
+	err := a.endSessions(func(hash string, _ *Session) bool { return hash == acc.Session })
 	a.mu.Unlock()
+	if err != nil {
+		slog.Error("failed to save a sign-out", "err", err)
+		respond.Error(w, r, http.StatusInternalServerError, "You could not be signed out")
+		return
+	}
 	a.cookie(w, sessionSuffix, "", -time.Second)
-	reply(w, http.StatusNoContent, nil)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *Auth) Track(acc Access, close func()) (untrack func()) {
@@ -154,6 +178,13 @@ func (c *closers) close(key string) {
 	delete(c.m, key)
 	c.mu.Unlock()
 	for p := range fns {
-		go (*p)()
+		go func() {
+			defer func() {
+				if v := recover(); v != nil {
+					slog.Error("recovered from a panic", "panic", v, "stack", string(debug.Stack()))
+				}
+			}()
+			(*p)()
+		}()
 	}
 }

@@ -62,7 +62,7 @@ func (s *Server) handleUsage(r *http.Request) (any, error) {
 	for i, a := range accts {
 		wg.Go(func() {
 			defer logPanic()
-			rows[i] = claudeUsage(ctx, a.Label, accounts.Env(paths.Expand(s.cfg.Home, a.Dir), s.defaultAccount), dir)
+			rows[i] = claudeUsage(ctx, a.Label, accounts.Env(a.path, s.defaultAccount), dir)
 		})
 	}
 	if n > len(accts) {

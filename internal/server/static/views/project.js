@@ -4,8 +4,6 @@
     const holds = new Set();
     const memory = new Map();
 
-    const PDFJS = '/static/js/pdfjs';
-
     const tierOf = () => (ui.media.mobile() ? 'mobile' : ui.media.wide() ? 'wide' : 'laptop');
     const project = () => store.state?.projects.find((p) => p.name === S.name);
     const running = (p) => p.active || views.chat.state(p.name) === 'exited';
@@ -46,122 +44,6 @@
             try { localStorage.setItem('claudex.wrap', wrapLines.on ? 'on' : 'off'); } catch {}
             b.setAttribute('aria-pressed', String(wrapLines.on));
             S.el.querySelectorAll('[data-code]').forEach((n) => n.toggleAttribute('data-wrap', wrapLines.on));
-        },
-    };
-
-    const reader = {
-        modules: null,
-        view: null,
-        task: null,
-        seq: 0,
-        pinch: 1,
-        abort: null,
-        observer: null,
-
-        load() {
-            reader.modules ||= (async () => {
-                const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${PDFJS}/web/pdf_viewer.css` });
-                document.head.append(link);
-                const lib = await import(`${PDFJS}/build/pdf.min.mjs`);
-                lib.GlobalWorkerOptions.workerSrc = `${PDFJS}/build/pdf.worker.min.mjs`;
-                const viewer = await import(`${PDFJS}/web/pdf_viewer.mjs`);
-                return { lib, viewer };
-            })().catch((err) => {
-                reader.modules = null;
-                throw err;
-            });
-            return reader.modules;
-        },
-
-        async open(root, src, title, start = 1) {
-            reader.close();
-            const seq = reader.seq;
-            const container = root.querySelector('[data-reader-container]');
-            const loading = root.querySelector('[data-reader-loading]');
-            const page = root.querySelector('[data-reader-page]');
-            reader.abort = new AbortController();
-            const { signal } = reader.abort;
-            loading.hidden = false;
-            try {
-                const { lib, viewer } = await reader.load();
-                if (seq !== reader.seq) return;
-                const eventBus = new viewer.EventBus();
-                const linkService = new viewer.PDFLinkService({ eventBus, externalLinkTarget: viewer.LinkTarget.BLANK, externalLinkRel: 'noopener noreferrer' });
-                const pdfViewer = new viewer.PDFViewer({ container, viewer: container.firstElementChild, eventBus, linkService, removePageBorders: true, annotationEditorMode: lib.AnnotationEditorType.DISABLE });
-                linkService.setViewer(pdfViewer);
-                eventBus.on('pagesinit', () => {
-                    pdfViewer.currentScaleValue = ui.media.mobile() ? 'page-width' : 'auto';
-                    container.scrollTop = 0;
-                    if (start > 1) pdfViewer.currentPageNumber = start;
-                    loading.hidden = true;
-                });
-                eventBus.on('pagechanging', ({ pageNumber }) => { if (document.activeElement !== page) page.value = String(pageNumber); });
-                eventBus.on('scalechanging', ({ presetValue }) => reader.renderFit(root, presetValue));
-                new lib.TouchManager({
-                    container,
-                    isPinchingDisabled: () => !pdfViewer.pdfDocument,
-                    onPinching: (origin, prev, dist) => {
-                        reader.pinch *= dist / prev;
-                        const scale = pdfViewer.currentScale;
-                        if (Math.round(scale * reader.pinch * 100) === Math.round(scale * 100)) return;
-                        pdfViewer.updateScale({ scaleFactor: reader.pinch, origin, drawingDelay: 400 });
-                        reader.pinch = 1;
-                    },
-                    onPinchEnd: () => { reader.pinch = 1; },
-                    signal,
-                });
-                reader.observer = new ResizeObserver(() => {
-                    const v = reader.view;
-                    if (v === pdfViewer && v.pdfDocument && ['auto', 'page-width', 'page-fit'].includes(v.currentScaleValue)) {
-                        // PDF.js does not refit on resize; assigning the same preset recomputes it for the new width.
-                        v.currentScaleValue = v.currentScaleValue;
-                    }
-                });
-                reader.observer.observe(container);
-                reader.view = pdfViewer;
-                reader.task = lib.getDocument({ url: src, wasmUrl: `${PDFJS}/wasm/` });
-                const doc = await reader.task.promise;
-                if (seq !== reader.seq) return;
-                pdfViewer.setDocument(doc);
-                linkService.setDocument(doc);
-                root.querySelector('[data-reader-count]').textContent = `/ ${doc.numPages}`;
-                page.value = '1';
-            } catch (err) {
-                if (seq !== reader.seq) return;
-                loading.hidden = true;
-                ui.toast(`Failed to open "${title}": ${err.message}`, { tone: 'red', icon: 'circle-alert' });
-            }
-
-            page.addEventListener('focus', () => page.select(), { signal });
-            page.addEventListener('keydown', (e) => { if (e.key === 'Enter') page.blur(); }, { signal });
-            page.addEventListener('change', () => {
-                const v = reader.view;
-                if (!v?.pdfDocument) return;
-                const n = Math.round(Number(page.value));
-                if (n >= 1 && n <= v.pagesCount) v.currentPageNumber = n;
-                page.value = String(v.currentPageNumber);
-            }, { signal });
-        },
-
-        renderFit(root, preset) {
-            const b = root.querySelector('[data-action="reader-fit"]');
-            const width = preset === 'page-width';
-            b.innerHTML = `<i data-lucide="${width ? 'move-vertical' : 'move-horizontal'}" class="size-4"></i>`;
-            b.dataset.tip = width ? 'Fit page' : 'Fit to width';
-            b.setAttribute('aria-label', b.dataset.tip);
-            ui.icons(b);
-        },
-
-        close() {
-            reader.seq++;
-            reader.abort?.abort();
-            reader.abort = null;
-            reader.observer?.disconnect();
-            reader.observer = null;
-            reader.view?.setDocument(null);
-            reader.view = null;
-            reader.task?.destroy();
-            reader.task = null;
         },
     };
 
@@ -355,10 +237,10 @@
         const acc = accountOf(p.account);
         const agy = p.agent === 'antigravity';
         const busy = !!S.busy;
-        const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-lucide="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
+        const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-icon="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
         const actionRow = (key, icon, label, action, danger = false) => `
             <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40 ${danger ? 'text-red hover:bg-red/10' : 'text-subtext0 hover:bg-surface0/50 hover:text-text'} ${ui.cls.focus}">
-                <i data-lucide="${S.busy === key ? 'loader-circle' : icon}" class="size-4 shrink-0 ${S.busy === key ? 'animate-spin' : ''}"></i>
+                <i data-icon="${S.busy === key ? 'loader-circle' : icon}" class="size-4 shrink-0 ${S.busy === key ? 'animate-spin' : ''}"></i>
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
         const state = views.chat.state(p.name);
@@ -414,9 +296,9 @@
         if (c.type === 'dir') {
             const open = S.expanded.has(c.path);
             return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" data-tree-dir="${ui.esc(c.path)}" tabindex="-1" class="${base}" ${pad}>
-                    <i data-lucide="chevron-right" data-chevron class="size-3.5 shrink-0 text-overlay0 transition-transform duration-150 ${open ? 'rotate-90' : ''}"></i>
-                    <i data-lucide="folder" data-closed class="size-4 shrink-0 text-overlay1 ${open ? 'hidden' : ''}"></i>
-                    <i data-lucide="folder-open" data-open class="size-4 shrink-0 text-overlay1 ${open ? '' : 'hidden'}"></i>
+                    <i data-icon="chevron-right" data-chevron class="size-3.5 shrink-0 text-overlay0 transition-transform duration-150 ${open ? 'rotate-90' : ''}"></i>
+                    <i data-icon="folder" data-closed class="size-4 shrink-0 text-overlay1 ${open ? 'hidden' : ''}"></i>
+                    <i data-icon="folder-open" data-open class="size-4 shrink-0 text-overlay1 ${open ? '' : 'hidden'}"></i>
                     ${name}
                     ${tone ? `<span data-tip="Uncommitted changes" class="ml-auto grid w-3 shrink-0 place-items-center">${ui.dot(tone)}</span>` : ''}
                 </button>`;
@@ -424,9 +306,9 @@
         const [icon, iconTone] = fileIcon(c);
         return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} ${c.deleted ? 'aria-disabled="true"' : ''} class="${base} ${c.deleted ? 'cursor-default' : ''}" ${pad}>
                 <span class="size-3.5 shrink-0"></span>
-                <i data-lucide="${icon}" class="size-4 shrink-0 ${iconTone} group-data-selected:text-mauve"></i>
+                <i data-icon="${icon}" class="size-4 shrink-0 ${iconTone} group-data-selected:text-mauve"></i>
                 ${name}
-                ${c.type === 'symlink' ? `<span class="flex min-w-0 shrink items-center gap-1 text-xs text-overlay0"><i data-lucide="arrow-right" class="size-3 shrink-0"></i><span class="truncate font-mono">${ui.esc(c.target)}</span></span>` : ''}
+                ${c.type === 'symlink' ? `<span class="flex min-w-0 shrink items-center gap-1 text-xs text-overlay0"><i data-icon="arrow-right" class="size-3 shrink-0"></i><span class="truncate font-mono">${ui.esc(c.target)}</span></span>` : ''}
                 ${tone ? `<span data-tip="${label}" class="ml-auto w-3 shrink-0 text-center font-mono text-[11px] font-medium text-${tone}">${c.change}</span>` : ''}
             </button>`;
     };
@@ -583,19 +465,6 @@
         renderViewer(true);
     };
 
-    const readerTools = (full) => {
-        const tool = (icon, tip, action) => ui.iconButton(icon, { tip, size: 'sm', variant: full ? 'inset' : 'ghost', action });
-        const divider = full ? viewer.divider : '';
-        return `<input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" class="h-8 w-12 rounded-full ${full ? 'bg-surface1' : 'bg-surface0'} text-center text-sm text-text tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px]">
-            <span data-reader-count class="px-1.5 text-xs whitespace-nowrap tabular-nums text-overlay1">/ 0</span>${divider}
-            <span class="flex items-center gap-0.5 ${full ? '' : 'max-sm:hidden'}">${tool('zoom-out', 'Zoom out', 'reader-zoom-out')}${tool('move-horizontal', 'Fit to width', 'reader-fit')}${tool('zoom-in', 'Zoom in', 'reader-zoom-in')}</span>${divider}
-            ${tool('external-link', "Open in the browser's viewer", 'reader-open')}`;
-    };
-
-    const readerBody = (pad) => `
-        <div data-reader-container data-scroll tabindex="-1" class="absolute inset-0 overflow-auto overscroll-contain outline-none"><div class="pdfViewer ${pad}"></div></div>
-        <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-overlay1">${ui.spinner('size-6')}</div>`;
-
     const openViewer = () => {
         const f = S.file;
         if (!f || f.error) return;
@@ -603,20 +472,7 @@
             viewer.open(`<img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="max-h-full max-w-full object-contain">${viewer.bar(f.path, '', 'project-image-close')}`, { cls: 'flex items-center justify-center' });
             return;
         }
-        if (f.kind !== 'pdf') return;
-        const cur = S;
-        const at = reader.view?.currentPageNumber;
-        S.reading = true;
-        const v = viewer.open(`${readerBody('pt-16 pb-3')}${viewer.bar(f.path, readerTools(true), 'reader-close')}`, {
-            onClose: () => {
-                const back = reader.view?.currentPageNumber;
-                reader.close();
-                if (S !== cur) return;
-                S.reading = false;
-                if (S.file === f && $('[data-p-content] [data-reader-container]')) reader.open(S.el, f.url, f.path, back);
-            },
-        });
-        reader.open(v.el, f.url, f.path, at);
+        if (f.kind === 'pdf') reader.openFull(f.url, f.path);
     };
 
     const crumbs = (path) => {
@@ -624,8 +480,8 @@
         const parts = path.split('/');
         const name = parts.pop();
         const pill = 'flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs text-overlay1 transition-colors hover:bg-surface0 hover:text-text';
-        const sep = '<i data-lucide="chevron-right" class="size-3 shrink-0 text-overlay0"></i>';
-        return `<span data-crumbs-more hidden class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumbs-more" aria-label="Show folders" aria-haspopup="menu" aria-expanded="false" class="${pill} ${ui.cls.focus}"><i data-lucide="ellipsis" class="size-3.5"></i></button>${sep}</span>
+        const sep = '<i data-icon="chevron-right" class="size-3 shrink-0 text-overlay0"></i>';
+        return `<span data-crumbs-more hidden class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumbs-more" aria-label="Show folders" aria-haspopup="menu" aria-expanded="false" class="${pill} ${ui.cls.focus}"><i data-icon="ellipsis" class="size-3.5"></i></button>${sep}</span>
             ${parts.map((part, i) => `<span data-crumb class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumb" data-path="${ui.esc(parts.slice(0, i + 1).join('/'))}" class="${pill} ${ui.cls.focus}">${ui.esc(part)}</button>${sep}</span>`).join('')}
             <span aria-current="page" class="min-w-0 truncate px-1 text-sm text-text">${ui.esc(name)}</span>`;
     };
@@ -669,7 +525,7 @@
         const media = ok && (f.kind === 'image' || f.kind === 'pdf');
         header.innerHTML = `
             <nav data-p-crumbs aria-label="Path" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">${crumbs(S.selected || '')}</nav>
-            <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span data-p-meta class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
+            <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-icon="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span data-p-meta class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
             ${ok && modes.length ? ui.segmented({ name: 'project-mode', value: S.mode, options: [{ value: 'rendered', label: modes[0][0], icon: modes[0][1], compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
             ${textual && !rendered ? ui.iconButton('wrap-text', { tip: 'Wrap lines', size: 'sm', pressed: wrapLines.on, action: 'project-wrap' }) : ''}
             ${rendered && !table ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
@@ -714,7 +570,7 @@
     const notice = ({ icon, tone, title, detail, action = '' }) => `
         <div class="flex flex-1 items-center justify-center p-6">
             <section class="flex w-full max-w-md flex-col items-center gap-3 rounded-3xl bg-base px-6 py-10 text-center">
-                <span class="flex size-14 items-center justify-center rounded-full bg-surface0 ${tone}"><i data-lucide="${icon}" class="size-6"></i></span>
+                <span class="flex size-14 items-center justify-center rounded-full bg-surface0 ${tone}"><i data-icon="${icon}" class="size-6"></i></span>
                 <h2 class="font-display text-[16px] font-medium text-text">${title}</h2>
                 ${detail}
                 ${action}
@@ -725,7 +581,7 @@
         icon: 'link-2',
         tone: 'text-teal',
         title: `${ui.esc(f.path.split('/').pop())} is a symlink`,
-        detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-surface0 px-4 py-1.5 font-mono text-sm text-subtext1"><i data-lucide="arrow-right" class="size-4 shrink-0 text-overlay1"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
+        detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-surface0 px-4 py-1.5 font-mono text-sm text-subtext1"><i data-icon="arrow-right" class="size-4 shrink-0 text-overlay1"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
         action: node
             ? ui.button(node.type === 'dir' ? `Reveal ${resolved}/` : `Open ${resolved}`, { icon: node.type === 'dir' ? 'folder-open' : 'file-text', variant: 'primary', action: 'project-open-target', attrs: `data-path="${ui.esc(resolved)}"` })
             : pending ? ui.spinner('size-5 text-overlay1') : '<p class="text-sm text-overlay1">The target is outside the project or missing.</p>',
@@ -733,7 +589,7 @@
 
     const scroller = (inner) => `<div data-p-scroller data-scroll class="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-b-3xl">${inner}</div>`;
 
-    const renderMarkdown = (content, f) => {
+    const renderMarkdown = async (content, f, current) => {
         content.innerHTML = `
             <div class="flex min-h-0 flex-1">
                 <div data-p-scroller data-p-doc data-scroll class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto rounded-bl-3xl px-5 py-6 md:px-10 md:py-8 3xl:px-16 3xl:py-12">
@@ -744,7 +600,8 @@
                 </div>
             </div>`;
         const article = content.querySelector('[data-p-markdown]');
-        md.render(article, f.content);
+        await md.render(article, f.content);
+        if (!current()) return false;
         article.querySelectorAll('img[src]').forEach((img) => {
             const src = img.getAttribute('src');
             if (/^([a-z]+:|\/)/i.test(src)) return;
@@ -761,6 +618,7 @@
         S.headings = [...article.querySelectorAll('h1, h2, h3')];
         buildOutline(content);
         content.querySelector('[data-p-doc]').addEventListener('scroll', spy, { passive: true });
+        return true;
     };
 
     const buildOutline = (content) => {
@@ -770,7 +628,7 @@
         const minDepth = Math.min(...S.headings.map(depth));
         const indent = (h) => (depth(h) - minDepth) * 12 + 12;
         nav.innerHTML = `
-            <h3 class="${ui.cls.label} mb-2 flex shrink-0 items-center gap-2 px-3"><i data-lucide="list-tree" class="size-3.5"></i>On this page</h3>
+            <h3 class="${ui.cls.label} mb-2 flex shrink-0 items-center gap-2 px-3"><i data-icon="list-tree" class="size-3.5"></i>On this page</h3>
             <ul data-scroll class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-3 pb-3">${S.headings.map((h, i) => `
                 <li><button type="button" data-action="project-outline" data-index="${i}" style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0 ${ui.cls.focus}"><span data-tip="${ui.esc(h.textContent)}" data-tip-truncate class="${ui.cls.rowText}">${ui.esc(h.textContent)}</span></button></li>`).join('')}
             </ul>`;
@@ -812,15 +670,18 @@
         nav.querySelectorAll('[data-index]').forEach((b) => b.toggleAttribute('data-active', Number(b.dataset.index) === active));
     };
 
-    const renderViewerBody = (resetScroll) => {
+    let bodySeq = 0;
+    const renderViewerBody = async (resetScroll) => {
         const content = $('[data-p-content]');
         if (!content) return;
+        const seq = ++bodySeq;
+        const current = () => seq === bodySeq && content.isConnected;
         const prev = content.querySelector('[data-p-scroller]');
         const top = prev?.scrollTop ?? 0;
         const left = prev?.scrollLeft ?? 0;
         const f = S.file;
         S.headings = [];
-        if (!S.reading) reader.close();
+        if (!reader.full) reader.close();
         if (!S.selected || !f) {
             content.innerHTML = scroller(ui.empty({ icon: 'file-search', title: S.tree ? 'Nothing selected' : 'Loading files', hint: S.tree ? 'Pick a file from the tree.' : '' }));
         } else if (f.error) {
@@ -847,7 +708,7 @@
             });
         } else if (f.kind === 'pdf') {
             content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-base">${readerBody('py-3')}</div>`;
-            if (!S.reading) reader.open(S.el, f.url, f.path);
+            if (!reader.full) reader.open(S.el, f.url, f.path);
         } else if (f.kind === 'binary') {
             const node = S.index.get(f.path);
             const [icon] = node ? fileIcon(node) : ['file-box'];
@@ -858,7 +719,7 @@
                 detail: `<p class="text-sm text-overlay1"><span class="font-mono text-subtext1">${ui.esc(f.path.split('/').pop())}</span> · ${fmtSize(f.size || 0)}</p>`,
             }));
         } else if (f.kind === 'markdown' && S.mode === 'rendered') {
-            renderMarkdown(content, f);
+            if (!(await renderMarkdown(content, f, current))) return;
         } else if (f.kind === 'code' && sepOf(f.path) && S.mode === 'rendered') {
             const t = tableOf(f);
             content.innerHTML = t.cols ? `<div data-p-scroller data-csv-body data-scroll="lane" data-scroll-cue class="min-h-0 flex-1 overflow-auto px-2 pb-2">
@@ -870,6 +731,8 @@
             </div>` : scroller(ui.empty({ icon: 'sheet', title: 'Empty file' }));
             csv.mount(content, t);
         } else {
+            await md.ready();
+            if (!current()) return;
             content.innerHTML = codeWell(f.content, f.kind === 'markdown' ? 'markdown' : f.lang);
         }
         ui.icons(content);
@@ -883,7 +746,7 @@
 
     const renderViewer = (resetScroll) => {
         renderViewerHeader();
-        renderViewerBody(resetScroll);
+        renderViewerBody(resetScroll).catch((err) => ui.toast(`Preview failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
         ui.cursor.resolveAt();
     };
 
@@ -935,7 +798,7 @@
             : pending
                 ? ['circle-dashed', 'text-yellow', `${pending} of ${total} checks pending`]
                 : ['circle-check', 'text-green', `All ${total} checks passed`];
-        return `<span data-tip="${tip}" class="flex shrink-0"><i data-lucide="${icon}" class="size-4 ${tone}"></i></span>`;
+        return `<span data-tip="${tip}" class="flex shrink-0"><i data-icon="${icon}" class="size-4 ${tone}"></i></span>`;
     };
 
     const renderGit = () => {
@@ -949,9 +812,9 @@
         const pr = g.pr;
         const [icon, label, tone] = pr ? PR_STATES[pr.draft && pr.state === 'OPEN' ? 'DRAFT' : pr.state] || PR_STATES.OPEN : [];
         host.innerHTML = `
-            <p ${g.detached ? 'data-tip="Detached HEAD"' : ''} class="flex h-8 items-center gap-2 px-3"><i data-lucide="${g.detached ? 'git-commit-horizontal' : 'git-branch'}" class="size-4 shrink-0 text-overlay1"></i><span ${g.detached ? '' : `data-tip="${ui.esc(g.branch)}" data-tip-truncate`} class="${ui.cls.rowText} font-mono text-xs text-subtext1">${ui.esc(g.branch)}</span></p>
+            <p ${g.detached ? 'data-tip="Detached HEAD"' : ''} class="flex h-8 items-center gap-2 px-3"><i data-icon="${g.detached ? 'git-commit-horizontal' : 'git-branch'}" class="size-4 shrink-0 text-overlay1"></i><span ${g.detached ? '' : `data-tip="${ui.esc(g.branch)}" data-tip-truncate`} class="${ui.cls.rowText} font-mono text-xs text-subtext1">${ui.esc(g.branch)}</span></p>
             ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
-                <i data-lucide="${icon}" class="size-4 shrink-0 text-overlay1"></i>
+                <i data-icon="${icon}" class="size-4 shrink-0 text-overlay1"></i>
                 <span class="shrink-0 font-mono text-xs text-text">#${pr.number}</span>
                 <span data-tip="${ui.esc(pr.title)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(pr.title)}</span>
                 ${ui.chip(label, { tone })}
@@ -961,27 +824,32 @@
         ui.cursor.resolveAt();
     };
 
-    const loadGit = async () => {
+    const loadGit = async (latest = false) => {
         const cur = S;
         try {
-            const g = await api.git(S.name);
+            const g = await api.git(S.name, latest);
             if (S !== cur) return;
             S.git = g;
             renderGit();
         } catch {}
     };
 
-    const refreshSoon = async () => {
+    const treeSoon = () => {
         const cur = S;
-        if (cur.refreshing) {
-            cur.refreshAgain = true;
-            return;
-        }
-        cur.refreshing = true;
-        cur.refreshAgain = false;
-        await Promise.all([loadGit(), loadTree(), new Promise((r) => setTimeout(r, 2000))]);
-        cur.refreshing = false;
-        if (cur.refreshAgain && S === cur) refreshSoon();
+        if (cur.treeTimer) return;
+        cur.treeTimer = setTimeout(() => {
+            cur.treeTimer = 0;
+            cur.treeAt = Date.now();
+            if (S === cur) loadTree();
+        }, Math.max(0, cur.treeAt + 10000 - Date.now()));
+    };
+
+    const turnEnded = () => {
+        clearTimeout(S.treeTimer);
+        S.treeTimer = 0;
+        S.treeAt = Date.now();
+        loadTree();
+        loadGit(true);
     };
 
     const setDrawer = (open) => {
@@ -1021,11 +889,12 @@
         S.pane = which;
         S.el.querySelectorAll('[data-p-pane]').forEach((el) => { el.hidden = el.dataset.pPane !== which; });
         if (which === 'chat') views.chat.restoreScroll();
+        if (which === 'file' && S.file?.kind === 'pdf' && !reader.full && reader.host?.root !== S.el && $('[data-p-content] [data-reader-container]')) reader.open(S.el, S.file.url, S.file.path);
         renderPaneSwitch();
     };
 
     const mountCenter = () => {
-        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: refreshSoon, onFileChange: refreshSoon }, S.restore?.chat);
+        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: turnEnded, onFileChange: treeSoon }, S.restore?.chat);
         renderPaneSwitch();
         const content = $('[data-p-content]');
         content.addEventListener('click', markdownLinks);
@@ -1083,7 +952,7 @@
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
                 <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/10 pb-10 [animation:fade-in_.12s_ease-out]">
-                    <p class="flex items-center gap-3 rounded-full bg-mauve py-3 pl-5 pr-6 text-sm font-medium text-crust"><i data-lucide="cloud-upload" class="size-5"></i><span>Drop to upload into <span data-p-drop-target class="font-mono"></span></span></p>
+                    <p class="flex items-center gap-3 rounded-full bg-mauve py-3 pl-5 pr-6 text-sm font-medium text-crust"><i data-icon="cloud-upload" class="size-5"></i><span>Drop to upload into <span data-p-drop-target class="font-mono"></span></span></p>
                 </div>
             </section>`;
     };
@@ -1185,7 +1054,6 @@
             file: null,
             mode: 'rendered',
             loading: false,
-            reading: false,
             busy: null,
             panels: {},
             drawer: false,
@@ -1195,8 +1063,8 @@
             pane: 'chat',
             git: null,
             treeSeq: 0,
-            refreshing: false,
-            refreshAgain: false,
+            treeTimer: 0,
+            treeAt: 0,
             restore: m ?? null,
         };
     };
@@ -1472,7 +1340,7 @@
                     const [icon, tone] = n.type === 'dir' ? ['folder', 'text-overlay1'] : fileIcon(n);
                     const dir = dirname(n.path);
                     return `<li role="option" aria-selected="${i === active}" data-index="${i}" class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}">
-                        <i data-lucide="${icon}" class="size-4 shrink-0 ${tone}"></i>
+                        <i data-icon="${icon}" class="size-4 shrink-0 ${tone}"></i>
                         <span class="min-w-0 flex-1"><span class="block truncate">${ui.esc(n.name)}</span>${dir ? `<span class="block truncate font-mono text-xs text-overlay1">${ui.esc(dir)}</span>` : ''}</span>
                     </li>`;
                 }).join('');
@@ -1541,9 +1409,9 @@
                 <section class="flex flex-col gap-2">
                     <h3 class="${ui.cls.label} px-1">In the folder</h3>
                     ${existing.length
-                        ? `<ul class="${ui.cls.well} flex flex-col gap-1 px-4 py-3 font-mono text-xs text-subtext1">${existing.map((e) => `<li class="flex min-w-0 items-center gap-1.5 wrap-anywhere">${ui.esc(e.path)}${e.target ? `<i data-lucide="arrow-right" class="size-3 shrink-0 text-overlay0"></i><span class="text-overlay1">${ui.esc(e.target)}</span>` : ''}</li>`).join('')}</ul>`
+                        ? `<ul class="${ui.cls.well} flex flex-col gap-1 px-4 py-3 font-mono text-xs text-subtext1">${existing.map((e) => `<li class="flex min-w-0 items-center gap-1.5 wrap-anywhere">${ui.esc(e.path)}${e.target ? `<i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i><span class="text-overlay1">${ui.esc(e.target)}</span>` : ''}</li>`).join('')}</ul>`
                         : `<p class="px-1 text-sm text-overlay1">None of the paths presets write exist yet.</p>`}
-                    <p class="flex items-center gap-2 px-1 text-sm text-subtext0"><i data-lucide="${exclude[0]}" class="size-4 shrink-0 text-overlay1"></i><span class="min-w-0">${exclude[1]}</span></p>
+                    <p class="flex items-center gap-2 px-1 text-sm text-subtext0"><i data-icon="${exclude[0]}" class="size-4 shrink-0 text-overlay1"></i><span class="min-w-0">${exclude[1]}</span></p>
                     ${existing.length ? ui.choices({ name: 'apply-existing', value: 'preserve', columns: 2, options: [
                         { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files-<time>.zip' },
                         { value: 'discard', label: 'Discard', icon: 'trash-2', hint: 'Delete them' },
@@ -1684,13 +1552,6 @@
     ui.on('project-find', () => S.index && openFind());
     ui.on('project-new-file', () => S.index && openNewFile());
     ui.on('project-upload', () => $('[data-p-file-input]').click());
-    ui.on('reader-zoom-in', () => reader.view?.increaseScale());
-    ui.on('reader-zoom-out', () => reader.view?.decreaseScale());
-    ui.on('reader-fit', () => {
-        if (reader.view) reader.view.currentScaleValue = reader.view.currentScaleValue === 'page-width' ? 'page-fit' : 'page-width';
-    });
-    ui.on('reader-open', () => S?.file?.url && window.open(S.file.url, '_blank', 'noopener'));
-    ui.on('reader-close', () => viewer.current?.close());
     ui.on('project-image-close', () => viewer.current?.close());
     ui.on('project-view-open', () => openViewer());
 
@@ -1701,7 +1562,7 @@
             S = fresh(el, params[0] || '');
             poll = setInterval(() => {
                 if (document.visibilityState !== 'visible') return;
-                loadGit();
+                loadGit(true);
             }, 60000);
             document.addEventListener('dragenter', onDragEnter);
             document.addEventListener('dragover', onDragOver);

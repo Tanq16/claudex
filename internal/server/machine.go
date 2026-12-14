@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -13,7 +12,6 @@ import (
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/machine"
-	"github.com/tanq16/claudex/internal/paths"
 )
 
 type agentStatus struct {
@@ -59,15 +57,15 @@ func (s *Server) handleMachine(r *http.Request) (any, error) {
 		defer logPanic()
 		v.Agy = agentVersion(ctx, agy.Binary)
 	})
-	dirs := paths.DiscoverAccounts(s.cfg.Home)
-	logins := make([]accountLogin, len(dirs))
-	for i, dir := range dirs {
-		logins[i] = accountLogin{Dir: s.abbrev(dir), Label: cmp.Or(accounts.Email(dir, s.defaultAccount), s.abbrev(dir))}
+	accts := s.accounts()
+	logins := make([]accountLogin, len(accts))
+	for i, a := range accts {
+		logins[i] = accountLogin{Dir: a.Dir, Label: a.Label}
 		wg.Go(func() {
 			defer logPanic()
-			login, err := machine.ClaudeLogin(ctx, accounts.Env(dir, s.defaultAccount))
+			login, err := machine.ClaudeLogin(ctx, accounts.Env(a.path, s.defaultAccount))
 			if err != nil {
-				slog.Warn("failed to read the claude login state", "account", dir, "err", err)
+				slog.Warn("failed to read the claude login state", "account", a.path, "err", err)
 				logins[i].Error = "claude auth status failed"
 				return
 			}

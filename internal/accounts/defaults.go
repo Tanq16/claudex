@@ -41,7 +41,7 @@ var builtin = map[string]any{
 
 type Defaults struct {
 	Settings map[string]any      `json:"settings"`
-	Written  map[string][]string `json:"written,omitzero"`
+	Written  map[string][]string `json:"written,omitempty"`
 }
 
 func LoadDefaults(path string) (*Defaults, error) {

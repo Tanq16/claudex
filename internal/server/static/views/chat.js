@@ -287,7 +287,8 @@ views.chat = (() => {
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
         C.resize = new ResizeObserver(() => {
-            if (C?.stick && !nearBottom()) scrollDown();
+            const s = C?.scroller;
+            if (C?.stick && s.scrollHeight - s.scrollTop - s.clientHeight > 1) scrollDown();
             jump();
         });
         C.resize.observe(C.scroller);
@@ -403,7 +404,8 @@ views.chat = (() => {
         const cur = C;
         let history = [];
         try {
-            history = (await api.history(C.name)).messages || [];
+            const [h] = await Promise.all([api.history(C.name), md.ready()]);
+            history = h.messages || [];
         } catch (err) {
             ui.toast(`Loading the history failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
         }
@@ -482,7 +484,7 @@ views.chat = (() => {
         }
         for (const a of C.agents.values()) if (!a.done) agentDone(a, { status: 'completed' });
         C.log.querySelectorAll('[data-tool-row] [data-state] .animate-spin').forEach((n) => {
-            n.parentElement.innerHTML = '<i data-lucide="circle-minus" class="size-3.5 text-overlay0"></i>';
+            n.parentElement.innerHTML = '<i data-icon="circle-minus" class="size-3.5 text-overlay0"></i>';
         });
         C.log.querySelectorAll('[data-tool-row] [data-meta] [data-start]').forEach((n) => n.remove());
     };
@@ -593,10 +595,10 @@ views.chat = (() => {
 
     const notice = (icon, text, tone = 'overlay1') => {
         closeGroup();
-        append(`<li class="flex items-center gap-3 text-xs text-${tone} ${rise()}"><span class="h-px flex-1 bg-surface0"></span><i data-lucide="${icon}" class="size-3.5 shrink-0"></i><span class="max-w-4/5 text-center wrap-anywhere">${ui.esc(text)}</span><span class="h-px flex-1 bg-surface0"></span></li>`);
+        append(`<li class="flex items-center gap-3 text-xs text-${tone} ${rise()}"><span class="h-px flex-1 bg-surface0"></span><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span class="max-w-4/5 text-center wrap-anywhere">${ui.esc(text)}</span><span class="h-px flex-1 bg-surface0"></span></li>`);
     };
 
-    const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-base ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-crust/70 text-text backdrop-blur-sm ${ui.cls.reveal}"><i data-lucide="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
+    const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-base ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-crust/70 text-text backdrop-blur-sm ${ui.cls.reveal}"><i data-icon="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
 
     const sourceUrls = (content, type) => (Array.isArray(content) ? content.filter((b) => b.type === type && b.source?.type === 'url' && b.source.url).map((b) => b.source.url) : []);
     const imageUrls = (content) => sourceUrls(content, 'image');
@@ -606,7 +608,7 @@ views.chat = (() => {
     const userBubble = (text, images = [], docs = []) => {
         closeGroup();
         const li = append(`<li data-user class="group flex items-end justify-end gap-1 ${rise()}">
-            <span class="${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'chat-copy-prompt' })}</span>
+            ${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'chat-copy-prompt' })}
             <div class="flex max-w-5/6 min-w-0 flex-col items-end gap-2">${text ? '<div class="min-w-0 max-w-full rounded-3xl rounded-br-lg bg-surface0 px-4 py-2.5"><div class="markdown-body user-md"></div></div>' : ''}${thumbs(images, 'justify-end')}${docLinks(docs)}</div>
         </li>`);
         li.dataset.text = text;
@@ -647,7 +649,7 @@ views.chat = (() => {
 
     const abortRows = () => {
         C.log.querySelectorAll('[data-tool-row] [data-state] .animate-spin').forEach((s) => {
-            s.parentElement.innerHTML = '<i data-lucide="circle-x" class="size-3.5 text-red"></i>';
+            s.parentElement.innerHTML = '<i data-icon="circle-x" class="size-3.5 text-red"></i>';
         });
         C.log.querySelectorAll('[data-tool-row] [data-meta] [data-start]').forEach((s) => s.remove());
         ui.icons(C.log);
@@ -689,7 +691,7 @@ views.chat = (() => {
         const label = m.thinking_duration_ms ? `Thought for ${secs}s` : 'Thought';
         append(`<li class="${rise()}">
             <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors enabled:hover:text-text ${ui.cls.focus}">
-                <i data-lucide="brain" class="size-3.5"></i>${label}${has ? '<i data-lucide="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i>' : ''}
+                <i data-icon="brain" class="size-3.5"></i>${label}${has ? '<i data-icon="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i>' : ''}
             </button>
             ${has ? `<p data-detail class="mt-1 hidden border-l-2 border-surface0 pl-4 text-sm leading-relaxed whitespace-pre-wrap text-overlay1 italic">${ui.esc(block.thinking)}</p>` : ''}
         </li>`);
@@ -725,7 +727,7 @@ views.chat = (() => {
         if (HIDDEN.has(block.name)) return;
         if (!C.group) {
             C.group = append(`<li class="${rise()}">
-                <button type="button" data-group-head data-action="chat-group" class="group mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-lucide="wrench" class="size-3.5"></i><span data-group-count></span><i data-lucide="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
+                <button type="button" data-group-head data-action="chat-group" class="group mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-icon="wrench" class="size-3.5"></i><span data-group-count></span><i data-icon="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
                 <ul data-group-body class="flex flex-col"></ul>
             </li>`);
         }
@@ -745,7 +747,7 @@ views.chat = (() => {
         const value = toolArg(block);
         return `<li data-tool-row data-tool="${ui.esc(block.id)}">
             <button type="button" data-action="chat-detail" class="group flex ${nested ? 'h-7' : 'h-8'} w-full items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
-                <i data-lucide="${icon}" class="size-3.5 shrink-0 text-overlay1"></i>
+                <i data-icon="${icon}" class="size-3.5 shrink-0 text-overlay1"></i>
                 <span class="shrink-0 font-medium text-subtext1">${ui.esc(block.name)}</span>
                 <span data-tip="${ui.esc(block.input?.description || value)}" ${block.input?.description ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 truncate font-mono text-xs text-overlay1">${ui.esc(value)}</span>
                 <span data-meta class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${block.name === 'Bash' ? `<span data-start="${start}"></span>` : ''}</span>
@@ -785,7 +787,7 @@ views.chat = (() => {
         const end = ts(m);
         const dur = end && row.start ? end - row.start : 0;
         const contentText = textOf(c.content);
-        state.innerHTML = c.is_error ? '<i data-lucide="circle-x" class="size-3.5 text-red"></i>' : dur >= 1000 ? fmt.dur(dur) : '<i data-lucide="check" class="size-3.5 text-overlay0"></i>';
+        state.innerHTML = c.is_error ? '<i data-icon="circle-x" class="size-3.5 text-red"></i>' : dur >= 1000 ? fmt.dur(dur) : '<i data-icon="check" class="size-3.5 text-overlay0"></i>';
         meta.innerHTML = '';
         if (block.name === 'Bash') {
             const out = [r.stdout, r.stderr].filter(Boolean).join('\n') || contentText;
@@ -828,7 +830,7 @@ views.chat = (() => {
         if (!group || !C.log.contains(group)) {
             closeGroup();
             group = append(`<li class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-2">
-                <header class="flex items-center gap-2 px-2 pt-1 pb-2 text-xs text-overlay1"><i data-lucide="bot" class="size-3.5"></i><span data-agent-count></span></header>
+                <header class="flex items-center gap-2 px-2 pt-1 pb-2 text-xs text-overlay1"><i data-icon="bot" class="size-3.5"></i><span data-agent-count></span></header>
                 <ul data-agents class="flex flex-col gap-1"></ul>
             </section></li>`);
             C.groups.set(id, group);
@@ -885,7 +887,7 @@ views.chat = (() => {
 
     const agentDone = (a, { status, tools, tokens, ms, summary }) => {
         a.done = true;
-        const icon = status === 'completed' ? '<i data-lucide="check" class="size-4 text-overlay0"></i>' : status === 'stopped' || status === 'killed' ? '<i data-lucide="circle-stop" class="size-4 text-peach"></i>' : '<i data-lucide="circle-x" class="size-4 text-red"></i>';
+        const icon = status === 'completed' ? '<i data-icon="check" class="size-4 text-overlay0"></i>' : status === 'stopped' || status === 'killed' ? '<i data-icon="circle-stop" class="size-4 text-peach"></i>' : '<i data-icon="circle-x" class="size-4 text-red"></i>';
         a.el.querySelector('[data-state]').innerHTML = icon;
         const parts = [];
         if (tools !== undefined) parts.push(`<span class="max-sm:hidden">${fmt.plural(tools, 'tool')}</span>`);
@@ -939,7 +941,7 @@ views.chat = (() => {
         const row = (a) => {
             const done = a.state === 'done';
             const failed = ['failed', 'error', 'killed', 'stopped'].includes(a.state);
-            const icon = done ? '<i data-lucide="check" class="size-3.5 text-overlay0"></i>' : failed ? '<i data-lucide="circle-x" class="size-3.5 text-red"></i>' : ui.spinner('size-3.5 text-lavender');
+            const icon = done ? '<i data-icon="check" class="size-3.5 text-overlay0"></i>' : failed ? '<i data-icon="circle-x" class="size-3.5 text-red"></i>' : ui.spinner('size-3.5 text-lavender');
             const time = done || failed ? (a.durationMs ? fmt.dur(a.durationMs) : '') : a.startedAt ? `<span data-start="${a.startedAt}"></span>` : '';
             return `<li class="flex items-center gap-3 rounded-2xl px-2 py-1.5"><span class="flex size-4 shrink-0 items-center justify-center">${icon}</span><span data-tip="${ui.esc(a.promptPreview || '')}" class="min-w-0 flex-1 ${ui.cls.rowText} text-sm text-subtext1">${ui.esc(a.label || `Agent ${a.index}`)}</span><span class="shrink-0 text-xs text-overlay0 max-sm:hidden">${ui.esc(shortModel(a.model))}</span>${done && a.tokens ? `<span class="shrink-0 text-xs text-overlay0 tabular-nums max-sm:hidden">${fmt.tokens(a.tokens)}</span>` : ''}<span class="w-14 shrink-0 text-right text-xs text-overlay1 tabular-nums">${time}</span></li>`;
         };
@@ -977,7 +979,7 @@ views.chat = (() => {
                 <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${C.lastTs || Date.now()}"></span></span>
                 <span data-bg-stop>${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` })}</span>
             </header>
-            <pre data-tail data-scroll class="mt-3 hidden max-h-40 overflow-auto rounded-2xl bg-base p-3 font-mono text-xs leading-relaxed text-subtext0"></pre>
+            <pre data-tail data-scroll class="mt-3 hidden max-h-40 overflow-auto rounded-2xl bg-surface0 p-3 font-mono text-xs leading-relaxed text-subtext0"></pre>
         </section></li>`);
         C.tasks.get(m.task_id).card = li;
     };
@@ -1039,13 +1041,13 @@ views.chat = (() => {
         const icon = { completed: 'circle-check', in_progress: 'circle-dot' }[t.status] || 'circle';
         const tone = { completed: 'text-green', in_progress: 'text-mauve' }[t.status] || 'text-overlay0';
         const label = t.status === 'in_progress' && t.activeForm ? t.activeForm : t.subject;
-        return `<li class="flex items-center gap-3 px-1 py-1 text-sm"><i data-lucide="${icon}" class="size-4 shrink-0 ${tone}"></i><span class="min-w-0 ${ui.cls.rowText} ${t.status === 'completed' ? 'text-overlay0 line-through' : t.status === 'in_progress' ? 'text-text' : 'text-subtext0'}">${ui.esc(label)}</span></li>`;
+        return `<li class="flex items-center gap-3 px-1 py-1 text-sm"><i data-icon="${icon}" class="size-4 shrink-0 ${tone}"></i><span class="min-w-0 ${ui.cls.rowText} ${t.status === 'completed' ? 'text-overlay0 line-through' : t.status === 'in_progress' ? 'text-text' : 'text-subtext0'}">${ui.esc(label)}</span></li>`;
     };
 
     const todoCard = (items) => {
         const done = items.filter((t) => t.status === 'completed').length;
         return `<section class="rounded-3xl bg-surface0/50 p-4">
-            <header class="mb-2 flex items-center gap-3"><i data-lucide="list-todo" class="size-4 text-overlay1"></i><span class="flex-1">${ui.meter(items.length ? (done / items.length) * 100 : 0, done === items.length ? 'green' : 'mauve', 'h-1.5')}</span><span class="text-xs text-overlay1 tabular-nums">${done}/${items.length}</span></header>
+            <header class="mb-2 flex items-center gap-3"><i data-icon="list-todo" class="size-4 text-overlay1"></i><span class="flex-1">${ui.meter(items.length ? (done / items.length) * 100 : 0, done === items.length ? 'green' : 'mauve', 'h-1.5')}</span><span class="text-xs text-overlay1 tabular-nums">${done}/${items.length}</span></header>
             <ul class="flex flex-col gap-0.5">${items.map(todoRow).join('')}</ul>
         </section>`;
     };
@@ -1059,7 +1061,7 @@ views.chat = (() => {
                 const now = t.items.find((x) => x.status === 'in_progress');
                 const done = t.items.filter((x) => x.status === 'completed').length;
                 closeGroup();
-                append(`<li class="flex items-center gap-2.5 px-2 text-sm ${rise()}"><i data-lucide="${now ? 'circle-dot' : 'circle-check'}" class="size-3.5 shrink-0 ${now ? 'text-mauve' : 'text-green'}"></i><span class="min-w-0 ${ui.cls.rowText} ${now ? 'text-subtext1' : 'text-overlay1'}">${ui.esc(now ? now.activeForm || now.subject : done === t.items.length ? 'All to-dos done' : 'To-dos updated')}</span><span class="shrink-0 text-xs text-overlay0 tabular-nums">${done}/${t.items.length}</span></li>`);
+                append(`<li class="flex items-center gap-2.5 px-2 text-sm ${rise()}"><i data-icon="${now ? 'circle-dot' : 'circle-check'}" class="size-3.5 shrink-0 ${now ? 'text-mauve' : 'text-green'}"></i><span class="min-w-0 ${ui.cls.rowText} ${now ? 'text-subtext1' : 'text-overlay1'}">${ui.esc(now ? now.activeForm || now.subject : done === t.items.length ? 'All to-dos done' : 'To-dos updated')}</span><span class="shrink-0 text-xs text-overlay0 tabular-nums">${done}/${t.items.length}</span></li>`);
             }
             return;
         }
@@ -1115,10 +1117,10 @@ views.chat = (() => {
         const usage = m.usage || {};
         const tokens = (usage.output_tokens || 0) + (usage.input_tokens || 0);
         append(`<li data-footer class="group -mt-2 flex items-center gap-3 px-1 text-xs text-overlay0 tabular-nums">
-            ${m.duration_ms ? `<span class="flex items-center gap-1"><i data-lucide="clock" class="size-3"></i>${fmt.dur(m.duration_ms)}</span>` : ''}
-            ${tools ? `<span class="flex items-center gap-1"><i data-lucide="wrench" class="size-3"></i>${tools}</span>` : ''}
-            ${tokens ? `<span class="flex items-center gap-1"><i data-lucide="arrow-down" class="size-3"></i>${fmt.tokens(tokens)}</span>` : ''}
-            <span class="${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy reply', size: 'sm', action: 'chat-copy-reply' })}</span>
+            ${m.duration_ms ? `<span class="flex items-center gap-1"><i data-icon="clock" class="size-3"></i>${fmt.dur(m.duration_ms)}</span>` : ''}
+            ${tools ? `<span class="flex items-center gap-1"><i data-icon="wrench" class="size-3"></i>${tools}</span>` : ''}
+            ${tokens ? `<span class="flex items-center gap-1"><i data-icon="arrow-down" class="size-3"></i>${fmt.tokens(tokens)}</span>` : ''}
+            ${ui.iconButton('copy', { tip: 'Copy reply', size: 'sm', action: 'chat-copy-reply' })}
         </li>`);
     };
 
@@ -1224,7 +1226,7 @@ views.chat = (() => {
         if (r.mcp_server) rows.push(['plug', `MCP server ${r.mcp_server.name || r.mcp_server}`]);
         if (r.decision_reason) rows.push(['shield-alert', ansi(r.decision_reason)]);
         if (r.blocked_path) rows.push(['folder-lock', r.blocked_path, true]);
-        return rows.length ? `<ul class="mt-3 flex flex-col gap-1.5">${rows.map(([icon, t, mono]) => `<li class="flex items-start gap-2 text-xs text-overlay1"><i data-lucide="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere ${mono ? 'font-mono' : ''}">${ui.esc(t)}</span></li>`).join('')}</ul>` : '';
+        return rows.length ? `<ul class="mt-3 flex flex-col gap-1.5">${rows.map(([icon, t, mono]) => `<li class="flex items-start gap-2 text-xs text-overlay1"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere ${mono ? 'font-mono' : ''}">${ui.esc(t)}</span></li>`).join('')}</ul>` : '';
     };
 
     const requestWell = (tool, input) => {
@@ -1381,7 +1383,7 @@ views.chat = (() => {
         const st = li._q;
         const a = st.answers[st.step];
         const steps = li.querySelector('[data-q-steps]');
-        steps.innerHTML = qs.length > 1 ? qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-lucide="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('') : '';
+        steps.innerHTML = qs.length > 1 ? qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-icon="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('') : '';
         ui.icons(steps);
         li.querySelector('[data-q-other-text]').hidden = !a.otherOn;
         drawPreview(li, m);
@@ -1617,7 +1619,7 @@ views.chat = (() => {
 
     const renderFiles = () => {
         const files = draftOf(C.name).files;
-        const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${ui.cls.focus} ${cls}"><i data-lucide="x" class="size-3"></i></button>`;
+        const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${ui.cls.focus} ${cls}"><i data-icon="x" class="size-3"></i></button>`;
         const el = paint('[data-chat-files]', files.map((f, i) => `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-surface1 object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-surface1')}</span>`).join(''));
         el.hidden = !files.length;
     };
@@ -1699,16 +1701,16 @@ views.chat = (() => {
         const ok = isLive();
         const later = (C.snap?.later || []).toSorted((x, y) => x.at - y.at);
         const timed = later.map((m) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
-            <span data-tip="${m.held ? 'Overdue. Send it now or remove it' : `Sends ${fmt.when(m.at)}`}" class="flex shrink-0"><i data-lucide="${m.held ? 'alarm-clock-off' : 'alarm-clock'}" class="size-3.5 ${m.held ? 'text-peach' : 'text-overlay1'}"></i></span>
+            <span data-tip="${m.held ? 'Overdue. Send it now or remove it' : `Sends ${fmt.when(m.at)}`}" class="flex shrink-0"><i data-icon="${m.held ? 'alarm-clock-off' : 'alarm-clock'}" class="size-3.5 ${m.held ? 'text-peach' : 'text-overlay1'}"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(m.text)}</span>
             ${m.held ? ui.chip('Overdue', { tone: 'peach' }) : `<span data-later-at="${m.at}" class="shrink-0 text-xs text-overlay1 tabular-nums"></span>`}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-later-send', attrs: `data-id="${ui.esc(m.id)}"` }) : ''}
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-later-remove', attrs: `data-id="${ui.esc(m.id)}"` })}
         </li>`).join('');
         const el = paint('[data-chat-outbox]', b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
-            <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : 'Sends when the current turn ends'}" class="flex shrink-0"><i data-lucide="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
+            <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : 'Sends when the current turn ends'}" class="flex shrink-0"><i data-icon="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
-            ${x.files.length ? `<span class="flex shrink-0 items-center gap-1 text-xs text-overlay1 tabular-nums"><i data-lucide="paperclip" class="size-3"></i>${x.files.length}</span>` : ''}
+            ${x.files.length ? `<span class="flex shrink-0 items-center gap-1 text-xs text-overlay1 tabular-nums"><i data-icon="paperclip" class="size-3"></i>${x.files.length}</span>` : ''}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-outbox-send', attrs: `data-id="${ui.esc(x.id)}"` }) : ''}
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-outbox-remove', attrs: `data-id="${ui.esc(x.id)}"` })}
         </li>`).join('') + timed);
@@ -1876,7 +1878,7 @@ views.chat = (() => {
             const label = snap.status === 'compacting' ? 'Compacting' : C.activity || 'Working';
             left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span class="min-w-0 truncate text-subtext0">${ui.esc(label)}</span>
                 <span data-turn-elapsed class="shrink-0 text-overlay1 tabular-nums"></span>
-                <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-lucide="arrow-down" class="size-3"></i><span></span></span>`;
+                <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-icon="arrow-down" class="size-3"></i><span></span></span>`;
         } else if (state === 'starting') {
             left = `${ui.spinner('size-3.5 shrink-0 text-overlay1')}<span class="text-overlay1">Starting ${binary()}</span>`;
         }
@@ -1884,7 +1886,7 @@ views.chat = (() => {
         const tasks = (snap?.tasks || []).filter((t) => !t.ambient);
         const pills = Object.entries(TASK_KINDS).map(([kind, [icon]]) => {
             const n = tasks.filter((t) => t.task_type === kind).length;
-            return n ? `<button type="button" data-action="chat-tasks" aria-expanded="false" data-tip="${fmt.plural(n, TASK_KINDS[kind][1].toLowerCase())}" class="flex h-7 items-center gap-1.5 rounded-full bg-surface0 px-2.5 text-text transition-colors hover:bg-surface1 ${ui.cls.focus}">${kind === 'local_bash' ? ui.dot('green', { pulse: true }) : ''}<i data-lucide="${icon}" class="size-3.5 text-overlay1"></i>${n}</button>` : '';
+            return n ? `<button type="button" data-action="chat-tasks" aria-expanded="false" data-tip="${fmt.plural(n, TASK_KINDS[kind][1].toLowerCase())}" class="flex h-7 items-center gap-1.5 rounded-full bg-surface0 px-2.5 text-text transition-colors hover:bg-surface1 ${ui.cls.focus}">${kind === 'local_bash' ? ui.dot('green', { pulse: true }) : ''}<i data-icon="${icon}" class="size-3.5 text-overlay1"></i>${n}</button>` : '';
         }).join('');
         const status = left ? `<span class="flex h-7 min-w-0 items-center gap-2 rounded-full bg-surface0 px-3">${left}</span>` : '';
         const html = status + (pills ? `<span class="ml-auto flex shrink-0 items-center gap-1.5">${pills}</span>` : '');
@@ -1941,7 +1943,7 @@ views.chat = (() => {
             <dl class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${used.map((x) => `<div class="flex min-w-0 items-center gap-1.5">${ui.dot(x.tone)}<dt class="truncate text-overlay1">${ui.esc(x.name)}</dt><dd class="ml-auto text-subtext0 tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl></div>`) : '';
         const w = s.limits?.unifiedWindows || {};
         const out = s.limits?.exhausted;
-        const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-red"><i data-lucide="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
+        const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-red"><i data-icon="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
         const limits = w.five_hour || w.seven_day || out ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${limitBar('5-hour', w.five_hour, fmt.time, 'px-2')}${limitBar('Weekly', w.seven_day, fmt.day, 'px-2')}</div>`) : '';
         const todos = s.todos || [];
         const task = views.schedule.statusHtml(C.name, s.schedule, s.turn);
@@ -2149,7 +2151,7 @@ views.chat = (() => {
     ui.on('chat-image-close', () => viewer.current?.close());
     ui.on('chat-doc', (b) => {
         const url = URL.parse(b.dataset.href, location.href);
-        if (['http:', 'https:'].includes(url?.protocol)) window.open(url, '_blank', 'noopener');
+        if (['http:', 'https:'].includes(url?.protocol)) reader.openFull(url.href, 'PDF');
     });
     ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
     ui.on('chat-send', () => C && submit());

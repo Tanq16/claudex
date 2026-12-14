@@ -23,6 +23,7 @@ import (
 	"github.com/tanq16/claudex/internal/convo"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
+	"github.com/tanq16/claudex/internal/respond"
 	"github.com/tanq16/claudex/internal/session"
 	"github.com/tanq16/claudex/internal/state"
 )
@@ -32,61 +33,45 @@ const (
 	heartbeat      = 15 * time.Second
 )
 
-func (s *Server) startAttached(name, dir string, p state.Project, continueLast bool) error {
+func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bool) attached.Config {
+	cfg := attached.Config{Name: name, Dir: dir, Continue: continueLast, Schedule: p.Schedule, Later: p.Later}
 	if p.Antigravity() {
-		return s.startAgy(name, dir, p, continueLast)
+		cfg.Antigravity = true
+		cfg.Env = os.Environ()
+		cfg.LogFile = paths.AgyLogFile(s.config, name)
+		cfg.ClientVersion = s.cfg.Version
+	} else {
+		if continueLast {
+			files, err := convo.Transcripts(p.Account, dir)
+			cfg.Continue = err == nil && len(files) > 0
+		}
+		cfg.Env = accounts.Env(p.Account, s.defaultAccount)
+		cfg.Args = session.SharedArgs(p.Connectors)
 	}
-	if err := accounts.Trust(p.Account, s.defaultAccount, dir); err != nil {
-		return fmt.Errorf("trusting %s for the account: %w", dir, err)
-	}
-	if continueLast {
-		files, err := convo.Transcripts(p.Account, dir)
-		continueLast = err == nil && len(files) > 0
-	}
-	cfg := attached.Config{
-		Name:     name,
-		Dir:      dir,
-		Env:      accounts.Env(p.Account, s.defaultAccount),
-		Args:     session.SharedArgs(p.Connectors),
-		Continue: continueLast,
-		Schedule: p.Schedule,
-		Later:    p.Later,
-	}
-	return s.startHosted(cfg, p.Attached)
-}
-
-func (s *Server) startAgy(name, dir string, p state.Project, continueLast bool) error {
-	servers, err := mcp.ACPServers(dir)
-	if err != nil {
-		return fail(http.StatusConflict, "%v", err)
-	}
-	logFile := paths.AgyLogFile(s.config, name)
-	if err := os.MkdirAll(filepath.Dir(logFile), 0o700); err != nil {
-		return err
-	}
-	if err := os.Remove(logFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	cfg := attached.Config{
-		Name:          name,
-		Dir:           dir,
-		Env:           os.Environ(),
-		Continue:      continueLast,
-		Antigravity:   true,
-		MCP:           servers,
-		LogFile:       logFile,
-		ClientVersion: s.cfg.Version,
-		Schedule:      p.Schedule,
-		Later:         p.Later,
-	}
-	return s.startHosted(cfg, p.Attached)
-}
-
-func (s *Server) startHosted(cfg attached.Config, saved *state.Attached) error {
-	if saved != nil {
-		cfg.Model, cfg.Effort, cfg.PermissionMode = saved.Model, saved.Effort, saved.PermissionMode
+	if p.Attached != nil {
+		cfg.Model, cfg.Effort, cfg.PermissionMode = p.Attached.Model, p.Attached.Effort, p.Attached.PermissionMode
 	}
 	cfg.PermissionMode = cmp.Or(cfg.PermissionMode, "bypassPermissions")
+	return cfg
+}
+
+func (s *Server) startAttached(name, dir string, p state.Project, continueLast bool) error {
+	cfg := s.launchConfig(name, dir, p, continueLast)
+	if cfg.Antigravity {
+		servers, err := mcp.ACPServers(dir)
+		if err != nil {
+			return fail(http.StatusConflict, "%v", err)
+		}
+		if err := os.MkdirAll(filepath.Dir(cfg.LogFile), 0o700); err != nil {
+			return err
+		}
+		if err := os.Remove(cfg.LogFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		cfg.MCP = servers
+	} else if err := accounts.Trust(p.Account, s.defaultAccount, dir); err != nil {
+		return fmt.Errorf("trusting %s for the account: %w", dir, err)
+	}
 	return s.host.Start(cfg)
 }
 
@@ -352,7 +337,7 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request, _ auth.Acce
 	name := r.PathValue("file")
 	path, ok := s.images.Path(name)
 	if !ok {
-		writeError(w, http.StatusNotFound, "no such image")
+		respond.Error(w, r, http.StatusNotFound, "no such image")
 		return
 	}
 	if r.URL.Query().Has("thumb") {
@@ -408,7 +393,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, a auth.Acc
 	name := r.URL.Query().Get("session")
 	if name != "" {
 		if _, err := s.dirOf(name); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			respond.Error(w, r, http.StatusBadRequest, err.Error())
 			return
 		}
 	}

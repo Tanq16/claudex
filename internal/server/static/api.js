@@ -76,6 +76,7 @@ const api = (() => {
         repos: () => get('/api/repos'),
 
         start: (req) => post('/api/sessions', req),
+        command: (req) => post('/api/sessions/command', req),
         stop: (name) => post(`${project(name)}/stop`),
         restart: (name) => post(`${project(name)}/restart`),
         setConnectors: (name, connectors) => put(`${project(name)}/connectors`, { connectors }),
@@ -108,7 +109,7 @@ const api = (() => {
         removeLater: (name, id) => del(`${project(name)}/later/${enc(id)}`),
 
         tree: (name, path = '') => get(`${project(name)}/tree${path ? `?path=${enc(path)}` : ''}`),
-        git: (name) => get(`${project(name)}/git`),
+        git: (name, latest = false) => get(`${project(name)}/git${latest ? '?latest=1' : ''}`),
         file: (name, path) => get(`${project(name)}/file?path=${enc(path)}`),
         rawUrl: (name, path) => `${project(name)}/raw?path=${enc(path)}`,
         createFile: (name, path, content) => post(`${project(name)}/files`, { path, content }),

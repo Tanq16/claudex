@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/tanq16/claudex/internal/respond"
 )
 
 var (
@@ -62,7 +64,7 @@ func (a *Auth) mfaOn(id string) bool {
 
 func (a *Auth) HandleMFABegin(w http.ResponseWriter, r *http.Request, acc Access) {
 	if a.mfaOn(acc.User.ID) {
-		fail(w, http.StatusConflict, "Two-factor is already on")
+		respond.Error(w, r, http.StatusConflict, "Two-factor is already on")
 		return
 	}
 	key := make([]byte, 20)
@@ -70,7 +72,7 @@ func (a *Auth) HandleMFABegin(w http.ResponseWriter, r *http.Request, acc Access
 	secret := totpEncoding.EncodeToString(key)
 	uri := fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s",
 		url.PathEscape(a.cfg.Name), url.PathEscape(acc.User.Username), secret, url.PathEscape(a.cfg.Name))
-	reply(w, http.StatusOK, map[string]string{"secret": secret, "uri": uri})
+	respond.JSON(w, r, http.StatusOK, map[string]string{"secret": secret, "uri": uri})
 }
 
 func (a *Auth) HandleMFAEnable(w http.ResponseWriter, r *http.Request, acc Access) {
@@ -82,12 +84,12 @@ func (a *Auth) HandleMFAEnable(w http.ResponseWriter, r *http.Request, acc Acces
 		return
 	}
 	if key, err := totpEncoding.DecodeString(in.Secret); err != nil || len(key) != 20 {
-		fail(w, http.StatusBadRequest, "That secret is not valid")
+		respond.Error(w, r, http.StatusBadRequest, "That secret is not valid")
 		return
 	}
 	step := matchStep(in.Secret, strings.TrimSpace(in.Code), time.Now())
 	if step == 0 {
-		fail(w, http.StatusBadRequest, "That code didn't work")
+		respond.Error(w, r, http.StatusBadRequest, "That code didn't work")
 		return
 	}
 	err := a.updateUser(acc.User.ID, func(u *User) error {
@@ -99,16 +101,16 @@ func (a *Auth) HandleMFAEnable(w http.ResponseWriter, r *http.Request, acc Acces
 		return nil
 	})
 	if errors.Is(err, errMFAOn) {
-		fail(w, http.StatusConflict, "Two-factor is already on")
+		respond.Error(w, r, http.StatusConflict, "Two-factor is already on")
 		return
 	}
 	if err != nil {
 		slog.Error("failed to save two-factor enrollment", "err", err)
-		fail(w, http.StatusInternalServerError, "Two-factor could not be saved")
+		respond.Error(w, r, http.StatusInternalServerError, "Two-factor could not be saved")
 		return
 	}
 	a.event(r, "mfa.enrolled", acc.User.Username, "")
-	reply(w, http.StatusNoContent, nil)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *Auth) HandleMFARemove(w http.ResponseWriter, r *http.Request, acc Access) {
@@ -128,9 +130,9 @@ func (a *Auth) HandleMFARemove(w http.ResponseWriter, r *http.Request, acc Acces
 	})
 	if err != nil {
 		slog.Error("failed to save two-factor removal", "err", err)
-		fail(w, http.StatusInternalServerError, "Two-factor could not be removed")
+		respond.Error(w, r, http.StatusInternalServerError, "Two-factor could not be removed")
 		return
 	}
 	a.event(r, "mfa.reset", acc.User.Username, "")
-	reply(w, http.StatusNoContent, nil)
+	w.WriteHeader(http.StatusNoContent)
 }

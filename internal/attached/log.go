@@ -72,6 +72,10 @@ func (l *eventLog) restart(seq uint64) {
 	l.complete = true
 }
 
+func (l *eventLog) renew(at time.Time) {
+	l.epoch = strconv.FormatInt(at.UnixMilli(), 36)
+}
+
 func (l *eventLog) id(seq uint64) string {
 	return l.epoch + ":" + strconv.FormatUint(seq, 10)
 }

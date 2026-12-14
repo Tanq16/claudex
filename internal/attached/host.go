@@ -197,6 +197,8 @@ func (h *Host) Epoch(name string) string {
 	if !ok {
 		return ""
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.log.epoch
 }
 
