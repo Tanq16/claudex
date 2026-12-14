@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/tanq16/claudex/internal/auth"
@@ -147,12 +148,18 @@ func (s *Server) handleTree(r *http.Request) (any, error) {
 		return nil, err
 	}
 	dir := path.Clean(filepath.ToSlash(rel))
-	ignored := ignoredPaths(r.Context(), root.Name())
+	var ignored map[string]bool
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		defer logPanic()
+		ignored = ignoredPaths(r.Context(), root.Name())
+	})
+	changes, deleted := uncommittedChanges(r.Context(), root.Name())
+	wg.Wait()
 	node := &treeNode{Name: name, Path: "", Type: "dir"}
 	if dir != "." {
 		node = &treeNode{Name: path.Base(dir), Path: dir, Type: "dir", Ignored: underIgnored(dir, ignored)}
 	}
-	changes, deleted := uncommittedChanges(r.Context(), root.Name())
 	if err := walkTree(root, dir, node, ignored, changes, deletedChildren(deleted)); err != nil {
 		if dir != "." {
 			return nil, fail(http.StatusBadRequest, "%s cannot be listed: %v", query, err)

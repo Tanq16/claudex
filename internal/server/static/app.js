@@ -1,4 +1,5 @@
 const views = {};
+const CONCEALED = ['pointer-events-none', '[content-visibility:hidden]'];
 
 const store = {
     state: null,
@@ -10,6 +11,7 @@ const app = {
     params: [],
     me: null,
     next: '',
+    shelf: null,
 
     async start() {
         ui.initDelegation();
@@ -120,11 +122,32 @@ const app = {
             return;
         }
         views[app.current]?.unmount?.();
+        const leaving = app.current;
         app.current = name;
         app.params = gate ? parts : parts.slice(1);
         const old = document.getElementById('view');
-        const el = old.cloneNode(false);
-        old.replaceWith(el);
+        let el = old.cloneNode(false);
+        if (name === 'project' && app.shelf) {
+            el = app.shelf;
+            app.shelf = null;
+            el.id = 'view';
+            el.classList.remove(...CONCEALED);
+            el.removeAttribute('style');
+            old.remove();
+        } else if (leaving === 'project' && !gate) {
+            const r = old.getBoundingClientRect();
+            old.after(el);
+            old.removeAttribute('id');
+            old.classList.add(...CONCEALED);
+            Object.assign(old.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+            app.shelf = old;
+        } else {
+            old.replaceWith(el);
+            if (gate) {
+                app.shelf?.remove();
+                app.shelf = null;
+            }
+        }
         views[name].mount(el, app.params);
         app.renderNav();
         ui.icons(el);

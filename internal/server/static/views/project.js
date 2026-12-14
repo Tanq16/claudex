@@ -1,6 +1,7 @@
 (() => {
     let S = null;
     let poll = 0;
+    let shelved = null;
     const holds = new Set();
     const memory = new Map();
 
@@ -884,9 +885,9 @@
         <header data-p-viewer-header class="flex h-12 shrink-0 items-center gap-2 px-3"></header>
         <div data-p-content class="relative flex min-h-0 flex-1 flex-col"></div>`;
 
-    const centerHtml = () => `
-        <div data-p-pane="chat" class="flex min-h-0 flex-1 flex-col">${views.chat.html()}</div>
-        <div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`;
+    const filePaneHtml = () => `<div data-p-pane="file" hidden class="flex min-h-0 flex-1 flex-col">${viewerHtml()}</div>`;
+
+    const centerHtml = () => `<div data-p-pane="chat" class="relative min-h-0 flex-1"></div>${filePaneHtml()}`;
 
     const renderPaneSwitch = () => {
         const options = [
@@ -901,10 +902,11 @@
     };
 
     const showPane = (which) => {
-        if (S.pane === 'chat' && which !== 'chat') views.chat.saveScroll();
+        const from = S.pane;
+        if (from === 'chat' && which !== 'chat') views.chat.saveScroll();
         S.pane = which;
         S.el.querySelectorAll('[data-p-pane]').forEach((el) => { el.hidden = el.dataset.pPane !== which; });
-        if (which === 'chat') views.chat.restoreScroll();
+        if (which === 'chat' && from !== 'chat') views.chat.restoreScroll();
         if (which === 'file' && S.stale != null) renderViewer(S.stale);
         if (which === 'file' && S.file?.kind === 'pdf' && !reader.full && reader.host?.root !== S.el && $('[data-p-content] [data-reader-container]')) reader.open(S.el, S.file.url, S.file.path);
         renderPaneSwitch();
@@ -1043,30 +1045,20 @@
         renderSession();
         renderGit();
         loadGit();
-        if (S.tree) {
-            renderTree();
+        const m = S.restore;
+        S.restore = null;
+        if (S.tree) renderTree();
+        if (S.tree && !m) {
             renderViewer(false);
             showPane(S.pane);
             return;
         }
-        const m = S.restore;
-        S.restore = null;
         renderViewer(true);
         loadTree();
-        if (m) restoreView(m);
-    };
-
-    const restoreView = async (m) => {
-        const cur = S;
-        await cur.treeLoad;
-        if (S !== cur || !m.selected) return;
-        const node = await findNode(m.selected);
-        if (S !== cur || !node || node.type === 'dir') return;
-        openFile(m.selected, m.pane === 'file');
     };
 
     const remember = () => {
-        if (S.name) memory.set(S.name, { selected: S.selected, expanded: new Set(S.expanded), pane: S.pane, chat: views.chat.scrollMark() });
+        if (S.name) memory.set(S.name, { expanded: new Set(S.expanded), chat: views.chat.scrollMark(), tree: S.tree, index: S.index });
     };
 
     const fresh = (el, name) => {
@@ -1075,8 +1067,8 @@
             el,
             name,
             tier: null,
-            tree: null,
-            index: new Map(),
+            tree: m?.tree ?? null,
+            index: m?.index ?? new Map(),
             expanded: new Set(m?.expanded),
             selected: null,
             folder: '',
@@ -1586,9 +1578,29 @@
 
     const mqs = [matchMedia('(max-width: 767px)'), matchMedia('(min-width: 1920px)')];
 
+    const reuse = (prev, name) => {
+        S = fresh(prev.el, name);
+        S.mode = prev.mode;
+        const p = project();
+        const title = $('[data-p-title]');
+        if (!p || !title) return render();
+        S.tier = prev.tier;
+        S.panels = prev.panels;
+        setDrawer(false);
+        title.textContent = p.name;
+        title.dataset.tip = p.dir;
+        const list = $('[data-p-tree-list]');
+        list.replaceChildren();
+        list.scrollTop = 0;
+        $('[data-p-pane="file"]').outerHTML = filePaneHtml();
+        $('[data-p-pane="chat"]').hidden = false;
+        fill();
+    };
+
     views.project = {
         mount(el, params) {
-            S = fresh(el, params[0] || '');
+            const prev = shelved;
+            shelved = null;
             poll = setInterval(() => {
                 if (document.visibilityState !== 'visible' || treeHidden()) return;
                 loadGit(true);
@@ -1599,6 +1611,11 @@
             document.addEventListener('drop', onDrop);
             document.addEventListener('keydown', onKey);
             mqs.forEach((q) => q.addEventListener('change', onMedia));
+            if (prev?.el === el && prev.tier === tierOf()) {
+                reuse(prev, params[0] || '');
+                return;
+            }
+            S = fresh(el, params[0] || '');
             render();
         },
 
@@ -1607,21 +1624,7 @@
             remember();
             holds.forEach((release) => release());
             prev.sheet?.close();
-            S = fresh(prev.el, params[0] || '');
-            S.mode = prev.mode;
-            const p = project();
-            const title = $('[data-p-title]');
-            if (!p || !title) return render();
-            S.tier = prev.tier;
-            S.panels = prev.panels;
-            setDrawer(false);
-            title.textContent = p.name;
-            title.dataset.tip = p.dir;
-            const list = $('[data-p-tree-list]');
-            list.replaceChildren();
-            list.scrollTop = 0;
-            $('[data-p-center]').innerHTML = centerHtml();
-            fill();
+            reuse(prev, params[0] || '');
         },
 
         async update() {
@@ -1669,6 +1672,7 @@
             reader.close();
             views.chat.unmount();
             S.sheet?.close();
+            shelved = $('[data-project]') ? { el: S.el, tier: S.tier, panels: S.panels, mode: S.mode } : null;
             S = null;
         },
     };

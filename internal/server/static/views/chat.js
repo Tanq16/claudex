@@ -33,6 +33,7 @@ views.chat = (() => {
     const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
     const LIVE = new Set(['idle', 'running', 'requires_action']);
     const BUSY = new Set(['running', 'requires_action']);
+    const CATCH_UP_MAX = 300;
     const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
     const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
     const TASK_KINDS = {
@@ -144,7 +145,7 @@ views.chat = (() => {
 
     const html = () => `
         <div data-chat-scroller data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-4">
-            <ol data-chat-log data-column class="mx-auto flex w-full flex-col gap-4 py-4 *:[content-visibility:auto] *:[contain-intrinsic-size:auto_120px] transition-[max-width] duration-300 ease-out data-status:pb-13 ${column.cls()}"></ol>
+            <ol data-chat-log data-column class="mx-auto flex w-full flex-col gap-4 py-4 transition-[max-width] duration-300 ease-out data-status:pb-13 ${column.cls()}"></ol>
         </div>
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
@@ -154,7 +155,7 @@ views.chat = (() => {
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
-                    <textarea id="chat-input" name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" spellcheck="false" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
+                    <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" spellcheck="false" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
                     <div class="flex items-center gap-1.5 pt-2">
                         <span data-chat-model class="min-w-0"></span>
                         <span data-chat-effort></span>
@@ -176,16 +177,23 @@ views.chat = (() => {
         else if (top < 0) t.scrollTop += Math.floor(top);
     };
 
-    function mount(pane, name, hooks = {}, kept = null) {
+    const conceal = (pane, on) => CONCEALED.forEach((k) => pane.classList.toggle(k, on));
+
+    function mount(deck, name, hooks = {}, kept = null) {
         unmount();
         const saved = parked.get(name);
         if (saved) {
             parked.delete(name);
-            resume(saved, pane, hooks, kept);
+            resume(saved, deck, hooks, kept);
             return;
         }
+        const pane = document.createElement('div');
+        pane.className = 'absolute inset-0 flex flex-col';
+        pane.innerHTML = html();
+        deck.append(pane);
         C = {
             name,
+            deck,
             pane,
             hooks,
             log: pane.querySelector('[data-chat-log]'),
@@ -328,12 +336,15 @@ views.chat = (() => {
         d.focus = null;
     };
 
-    const resume = (saved, pane, hooks, kept) => {
+    const resume = (saved, deck, hooks, kept) => {
         C = saved;
         C.hooks = hooks;
         C.stateKey = null;
-        C.pane.hidden = pane.hidden;
-        pane.replaceWith(C.pane);
+        if (C.deck !== deck) {
+            C.deck = deck;
+            deck.append(C.pane);
+        }
+        conceal(C.pane, false);
         C.pane.querySelectorAll('[data-column]').forEach((n) => {
             n.classList.toggle('max-w-4xl', column.confined);
             n.classList.toggle('max-w-full', !column.confined);
@@ -354,7 +365,11 @@ views.chat = (() => {
     };
 
     const park = (c) => {
-        if (!c.ready || !app.strip().some((p) => p.name === c.name)) return;
+        if (!c.ready || !app.strip().some((p) => p.name === c.name)) {
+            c.pane.remove();
+            return;
+        }
+        conceal(c.pane, true);
         if (c.drain) {
             cancelAnimationFrame(c.drain.frame);
             clearTimeout(c.drain.timer);
@@ -367,7 +382,11 @@ views.chat = (() => {
 
     const prune = () => {
         const shown = new Set(app.strip().map((p) => p.name));
-        for (const name of parked.keys()) if (!shown.has(name)) parked.delete(name);
+        for (const [name, c] of parked) {
+            if (shown.has(name)) continue;
+            c.pane.remove();
+            parked.delete(name);
+        }
     };
 
     function unmount(remount = false) {
@@ -460,6 +479,10 @@ views.chat = (() => {
         const events = data.events || [];
         if (!C.loaded || !data.session || !id || parseId(id)[0] !== C.epoch) return false;
         if (events.length && parseId(events[0].id)[1] > C.seq + 1) return false;
+        if (events.length && parseId(events.at(-1).id)[1] - C.seq > CATCH_UP_MAX) {
+            if (!C.stick) C.kept ??= C.scroller.scrollTop;
+            return false;
+        }
         C.init = data.init || C.init;
         C.snap = data.session;
         C.backlog = true;
@@ -534,20 +557,20 @@ views.chat = (() => {
         C.added.disconnect();
         C.added.observe(C.log, { childList: true, subtree: true });
         applySnapshot(C.snap);
-        const rest = [...built.children];
+        const rows = [...built.children];
         const s = C.scroller;
-        while (rest.length) {
-            const batch = [];
-            for (let n = 0; rest.length && n < 400;) {
-                batch.unshift(rest.pop());
-                n += batch[0].getElementsByTagName('*').length + 1;
-            }
-            const fromEnd = s.scrollHeight - s.scrollTop;
-            C.log.prepend(...batch);
-            s.scrollTop = s.scrollHeight - fromEnd;
-            batch.forEach((li) => md.mermaid(li));
+        let first = rows.length;
+        while (first && s.clientHeight && s.scrollHeight <= s.clientHeight) C.log.prepend(rows[--first]);
+        s.scrollTop = s.scrollHeight;
+        rows.slice(first).forEach((li) => md.mermaid(li));
+        if (first) {
             await frame();
             if (cur !== C) return;
+            const rest = rows.slice(0, first);
+            const fromEnd = s.scrollHeight - s.scrollTop;
+            C.log.prepend(...rest);
+            s.scrollTop = s.scrollHeight - fromEnd;
+            rest.forEach((li) => md.mermaid(li));
         }
         if (C.kept != null && C.pane.checkVisibility()) {
             s.scrollTop = C.kept;
@@ -672,7 +695,7 @@ views.chat = (() => {
 
     const append = (markup) => {
         const stick = !C.replaying && C.stick;
-        C.log.querySelector(':scope > [data-chat-empty]')?.remove();
+        if (C.log.firstElementChild?.hasAttribute('data-chat-empty')) C.log.firstElementChild.remove();
         const tpl = document.createElement('template');
         tpl.innerHTML = markup.trim();
         const node = C.log.appendChild(tpl.content.firstElementChild);
@@ -1709,7 +1732,7 @@ views.chat = (() => {
         if (n.textContent !== text) n.textContent = text;
     };
 
-    const covered = () => !C || C.pane.hidden || viewer.current || document.visibilityState !== 'visible';
+    const covered = () => !C || C.deck.hidden || viewer.current || document.visibilityState !== 'visible';
 
     const tick = () => {
         if (covered()) return;
@@ -2384,7 +2407,6 @@ views.chat = (() => {
     }, true);
 
     return {
-        html,
         mount,
         unmount,
         paintLive,
