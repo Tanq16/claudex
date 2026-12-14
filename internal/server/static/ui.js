@@ -1499,7 +1499,7 @@ Object.assign(ui, {
 
             document.addEventListener('pointermove', (e) => {
                 const c = ui.cursor;
-                if (e.pointerType !== 'mouse' || !c.drawn) return c.show(false);
+                if (e.pointerType !== 'mouse' || !c.drawn || !document.hasFocus()) return c.show(false);
                 c.mask(true);
                 const moved = e.clientX !== c.x || e.clientY !== c.y;
                 c.x = e.clientX;
