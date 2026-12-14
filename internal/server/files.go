@@ -326,7 +326,7 @@ func (s *Server) readView(r *http.Request) (*fileView, string, error) {
 		return nil, "", fail(http.StatusBadRequest, "%s is a directory", query)
 	}
 
-	tag := fmt.Sprintf(`W/"%x-%x"`, info.Size(), info.ModTime().UnixNano())
+	tag := fmt.Sprintf(`W/"%s-%x-%x"`, s.cfg.Version, info.Size(), info.ModTime().UnixNano())
 	if r.Header.Get("If-None-Match") == tag {
 		return nil, tag, nil
 	}
