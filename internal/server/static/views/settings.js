@@ -407,6 +407,10 @@ views.settings = (() => {
             </ul>
         </section>
         <section class="flex flex-col gap-2">
+            ${groupHeader('This browser')}
+            ${ui.switch({ name: 'drawn-pointer', label: 'Custom cursor and caret', checked: ui.cursor.drawn })}
+        </section>
+        <section class="flex flex-col gap-2">
             ${groupHeader('Sign-in activity', s.log?.length)}
             ${log}
         </section>`;
@@ -1240,6 +1244,7 @@ views.settings = (() => {
                         render();
                     }
                     if (e.detail.name?.startsWith('dv:')) saveValue(e.detail.name.slice(3), e.detail.value);
+                    if (e.detail.name === 'drawn-pointer') ui.cursor.set(e.detail.value);
                 }],
             ];
             s.listeners.forEach(([type, fn]) => el.addEventListener(type, fn));

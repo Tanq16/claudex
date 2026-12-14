@@ -1454,6 +1454,8 @@ Object.assign(ui, {
         fontSize: 14,
         last: 0,
         frame: 0,
+        masked: false,
+        drawn: (() => { try { return localStorage.getItem('claudex.pointer') !== 'native'; } catch { return true; } })(),
         fine: matchMedia('(pointer: fine) and (hover: hover)'),
         calm: matchMedia('(prefers-reduced-motion: reduce)'),
         hiddenCls: ['cursor-none!', '[&_*]:cursor-none!'],
@@ -1473,8 +1475,8 @@ Object.assign(ui, {
                 <span data-shape class="absolute top-0 left-0 block -translate-x-1/2 -translate-y-1/2 bg-text ring-[1.5px] ring-crust transition-[background-color,border-color,border-width,box-shadow] duration-200 group-data-[state=point]:border-2 group-data-[state=point]:border-text group-data-[state=point]:bg-text/10 group-data-[state=snap]:bg-text/15 group-data-[state=snap]:ring-text/40 group-data-[state=grab]:bg-text/25 group-data-[state=grab]:group-data-[pressed=true]:bg-text/45 group-data-[state=text]:ring-1 group-data-[state=disabled]:border-2 group-data-[state=disabled]:border-overlay1 group-data-[state=disabled]:bg-crust/60 group-data-[state=busy]:border-2 group-data-[state=busy]:border-text/25 group-data-[state=busy]:bg-crust/60"></span>
                 <span data-pin class="absolute top-0 left-0 size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-text ring-1 ring-crust opacity-0 transition-opacity duration-200 group-data-[state=snap]:opacity-100 group-data-[state=grab]:opacity-100"></span>
                 <span class="absolute top-0 left-0 h-[2px] w-[14px] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-overlay1 opacity-0 transition-opacity duration-200 group-data-[state=disabled]:opacity-100"></span>
-                <span class="absolute top-0 left-0 size-6 -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-data-[state=busy]:opacity-100"><span class="block size-full group-data-[state=busy]:animate-spin rounded-full border-2 border-transparent border-t-mauve"></span></span>
-                <span data-badge class="absolute top-0 left-0"><span class="absolute top-2 left-2 grid size-4 scale-50 place-items-center rounded-full bg-crust opacity-0 ring-1 ring-surface1 transition duration-200 group-data-[badge=progress]:scale-100 group-data-[badge=progress]:opacity-100 group-data-[badge=external]:scale-100 group-data-[badge=external]:opacity-100 group-data-[state=busy]:opacity-0!"><span class="absolute size-2.5 group-data-[badge=progress]:animate-spin rounded-full border-[1.5px] border-mauve/25 border-t-mauve opacity-0 group-data-[badge=progress]:opacity-100"></span><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute size-2.5 stroke-text opacity-0 group-data-[badge=external]:opacity-100"><path d="M5 11 11 5M6 5h5v5"/></svg></span></span>`;
+                <span class="absolute top-0 left-0 size-6 -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-data-[state=busy]:opacity-100"><span class="block size-full group-data-[on=true]:group-data-[state=busy]:animate-spin rounded-full border-2 border-transparent border-t-mauve"></span></span>
+                <span data-badge class="absolute top-0 left-0"><span class="absolute top-2 left-2 grid size-4 scale-50 place-items-center rounded-full bg-crust opacity-0 ring-1 ring-surface1 transition duration-200 group-data-[badge=progress]:scale-100 group-data-[badge=progress]:opacity-100 group-data-[badge=external]:scale-100 group-data-[badge=external]:opacity-100 group-data-[state=busy]:opacity-0!"><span class="absolute size-2.5 group-data-[on=true]:group-data-[badge=progress]:animate-spin rounded-full border-[1.5px] border-mauve/25 border-t-mauve opacity-0 group-data-[badge=progress]:opacity-100"></span><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute size-2.5 stroke-text opacity-0 group-data-[badge=external]:opacity-100"><path d="M5 11 11 5M6 5h5v5"/></svg></span></span>`;
             ui.layer().appendChild(el);
             ui.cursor.el = el;
             ui.cursor.shape = el.querySelector('[data-shape]');
@@ -1483,7 +1485,8 @@ Object.assign(ui, {
 
             document.addEventListener('pointermove', (e) => {
                 const c = ui.cursor;
-                if (e.pointerType !== 'mouse') return c.show(false);
+                if (e.pointerType !== 'mouse' || !c.drawn) return c.show(false);
+                c.mask(true);
                 const moved = e.clientX !== c.x || e.clientY !== c.y;
                 c.x = e.clientX;
                 c.y = e.clientY;
@@ -1501,13 +1504,13 @@ Object.assign(ui, {
                 c.request();
             }, { passive: true });
             document.addEventListener('pointerover', (e) => {
-                if (e.pointerType === 'mouse') ui.cursor.resolve(e.target);
+                if (e.pointerType === 'mouse' && ui.cursor.drawn) ui.cursor.resolve(e.target);
             });
             document.addEventListener('pointerout', (e) => {
-                if (!e.relatedTarget) ui.cursor.show(false);
+                if (!e.relatedTarget) ui.cursor.leave();
             });
             document.addEventListener('pointerdown', (e) => {
-                if (e.pointerType !== 'mouse') return;
+                if (e.pointerType !== 'mouse' || !ui.cursor.drawn) return;
                 ui.cursor.settle(e.target);
                 ui.cursor.pressed = true;
                 ui.cursor.el.dataset.pressed = 'true';
@@ -1526,20 +1529,17 @@ Object.assign(ui, {
             document.addEventListener('pointercancel', release, true);
             document.addEventListener('scroll', (e) => ui.cursor.scrolled(e.target), { capture: true, passive: true });
             document.addEventListener('keydown', (e) => {
+                if (!ui.cursor.on) return;
                 const typing = e.target.matches?.(TEXT_FIELD);
                 if (typing && !e.metaKey && !e.ctrlKey && e.key.length === 1) ui.cursor.show(false);
-                else if (e.key === 'Tab' || (!typing && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key))) ui.cursor.show(false);
+                else if (e.key === 'Tab' || (!typing && ui.caret.moves.has(e.key))) ui.cursor.show(false);
             }, true);
             document.addEventListener('fullscreenchange', () => ui.layer().appendChild(el));
-            window.addEventListener('blur', () => ui.cursor.show(false));
+            window.addEventListener('blur', () => ui.cursor.leave());
             window.addEventListener('resize', () => ui.cursor.resolveAt());
-            const fit = () => {
-                const live = ui.cursor.fine.matches;
-                ui.cursor.hiddenCls.forEach((k) => document.body.classList.toggle(k, live));
-                if (!live) ui.cursor.show(false);
-            };
-            fit();
-            ui.cursor.fine.addEventListener('change', fit);
+            ui.cursor.fine.addEventListener('change', () => {
+                if (!ui.cursor.fine.matches) ui.cursor.leave();
+            });
         },
 
         show(on) {
@@ -1550,9 +1550,31 @@ Object.assign(ui, {
             c.el.dataset.on = String(on);
         },
 
+        mask(on) {
+            const c = ui.cursor;
+            on = on && c.fine.matches;
+            if (on === c.masked) return;
+            c.masked = on;
+            c.hiddenCls.forEach((k) => document.body.classList.toggle(k, on));
+        },
+
+        leave() {
+            ui.cursor.show(false);
+            ui.cursor.mask(false);
+        },
+
+        set(drawn) {
+            const c = ui.cursor;
+            c.drawn = drawn;
+            try { localStorage.setItem('claudex.pointer', drawn ? 'drawn' : 'native'); } catch {}
+            if (!drawn) c.leave();
+            ui.caret.attach(document.activeElement);
+        },
+
         busy(on) {
             const c = ui.cursor;
             c.busyCount = Math.max(0, c.busyCount + (on ? 1 : -1));
+            document.documentElement.toggleAttribute('data-busy', c.busyCount > 0);
             c.resolveAt();
         },
 
@@ -1779,10 +1801,12 @@ Object.assign(ui, {
         after: null,
         field: null,
         jump: false,
+        follow: false,
         frame: 0,
         at: { x: 0, y: 0 },
         watch: null,
-        drawable: 'input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], textarea:not(.xterm-helper-textarea)',
+        drawable: 'input:not([type]), input[type=text], input[type=password], input[type=search], input[type=email], input[type=url], input[type=tel], textarea:not(.xterm-helper-textarea)',
+        moves: new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']),
         copied: ['boxSizing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'fontVariantNumeric', 'fontFeatureSettings', 'fontKerning', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent', 'textAlign', 'tabSize'],
 
         init() {
@@ -1806,8 +1830,14 @@ Object.assign(ui, {
             const q = () => k.request();
             k.watch = new ResizeObserver(q);
             document.addEventListener('selectionchange', q);
-            document.addEventListener('input', q, true);
-            document.addEventListener('keydown', q, true);
+            document.addEventListener('input', (e) => {
+                if (e.target === k.field) k.follow = true;
+                k.request();
+            }, true);
+            document.addEventListener('keydown', (e) => {
+                if (e.target === k.field && k.moves.has(e.key)) k.follow = true;
+                k.request();
+            }, true);
             document.addEventListener('pointerup', q, true);
             document.addEventListener('scroll', (e) => {
                 if (e.target === document || e.target.contains(k.field)) k.request();
@@ -1825,7 +1855,7 @@ Object.assign(ui, {
             const k = ui.caret;
             if (k.field) k.field.style.caretColor = '';
             k.watch.disconnect();
-            k.field = f?.matches?.(k.drawable) && !f.readOnly && !f.disabled ? f : null;
+            k.field = ui.cursor.drawn && f?.matches?.(k.drawable) && !f.readOnly && !f.disabled ? f : null;
             if (k.field) {
                 k.field.style.caretColor = 'transparent';
                 k.jump = true;
@@ -1852,8 +1882,9 @@ Object.assign(ui, {
             m.style.width = `${f.offsetWidth}px`;
             m.style.whiteSpace = area ? 'pre-wrap' : 'pre';
             m.style.overflowWrap = area ? 'break-word' : 'normal';
-            k.before.nodeValue = f.value.slice(0, f.selectionEnd);
-            k.after.nodeValue = f.value.slice(f.selectionEnd);
+            const text = f.type === 'password' ? '•'.repeat(f.value.length) : f.value;
+            k.before.nodeValue = text.slice(0, f.selectionEnd);
+            k.after.nodeValue = text.slice(f.selectionEnd);
             const mr = m.getBoundingClientRect();
             const kr = k.mark.getBoundingClientRect();
             return {
@@ -1863,9 +1894,23 @@ Object.assign(ui, {
             };
         },
 
+        reveal(f, p) {
+            const cs = getComputedStyle(f);
+            const line = parseFloat(cs.lineHeight) || p.h;
+            const y = p.y - f.clientTop;
+            const top = y - (line - p.h) / 2 - parseFloat(cs.paddingTop);
+            const bottom = y + (line + p.h) / 2 + parseFloat(cs.paddingBottom) - f.clientHeight;
+            const from = f.scrollTop;
+            if (bottom > 0) f.scrollTop += Math.ceil(bottom);
+            else if (top < 0) f.scrollTop += Math.floor(top);
+            return { ...p, y: p.y - (f.scrollTop - from) };
+        },
+
         place() {
             const k = ui.caret;
             const f = k.field;
+            const follow = k.follow;
+            k.follow = false;
             if (!f || !f.isConnected || f.selectionStart !== f.selectionEnd) {
                 k.el.style.opacity = '0';
                 return;
@@ -1873,7 +1918,7 @@ Object.assign(ui, {
             const r = f.getBoundingClientRect();
             const moved = r.left !== k.at.x || r.top !== k.at.y;
             k.at = { x: r.left, y: r.top };
-            const p = k.measure(f);
+            const p = follow && f.tagName === 'TEXTAREA' ? k.reveal(f, k.measure(f)) : k.measure(f);
             const dpr = devicePixelRatio || 1;
             const x = Math.round((r.left + p.x - 1.25) * dpr) / dpr;
             const y = Math.round((r.top + p.y) * dpr) / dpr;
