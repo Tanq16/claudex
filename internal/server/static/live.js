@@ -145,11 +145,6 @@ const live = (() => {
             return s.summary;
         },
 
-        awayPending() {
-            const here = onScreen();
-            return Object.entries(s.summary).filter(([n, v]) => v.pending > 0 && n !== here).length;
-        },
-
         stateChip,
     };
 })();

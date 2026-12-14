@@ -30,7 +30,7 @@ const app = {
             if (files(e)) e.preventDefault();
         });
         // WebKit ignores overscroll-behavior for history swipes (webkit.org/b/240183) and starts one only from a wheel event the page leaves unhandled.
-        document.addEventListener('wheel', (e) => {
+        if ('GestureEvent' in window) document.addEventListener('wheel', (e) => {
             if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
             for (let n = e.target; n instanceof Element; n = n.parentElement) {
                 const room = e.deltaX < 0 ? n.scrollLeft > 0 : n.scrollWidth - n.clientWidth - n.scrollLeft > 1;
@@ -142,12 +142,10 @@ const app = {
             { name: 'settings', hash: '#/settings', icon: 'settings-2', label: 'Settings' },
         ];
         const navLinks = document.getElementById('nav-links');
-        const waiting = live.awayPending();
         navLinks.innerHTML = links.map((l) => {
             const on = app.current === l.name;
-            const dot = l.name === 'dashboard' && waiting ? `<span data-tip="${waiting} waiting for approval">${ui.dot('yellow', { pulse: true })}</span>` : '';
             return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
-                <i data-icon="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span>${dot}</a>`;
+                <i data-icon="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span></a>`;
         }).join('');
         const status = document.getElementById('nav-status');
         status.innerHTML = store.loading ? '<i data-icon="loader-circle" class="size-4 animate-spin"></i>' : '';

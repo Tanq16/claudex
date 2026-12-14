@@ -593,6 +593,7 @@ views.chat = (() => {
     const applySnapshot = (snap) => {
         if (!C) return;
         C.snap = snap;
+        if (C.loaded && snap?.state === 'exited') settle();
         if (snap && !C.init && LIVE.has(snap.state) && C.initRetry !== C.epoch) {
             C.initRetry = C.epoch;
             live.reconnect(true);
@@ -1096,9 +1097,11 @@ views.chat = (() => {
             const r = await api.taskOutput(C.name, id);
             if (cur !== C || !r?.output) return;
             const pre = card.querySelector('[data-tail]');
+            const text = `${r.truncated ? '…\n' : ''}${ansi(r.output).replace(/\n$/, '')}`;
+            if (pre.textContent === text) return;
             const stick = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 24;
             pre.classList.remove('hidden');
-            pre.textContent = `${r.truncated ? '…\n' : ''}${ansi(r.output).replace(/\n$/, '')}`;
+            pre.textContent = text;
             if (stick) pre.scrollTop = pre.scrollHeight;
         } catch {} finally {
             cur.tailing.delete(id);
@@ -1106,7 +1109,7 @@ views.chat = (() => {
     };
 
     const pollTails = () => {
-        if (!C || !isLive() || document.visibilityState !== 'visible') return;
+        if (!C || C.pane.hidden || !isLive() || document.visibilityState !== 'visible') return;
         C.log.querySelectorAll(':scope > [data-bg][data-live-task]').forEach((card) => tail(card));
     };
 
@@ -1691,19 +1694,23 @@ views.chat = (() => {
         }
     };
 
+    const write = (n, text) => {
+        if (n.textContent !== text) n.textContent = text;
+    };
+
     const tick = () => {
-        if (!C) return;
+        if (!C || C.pane.hidden) return;
         const now = Date.now();
         collectTimers(C.added.takeRecords());
         for (const n of C.timers) {
-            if (n.isConnected) n.textContent = fmt.dur(now - Number(n.dataset.start));
+            if (n.isConnected) write(n, fmt.dur(now - Number(n.dataset.start)));
             else C.timers.delete(n);
         }
         const t = $('[data-turn-elapsed]');
-        if (t && C.turn.start) t.textContent = fmt.dur(now - C.turn.start);
+        if (t && C.turn.start) write(t, fmt.dur(now - C.turn.start));
         C.foot.querySelectorAll('[data-later-at]').forEach((n) => {
             const left = Number(n.dataset.laterAt) - now;
-            n.textContent = left > 0 ? `in ${fmt.dur(left)}` : 'Due';
+            write(n, left > 0 ? `in ${fmt.dur(left)}` : 'Due');
         });
     };
 
@@ -2086,7 +2093,9 @@ views.chat = (() => {
     const paintLive = () => {
         if (!C) return;
         const markup = liveHtml();
-        document.querySelectorAll('[data-p-live]').forEach((el) => paint(el, markup));
+        document.querySelectorAll('[data-p-live]').forEach((el) => {
+            if (!el.closest('[data-collapsed="true"]')) paint(el, markup);
+        });
         paintRings();
     };
 

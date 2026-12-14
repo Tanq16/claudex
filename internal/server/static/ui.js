@@ -1353,7 +1353,14 @@ const ui = {
         handle.innerHTML = '<span class="h-10 w-1 rounded-full bg-surface1 opacity-0 transition-opacity group-hover/handle:opacity-100 group-active/handle:bg-mauve group-active/handle:opacity-100"></span>';
         panel.appendChild(handle);
 
+        let hide = 0;
         const apply = (animate) => {
+            clearTimeout(hide);
+            if (!state.collapsed && panel.style.display === 'none') {
+                panel.style.display = '';
+                // Reading offsetWidth lays the panel out at width 0 first, so the expand animates.
+                if (animate) panel.offsetWidth;
+            }
             panel.style.transition = animate ? 'width .2s ease, opacity .2s ease, margin .2s ease' : 'none';
             panel.style.width = state.collapsed ? '0px' : `${state.width}px`;
             panel.style.margin = state.collapsed ? '0' : '';
@@ -1363,6 +1370,10 @@ const ui = {
             panel.inert = state.collapsed;
             panel.dataset.collapsed = String(state.collapsed);
             handle.style.display = state.collapsed ? 'none' : '';
+            if (state.collapsed) {
+                if (animate) hide = setTimeout(() => { panel.style.display = 'none'; }, 200);
+                else panel.style.display = 'none';
+            }
             ctl.onToggle?.(state.collapsed);
         };
 

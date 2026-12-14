@@ -272,7 +272,8 @@
             el.innerHTML = html;
             ui.icons(el);
         };
-        paint($('[data-p-strip]'), actionStrip(p, 'side'));
+        const shut = S.panels.details?.collapsed;
+        if (!shut) paint($('[data-p-strip]'), actionStrip(p, 'side'));
         paint($('[data-p-rail-actions]'), actionStrip(p, 'rail'));
         paint($('[data-p-bar]'), `
             ${ui.iconButton('folder-tree', { tip: 'Files', action: 'project-toggle-tree' })}
@@ -281,7 +282,7 @@
                 <span data-tip="${p.active ? 'Active' : 'Inactive'}" class="size-2 shrink-0 rounded-full ${p.active ? 'bg-green' : 'bg-overlay0'}"></span>
             </div>`);
         paint($('[data-p-bar-actions]'), ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' }));
-        paint($('[data-p-details-body]'), detailsHtml(p));
+        if (!shut) paint($('[data-p-details-body]'), detailsHtml(p));
         if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
         views.chat.paintLive();
         ui.cursor.resolveAt();
@@ -997,7 +998,10 @@
             S.panels.tree.onToggle = (c) => rail('left', tree, c);
             rail('left', tree, S.panels.tree.collapsed);
             S.panels.details = ui.sidebar(details, { key: `project.details.${S.tier}`, min: 280, max: 560, initial: S.tier === 'wide' ? 400 : 330, side: 'right', collapsed: S.tier === 'laptop' });
-            S.panels.details.onToggle = (c) => rail('right', details, c);
+            S.panels.details.onToggle = (c) => {
+                rail('right', details, c);
+                if (!c) renderSession();
+            };
             rail('right', details, S.panels.details.collapsed);
         }
         $('[data-p-file-input]').addEventListener('change', (e) => {
