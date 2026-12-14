@@ -552,20 +552,20 @@ views.chat = (() => {
         C.added.disconnect();
         C.added.observe(C.log, { childList: true, subtree: true });
         applySnapshot(C.snap);
-        const rest = [...built.children];
+        const rows = [...built.children];
         const s = C.scroller;
-        while (rest.length) {
-            const batch = [];
-            for (let n = 0; rest.length && n < 400;) {
-                batch.unshift(rest.pop());
-                n += batch[0].getElementsByTagName('*').length + 1;
-            }
-            const fromEnd = s.scrollHeight - s.scrollTop;
-            C.log.prepend(...batch);
-            s.scrollTop = s.scrollHeight - fromEnd;
-            batch.forEach((li) => md.mermaid(li));
+        let first = rows.length;
+        while (first && s.clientHeight && s.scrollHeight <= s.clientHeight) C.log.prepend(rows[--first]);
+        s.scrollTop = s.scrollHeight;
+        rows.slice(first).forEach((li) => md.mermaid(li));
+        if (first) {
             await frame();
             if (cur !== C) return;
+            const rest = rows.slice(0, first);
+            const fromEnd = s.scrollHeight - s.scrollTop;
+            C.log.prepend(...rest);
+            s.scrollTop = s.scrollHeight - fromEnd;
+            rest.forEach((li) => md.mermaid(li));
         }
         if (C.kept != null && C.pane.checkVisibility()) {
             s.scrollTop = C.kept;
