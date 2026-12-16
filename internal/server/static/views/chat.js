@@ -2021,13 +2021,12 @@ views.chat = (() => {
         const snap = C.snap;
         const state = snap?.state;
         let left = '';
-        let label = '';
         if (state === 'requires_action') {
             left = `${ui.dot('yellow', { pulse: true })}<span class="text-yellow">Waiting for approval</span>`;
         } else if (state === 'running') {
             if (!C.turn.start) C.turn.start = Date.now();
-            label = snap.status === 'compacting' ? 'Compacting' : C.activity || 'Working';
-            left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span data-status-label class="min-w-0 truncate text-subtext0"></span>
+            const label = snap.status === 'compacting' ? 'Compacting' : C.activity || 'Working';
+            left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span class="min-w-0 truncate text-subtext0">${ui.esc(label)}</span>
                 <span data-turn-elapsed class="shrink-0 text-overlay1 tabular-nums"></span>
                 <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-icon="arrow-down" class="size-3"></i><span></span></span>`;
         } else if (state === 'starting') {
@@ -2041,8 +2040,7 @@ views.chat = (() => {
         }).join('');
         const status = left ? `<span class="flex h-7 min-w-0 items-center gap-2 rounded-full bg-surface0 px-3">${left}</span>` : '';
         const html = status + (pills ? `<span class="ml-auto flex shrink-0 items-center gap-1.5">${pills}</span>` : '');
-        const labelEl = paint('[data-chat-status]', html)?.querySelector('[data-status-label]');
-        if (labelEl) write(labelEl, label);
+        paint('[data-chat-status]', html);
         if (C.log.hasAttribute('data-status') !== !!html) {
             C.log.toggleAttribute('data-status', !!html);
             if (html && C.stick) scrollDown();
@@ -2433,6 +2431,17 @@ views.chat = (() => {
         state: (name) => stateOf(name) || null,
         focus() {
             if (C && !C.input.disabled) C.input.focus();
+        },
+        findIn() {
+            if (!C) return null;
+            const cur = C;
+            return {
+                watch: cur.scroller,
+                pdf: () => false,
+                relevant: (n) => n === cur.scroller || n === cur.log || !!n?.closest('.chat-reply, .user-md'),
+                scroller: () => cur.scroller,
+                roots: () => cur.log.querySelectorAll(':scope > li[data-msg] > article, :scope > li[data-user] .user-md'),
+            };
         },
     };
 })();
