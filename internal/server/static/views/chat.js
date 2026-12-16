@@ -175,7 +175,7 @@ views.chat = (() => {
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
                 <div data-chat-status class="peer pointer-events-none absolute inset-x-0 bottom-full z-10 mb-2 flex items-center gap-2 text-xs *:pointer-events-auto"></div>
-                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]">${ui.iconButton('arrow-down', { tip: 'Jump to latest', variant: 'secondary', action: 'chat-jump' })}</span>
+                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]">${ui.button('Latest', { icon: 'arrow-down', variant: 'primary', size: 'sm', action: 'chat-jump' })}</span>
                 <div data-chat-banner class="mb-2 empty:hidden"></div>
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
