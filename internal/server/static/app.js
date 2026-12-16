@@ -1,5 +1,5 @@
 const views = {};
-const CONCEALED = ['pointer-events-none', '[content-visibility:hidden]'];
+const CONCEALED = ['pointer-events-none', '[content-visibility:hidden]', '[&_*]:[animation-play-state:paused]!'];
 
 const store = {
     state: null,
