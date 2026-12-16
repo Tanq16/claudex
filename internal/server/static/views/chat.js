@@ -106,11 +106,36 @@ views.chat = (() => {
     const paint = (target, html) => {
         const el = typeof target === 'string' ? $(target) : target;
         if (!el || el._html === html) return el;
+        const hovered = ui.cursor.on && el.matches(':hover');
         el._html = html;
         el.innerHTML = html;
         ui.icons(el);
-        resolveCursor();
+        if (hovered) resolveCursor();
         return el;
+    };
+
+    const morphChildren = (a, b) => a.childNodes.length === b.childNodes.length && [...a.childNodes].every((n, i) => morph(n, b.childNodes[i]));
+
+    const morph = (a, b) => {
+        if (a.nodeName !== b.nodeName) return false;
+        if (a.nodeType === Node.TEXT_NODE) {
+            if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
+            return true;
+        }
+        if (a.nodeType === Node.ELEMENT_NODE) {
+            for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+            for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+        }
+        return morphChildren(a, b);
+    };
+
+    const patch = (el, html) => {
+        if (el._html === html) return;
+        const t = document.createElement('template');
+        t.innerHTML = html;
+        ui.icons(t.content);
+        if (!morphChildren(el, t.content)) return paint(el, html);
+        el._html = html;
     };
 
     let resolving = 0;
@@ -144,7 +169,7 @@ views.chat = (() => {
     });
 
     const html = () => `
-        <div data-chat-scroller data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-4">
+        <div data-chat-scroller data-scroll="lane" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4">
             <ol data-chat-log data-column class="mx-auto flex w-full flex-col gap-4 py-4 transition-[max-width] duration-300 ease-out data-status:pb-13 ${column.cls()}"></ol>
         </div>
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
@@ -155,7 +180,7 @@ views.chat = (() => {
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
-                    <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" spellcheck="false" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
+                    <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
                     <div class="flex items-center gap-1.5 pt-2">
                         <span data-chat-model class="min-w-0"></span>
                         <span data-chat-effort></span>
@@ -168,6 +193,7 @@ views.chat = (() => {
         </footer>`;
 
     const reveal = (t) => {
+        if (ui.caret.field === t) return;
         const cs = getComputedStyle(t);
         const p = ui.caret.measure(t);
         const line = parseFloat(cs.lineHeight) || p.h;
@@ -2021,12 +2047,13 @@ views.chat = (() => {
         const snap = C.snap;
         const state = snap?.state;
         let left = '';
+        let label = '';
         if (state === 'requires_action') {
             left = `${ui.dot('yellow', { pulse: true })}<span class="text-yellow">Waiting for approval</span>`;
         } else if (state === 'running') {
             if (!C.turn.start) C.turn.start = Date.now();
-            const label = snap.status === 'compacting' ? 'Compacting' : C.activity || 'Working';
-            left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span class="min-w-0 truncate text-subtext0">${ui.esc(label)}</span>
+            label = snap.status === 'compacting' ? 'Compacting' : C.activity || 'Working';
+            left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span data-status-label class="min-w-0 truncate text-subtext0"></span>
                 <span data-turn-elapsed class="shrink-0 text-overlay1 tabular-nums"></span>
                 <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-icon="arrow-down" class="size-3"></i><span></span></span>`;
         } else if (state === 'starting') {
@@ -2040,7 +2067,8 @@ views.chat = (() => {
         }).join('');
         const status = left ? `<span class="flex h-7 min-w-0 items-center gap-2 rounded-full bg-surface0 px-3">${left}</span>` : '';
         const html = status + (pills ? `<span class="ml-auto flex shrink-0 items-center gap-1.5">${pills}</span>` : '');
-        paint('[data-chat-status]', html);
+        const labelEl = paint('[data-chat-status]', html)?.querySelector('[data-status-label]');
+        if (labelEl) write(labelEl, label);
         if (C.log.hasAttribute('data-status') !== !!html) {
             C.log.toggleAttribute('data-status', !!html);
             if (html && C.stick) scrollDown();
@@ -2131,7 +2159,7 @@ views.chat = (() => {
         if (!C) return;
         const markup = liveHtml();
         document.querySelectorAll('[data-p-live]').forEach((el) => {
-            if (!el.closest('[data-collapsed="true"]')) paint(el, markup);
+            if (!el.closest('[data-collapsed="true"]')) patch(el, markup);
         });
         paintRings();
     };
