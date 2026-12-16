@@ -1187,9 +1187,17 @@ const ui = {
             if (root.matches?.(sel)) fn(root);
             root.querySelectorAll?.(sel).forEach(fn);
         });
+        const release = (el) => (typeof el._scrollbar === 'function' ? el._scrollbar() : ui.scrollSeen.unobserve(el));
+        const detach = (root) => {
+            if (root.matches('[data-scroll]')) release(root);
+            root.querySelectorAll('[data-scroll]').forEach(release);
+        };
         attach(document.body);
         new MutationObserver((records) => {
-            for (const r of records) r.addedNodes.forEach((n) => n.nodeType === 1 && n.isConnected && attach(n));
+            for (const r of records) {
+                r.addedNodes.forEach((n) => n.nodeType === 1 && n.isConnected && attach(n));
+                r.removedNodes.forEach((n) => n.nodeType === 1 && !n.isConnected && detach(n));
+            }
         }).observe(document.body, { childList: true, subtree: true });
     },
 
@@ -1309,20 +1317,33 @@ const ui = {
         };
         let touched = 0;
         const touch = () => { touched = performance.now(); };
-        el.addEventListener('wheel', touch, { passive: true });
-        el.addEventListener('touchmove', touch, { passive: true });
-        el.addEventListener('touchend', touch, { passive: true });
-        el.addEventListener('keydown', touch);
-        el.addEventListener('scroll', () => (dragging || performance.now() - Math.max(touched, ui.keyedAt) < 1000 ? show() : queue()), { passive: true });
-        el.addEventListener('pointerenter', show);
+        const off = new AbortController();
+        const quiet = { passive: true, signal: off.signal };
+        el.addEventListener('wheel', touch, quiet);
+        el.addEventListener('touchmove', touch, quiet);
+        el.addEventListener('touchend', touch, quiet);
+        el.addEventListener('keydown', touch, { signal: off.signal });
+        el.addEventListener('scroll', () => (dragging || performance.now() - Math.max(touched, ui.keyedAt) < 1000 ? show() : queue()), quiet);
+        el.addEventListener('pointerenter', show, { signal: off.signal });
         el.addEventListener('pointermove', (e) => {
             const r = el.getBoundingClientRect();
             if (r.right - e.clientX < 16 || r.bottom - e.clientY < 16) show();
-        });
+        }, { signal: off.signal });
         const resized = new ResizeObserver(() => place());
         resized.observe(el);
         if (cue) resized.observe(host);
-        new MutationObserver(queue).observe(el, { childList: true, subtree: true });
+        const mutated = new MutationObserver(queue);
+        mutated.observe(el, { childList: true, subtree: true });
+        el._scrollbar = () => {
+            off.abort();
+            resized.disconnect();
+            mutated.disconnect();
+            cancelAnimationFrame(queued);
+            clearTimeout(hideTimer);
+            ty.remove();
+            tx.remove();
+            delete el._scrollbar;
+        };
 
         const drag = (t, vertical) => {
             t.addEventListener('pointerdown', (e) => {
