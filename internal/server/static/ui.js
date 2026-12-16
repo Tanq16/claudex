@@ -1469,7 +1469,7 @@ Object.assign(ui, {
         last: 0,
         frame: 0,
         masked: false,
-        drawn: (() => { try { return localStorage.getItem('claudex.pointer') !== 'native'; } catch { return true; } })(),
+        drawn: (() => { try { return localStorage.getItem('claudex.pointer') === 'drawn'; } catch { return false; } })(),
         fine: matchMedia('(pointer: fine) and (hover: hover)'),
         calm: matchMedia('(prefers-reduced-motion: reduce)'),
         hiddenCls: ['cursor-none!', '[&_*]:cursor-none!'],
