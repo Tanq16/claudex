@@ -24,7 +24,7 @@ ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arro
   bell book-marked book-open bot braces brain brush-cleaning cable calendar calendar-clock \
   calendar-days check check-check chevron-down chevron-left chevron-right chevron-up chevrons-down-up chevrons-up-down circle \
   circle-alert circle-check circle-dashed circle-dot circle-help circle-minus circle-stop circle-x clipboard-check clipboard-copy \
-  clock cloud-download cloud-off cloud-upload code command copy corner-down-right download ellipsis eraser \
+  clock cloud-download cloud-off cloud-upload code copy corner-down-right download ellipsis eraser \
   external-link eye eye-off file file-box file-braces file-code file-cog file-image file-json \
   file-pen-line file-plus file-search file-text file-warning file-x-2 file-x-corner fold-horizontal folder folder-down \
   folder-git-2 folder-lock folder-open folder-plus folder-root folder-search folder-tree folder-x folders gauge \

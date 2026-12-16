@@ -19,7 +19,6 @@ const app = {
         ui.initScrollObserver();
         ui.cursor.init();
         ui.caret.init();
-        shortcuts.init();
         const files = (e) => e.dataTransfer?.types.includes('Files');
         window.addEventListener('dragenter', (e) => {
             if (files(e)) ui.cursor.show(false);
@@ -413,33 +412,6 @@ ui.on('reader-fit', () => {
 });
 ui.on('reader-open', () => reader.host && window.open(reader.host.src, '_blank', 'noopener'));
 ui.on('reader-close', () => viewer.current?.close());
-
-const shortcuts = {
-    list: [
-        { keys: ['/'], label: 'Focus the composer', page: 'project', match: (e) => e.code === 'Slash' && !e.shiftKey && !e.altKey, run: () => views.project.compose() },
-        { keys: ['?'], label: 'Show keyboard shortcuts', match: (e) => e.code === 'Slash' && e.shiftKey && !e.altKey, run: () => shortcuts.open() },
-        { keys: ['alt', 'K'], label: 'Find a file or folder', page: 'project', typing: true, match: (e) => e.code === 'KeyK' && e.altKey && !e.shiftKey, run: () => ui.actions['project-find']() },
-    ],
-    alt: /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌥' : 'Alt',
-
-    open() {
-        const rows = shortcuts.list.map((s) => `<li class="flex h-10 items-center justify-between gap-4 px-1 text-sm text-subtext0"><span>${ui.esc(s.label)}</span><span class="flex shrink-0 gap-1">${ui.kbd(s.keys.map((k) => (k === 'alt' ? shortcuts.alt : k)))}</span></li>`).join('');
-        ui.modal.open({ title: 'Keyboard shortcuts', icon: 'command', size: 'sm', body: `<ul class="flex flex-col pb-2">${rows}</ul>` });
-    },
-
-    init() {
-        document.addEventListener('keydown', (e) => {
-            if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || !app.me) return;
-            const s = shortcuts.list.find((x) => x.match(e));
-            if (!s || (s.page && s.page !== app.current)) return;
-            if (!s.typing && e.target.matches?.(TEXT_FIELD)) return;
-            if (ui.modal.stack.length || ui.popover.current || viewer.current) return;
-            e.preventDefault();
-            s.run();
-        });
-    },
-};
-ui.on('app-shortcuts', () => shortcuts.open());
 
 const fmt = {
     tokens(n) {

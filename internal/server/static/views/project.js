@@ -966,11 +966,8 @@
                         </header>
                         <div data-p-strip class="min-w-64 shrink-0 pr-11 pb-3 pl-3 text-center leading-none text-balance *:m-0.5 *:align-middle"></div>
                         <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>
-                        <footer class="min-w-64 shrink-0 px-3 pb-3">
-                            <button type="button" data-action="app-shortcuts" class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 hover:text-text ${ui.cls.focus}"><i data-icon="command" class="size-4 shrink-0"></i><span class="min-w-0 flex-1">Show shortcuts</span></button>
-                        </footer>
                     </aside>
-                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div><div class="mt-auto pb-2 md:pb-3">${ui.iconButton('command', { tip: 'Keyboard shortcuts', action: 'app-shortcuts' })}</div>`)}`}
+                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
                 <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/10 pb-10 [animation:fade-in_.12s_ease-out]">
@@ -1601,12 +1598,6 @@
     };
 
     views.project = {
-        compose() {
-            if (!S) return;
-            if (S.pane !== 'chat') showPane('chat');
-            views.chat.focus();
-        },
-
         mount(el, params) {
             const prev = shelved;
             shelved = null;
