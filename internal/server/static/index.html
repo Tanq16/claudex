@@ -46,6 +46,9 @@
       * { scrollbar-width: none; }
       *::-webkit-scrollbar { display: none; }
       ::selection { background: color-mix(in oklab, var(--ctp-mauve) 35%, transparent); color: var(--ctp-text); }
+      ::highlight(find) { background-color: var(--ctp-surface2); color: var(--ctp-text); }
+      ::highlight(find-current) { background-color: color-mix(in oklab, var(--ctp-mauve) 50%, transparent); color: var(--ctp-text); }
+      .pdfViewer .textLayer .highlight { --highlight-bg-color: color-mix(in oklab, var(--ctp-overlay2) 35%, transparent); --highlight-selected-bg-color: color-mix(in oklab, var(--ctp-mauve) 50%, transparent); }
       input:-webkit-autofill { -webkit-text-fill-color: var(--ctp-text); box-shadow: 0 0 0 100px var(--ctp-surface0) inset; caret-color: var(--ctp-text); }
       [data-busy], [data-busy] * { cursor: wait; }
 
