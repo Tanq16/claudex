@@ -217,6 +217,7 @@
                 term.frame.dataset.docked = '';
                 term.controls();
                 if (term.alive) term.xterm.focus();
+                else [...term.frame.querySelectorAll('[data-term-controls] button'), ...root.querySelectorAll('[data-term-controls] button')].find((b) => b.checkVisibility({ opacityProperty: true }))?.focus();
             })();
         },
 

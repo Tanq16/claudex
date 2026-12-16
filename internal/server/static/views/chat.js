@@ -2457,5 +2457,8 @@ views.chat = (() => {
             pollTails();
         },
         state: (name) => stateOf(name) || null,
+        focus() {
+            if (C && !C.input.disabled) C.input.focus();
+        },
     };
 })();
