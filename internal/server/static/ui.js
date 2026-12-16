@@ -1300,13 +1300,20 @@ const ui = {
             clearTimeout(hideTimer);
             hideTimer = setTimeout(hide, 900);
         };
+        let queued = 0;
+        const queue = () => {
+            queued ||= requestAnimationFrame(() => {
+                queued = 0;
+                place();
+            });
+        };
         let touched = 0;
         const touch = () => { touched = performance.now(); };
         el.addEventListener('wheel', touch, { passive: true });
         el.addEventListener('touchmove', touch, { passive: true });
         el.addEventListener('touchend', touch, { passive: true });
         el.addEventListener('keydown', touch);
-        el.addEventListener('scroll', () => (dragging || performance.now() - Math.max(touched, ui.keyedAt) < 1000 ? show() : place()), { passive: true });
+        el.addEventListener('scroll', () => (dragging || performance.now() - Math.max(touched, ui.keyedAt) < 1000 ? show() : queue()), { passive: true });
         el.addEventListener('pointerenter', show);
         el.addEventListener('pointermove', (e) => {
             const r = el.getBoundingClientRect();
@@ -1315,7 +1322,7 @@ const ui = {
         const resized = new ResizeObserver(() => place());
         resized.observe(el);
         if (cue) resized.observe(host);
-        new MutationObserver(() => place()).observe(el, { childList: true, subtree: true });
+        new MutationObserver(queue).observe(el, { childList: true, subtree: true });
 
         const drag = (t, vertical) => {
             t.addEventListener('pointerdown', (e) => {
@@ -1457,6 +1464,7 @@ Object.assign(ui, {
         held: null,
         selecting: false,
         prose: null,
+        hit: { x: NaN, y: NaN },
         lineHeight: 20,
         pressed: false,
         glideUntil: 0,
@@ -1696,6 +1704,7 @@ Object.assign(ui, {
 
         textAt() {
             const c = ui.cursor;
+            c.hit = { x: c.x, y: c.y };
             const p = document.caretPositionFromPoint?.(c.x, c.y);
             const r = p ? null : document.caretRangeFromPoint?.(c.x, c.y);
             const node = p ? p.offsetNode : r?.startContainer;
@@ -1773,7 +1782,7 @@ Object.assign(ui, {
             c.frame = 0;
             const dt = c.last ? Math.min(64, now - c.last) : 16;
             c.last = now;
-            if (c.prose && !c.selecting && !c.scrolling) {
+            if (c.prose && !c.selecting && !c.scrolling && (c.x !== c.hit.x || c.y !== c.hit.y)) {
                 const t = c.textAt();
                 c.enter(t ? 'text' : 'dot', t);
             }
@@ -1816,11 +1825,13 @@ Object.assign(ui, {
         field: null,
         jump: false,
         follow: false,
+        animating: false,
         frame: 0,
         at: { x: 0, y: 0 },
         watch: null,
         drawable: 'input:not([type]), input[type=text], input[type=password], input[type=search], input[type=email], input[type=url], input[type=tel], textarea:not(.xterm-helper-textarea)',
         moves: new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']),
+        modifiers: new Set(['Shift', 'Meta', 'Control', 'Alt', 'AltGraph', 'CapsLock', 'Fn']),
         copied: ['boxSizing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'fontVariantNumeric', 'fontFeatureSettings', 'fontKerning', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent', 'textAlign', 'tabSize'],
 
         init() {
@@ -1849,6 +1860,7 @@ Object.assign(ui, {
                 k.request();
             }, true);
             document.addEventListener('keydown', (e) => {
+                if (k.modifiers.has(e.key)) return;
                 if (e.target === k.field && k.moves.has(e.key)) k.follow = true;
                 k.request();
             }, true);
@@ -1857,7 +1869,9 @@ Object.assign(ui, {
                 if (e.target === document || e.target.contains(k.field)) k.request();
             }, { capture: true, passive: true });
             const moving = (e) => {
-                if (e.target.contains(k.field)) k.request();
+                if (!e.target.contains(k.field)) return;
+                k.animating = true;
+                k.request();
             };
             document.addEventListener('animationstart', moving, true);
             document.addEventListener('transitionrun', moving, true);
@@ -1873,6 +1887,7 @@ Object.assign(ui, {
             if (k.field) {
                 k.field.style.caretColor = 'transparent';
                 k.jump = true;
+                k.animating = true;
                 for (let n = k.field.parentElement; n && n !== document.body; n = n.parentElement) k.watch.observe(n);
             }
             k.request();
@@ -1944,7 +1959,8 @@ Object.assign(ui, {
             k.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
             k.el.style.opacity = seen ? '1' : '0';
             k.jump = false;
-            if (document.getAnimations().some((a) => a.playState === 'running' && a.effect?.target?.contains(f) && a.effect.getComputedTiming().endTime !== Infinity)) k.request();
+            k.animating &&= document.getAnimations().some((a) => a.playState === 'running' && a.effect?.target?.contains(f) && a.effect.getComputedTiming().endTime !== Infinity);
+            if (k.animating) k.request();
         },
     },
 });
