@@ -2432,16 +2432,5 @@ views.chat = (() => {
         focus() {
             if (C && !C.input.disabled) C.input.focus();
         },
-        findIn() {
-            if (!C) return null;
-            const cur = C;
-            return {
-                watch: cur.scroller,
-                pdf: () => false,
-                relevant: (n) => n === cur.scroller || n === cur.log || !!n?.closest('.chat-reply, .user-md'),
-                scroller: () => cur.scroller,
-                roots: () => cur.log.querySelectorAll(':scope > li[data-msg] > article, :scope > li[data-user] .user-md'),
-            };
-        },
     };
 })();

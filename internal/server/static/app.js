@@ -282,19 +282,6 @@ const reader = {
     observer: null,
     host: null,
     full: false,
-    bus: null,
-    onFind: null,
-    query: '',
-
-    find(query, again = false, back = false) {
-        reader.query = query;
-        reader.bus?.dispatch('find', { source: reader, type: again ? 'again' : '', query, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: back, matchDiacritics: false });
-    },
-
-    findClose() {
-        reader.query = '';
-        reader.bus?.dispatch('findbarclose', { source: reader });
-    },
 
     load() {
         reader.modules ||= (async () => {
@@ -326,18 +313,13 @@ const reader = {
             if (seq !== reader.seq) return;
             const eventBus = new viewer.EventBus();
             const linkService = new viewer.PDFLinkService({ eventBus, externalLinkTarget: viewer.LinkTarget.BLANK, externalLinkRel: 'noopener noreferrer' });
-            const findController = new viewer.PDFFindController({ linkService, eventBus });
-            const pdfViewer = new viewer.PDFViewer({ container, viewer: container.firstElementChild, eventBus, linkService, findController, removePageBorders: true, annotationEditorMode: lib.AnnotationEditorType.DISABLE });
+            const pdfViewer = new viewer.PDFViewer({ container, viewer: container.firstElementChild, eventBus, linkService, removePageBorders: true, annotationEditorMode: lib.AnnotationEditorType.DISABLE });
             linkService.setViewer(pdfViewer);
-            reader.bus = eventBus;
-            eventBus.on('updatefindmatchescount', ({ matchesCount }) => reader.onFind?.(matchesCount));
-            eventBus.on('updatefindcontrolstate', ({ matchesCount, state }) => reader.onFind?.(matchesCount, state));
             eventBus.on('pagesinit', () => {
                 pdfViewer.currentScaleValue = ui.media.mobile() ? 'page-width' : 'auto';
                 container.scrollTop = 0;
                 if (start > 1) pdfViewer.currentPageNumber = start;
                 loading.hidden = true;
-                if (reader.onFind && reader.query) reader.find(reader.query);
             });
             eventBus.on('pagechanging', ({ pageNumber }) => { if (document.activeElement !== page) page.value = String(pageNumber); });
             eventBus.on('scalechanging', ({ presetValue }) => reader.renderFit(root, presetValue));
@@ -422,7 +404,6 @@ const reader = {
         reader.task?.destroy();
         reader.task = null;
         reader.host = null;
-        reader.bus = null;
     },
 };
 ui.on('reader-zoom-in', () => reader.view?.increaseScale());
@@ -437,8 +418,7 @@ const shortcuts = {
     list: [
         { keys: ['/'], label: 'Focus the composer', page: 'project', match: (e) => e.code === 'Slash' && !e.shiftKey && !e.altKey, run: () => views.project.compose() },
         { keys: ['?'], label: 'Show keyboard shortcuts', match: (e) => e.code === 'Slash' && e.shiftKey && !e.altKey, run: () => shortcuts.open() },
-        { keys: ['alt', 'K'], label: 'Find a file or folder', page: 'project', match: (e) => e.code === 'KeyK' && e.altKey && !e.shiftKey, run: () => ui.actions['project-find']() },
-        { keys: ['alt', 'F'], label: 'Find in the open pane', page: 'project', typing: true, match: (e) => e.code === 'KeyF' && e.altKey && !e.shiftKey, run: () => views.project.find() },
+        { keys: ['alt', 'K'], label: 'Find a file or folder', page: 'project', typing: true, match: (e) => e.code === 'KeyK' && e.altKey && !e.shiftKey, run: () => ui.actions['project-find']() },
     ],
     alt: /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌥' : 'Alt',
 
