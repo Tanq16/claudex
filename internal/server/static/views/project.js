@@ -97,18 +97,13 @@
             if (!body) return;
             const tbody = body.querySelector('tbody');
             let shown = 0;
-            const more = (n) => {
-                tbody.insertAdjacentHTML('beforeend', t.data.slice(shown, shown + n).map((r) => csv.row(r, t)).join(''));
-                shown += n;
-                if (shown >= t.data.length) io.disconnect();
-            };
             const io = new IntersectionObserver(([e]) => {
-                if (e.isIntersecting) more(csv.page);
+                if (!e.isIntersecting) return;
+                tbody.insertAdjacentHTML('beforeend', t.data.slice(shown, shown + csv.page).map((r) => csv.row(r, t)).join(''));
+                shown += csv.page;
+                if (shown >= t.data.length) io.disconnect();
             }, { root: body, rootMargin: '0px 0px 600px 0px' });
             io.observe(body.querySelector('[data-csv-end]'));
-            body.csvAll = () => {
-                if (shown < t.data.length) more(t.data.length - shown);
-            };
         },
     };
 
@@ -915,7 +910,6 @@
         if (which === 'file' && S.stale != null) renderViewer(S.stale);
         if (which === 'file' && S.file?.kind === 'pdf' && !reader.full && reader.host?.root !== S.el && $('[data-p-content] [data-reader-container]')) reader.open(S.el, S.file.url, S.file.path);
         renderPaneSwitch();
-        if (from !== which) finder.retarget();
     };
 
     const mountCenter = () => {
@@ -963,7 +957,7 @@
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
                         <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
                     </aside>
-                    <section data-p-center class="relative flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-14 data-rail-right:mr-14">${centerHtml()}</section>
+                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-14 data-rail-right:mr-14">${centerHtml()}</section>
                     ${mobile ? '' : `
                     <aside data-p-details aria-label="Session details" class="ml-4 flex flex-col rounded-3xl bg-mantle">
                         <header class="flex h-14 min-w-64 shrink-0 items-center gap-1 pr-2 pl-3 md:h-16">
@@ -972,11 +966,8 @@
                         </header>
                         <div data-p-strip class="min-w-64 shrink-0 pr-11 pb-3 pl-3 text-center leading-none text-balance *:m-0.5 *:align-middle"></div>
                         <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>
-                        <footer class="min-w-64 shrink-0 px-3 pb-3">
-                            <button type="button" data-action="app-shortcuts" class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 hover:text-text ${ui.cls.focus}"><i data-icon="command" class="size-4 shrink-0"></i><span class="min-w-0 flex-1">Show shortcuts</span></button>
-                        </footer>
                     </aside>
-                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div><div class="mt-auto pb-2 md:pb-3">${ui.iconButton('command', { tip: 'Keyboard shortcuts', action: 'app-shortcuts' })}</div>`)}`}
+                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
                 <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/10 pb-10 [animation:fade-in_.12s_ease-out]">
@@ -986,7 +977,6 @@
     };
 
     const render = () => {
-        finder.close();
         views.chat.unmount(true);
         S.tier = tierOf();
         S.panels = {};
@@ -1189,244 +1179,6 @@
 
     const onKey = (e) => {
         if (e.key === 'Escape' && S.drawer && !ui.modal.stack.length) setDrawer(false);
-    };
-
-    const FIND_MAX = 5000;
-
-    const finder = {
-        el: null,
-        input: null,
-        target: null,
-        ranges: [],
-        at: -1,
-        watch: null,
-        frame: 0,
-        jump: false,
-        pdf: false,
-        back: null,
-
-        searchable() {
-            if (S.pane === 'chat') return true;
-            const f = S.file;
-            return !!f && !f.error && ['markdown', 'code', 'pdf'].includes(f.kind);
-        },
-
-        targetOf() {
-            if (S.pane === 'chat') return views.chat.findIn();
-            const content = $('[data-p-content]');
-            return content && {
-                watch: content,
-                pdf: () => S.file?.kind === 'pdf' && !S.file.error,
-                scroller: () => content.querySelector('[data-p-scroller]'),
-                roots: () => {
-                    const table = content.querySelector('[data-csv-body]');
-                    if (table) {
-                        table.csvAll();
-                        return table.querySelectorAll('th > span, td > span');
-                    }
-                    return content.querySelector('[data-p-markdown]')?.children || content.querySelectorAll('[data-code] code > span');
-                },
-            };
-        },
-
-        open() {
-            if (!finder.searchable()) return ui.toast('Nothing to search in this preview', { icon: 'search-x' });
-            const t = finder.targetOf();
-            if (!t) return;
-            if (!finder.el) {
-                finder.back = document.activeElement;
-                $('[data-p-center]').insertAdjacentHTML('beforeend', `
-                    <div data-p-find role="search" class="absolute top-3 right-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] items-center gap-0.5 rounded-full bg-surface0 py-1 pr-1 pl-4 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-[pane=file]:top-15 [animation:pop-in_.12s_ease-out]">
-                        <i data-icon="search" class="size-4 shrink-0 text-overlay1"></i>
-                        <input type="search" name="find" spellcheck="false" autocomplete="off" aria-label="Find" class="min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-text placeholder:text-overlay0 outline-none pointer-coarse:text-[16px] [&::-webkit-search-cancel-button]:appearance-none">
-                        <span data-p-find-count class="shrink-0 px-1 text-xs whitespace-nowrap text-overlay1 tabular-nums"></span>
-                        ${ui.iconButton('chevron-up', { tip: 'Previous match', size: 'sm', variant: 'inset', action: 'project-find-prev' })}
-                        ${ui.iconButton('chevron-down', { tip: 'Next match', size: 'sm', variant: 'inset', action: 'project-find-next' })}
-                        ${ui.iconButton('x', { tip: 'Close', size: 'sm', variant: 'inset', action: 'project-find-close' })}
-                    </div>`);
-                finder.el = $('[data-p-find]');
-                finder.input = finder.el.querySelector('input');
-                ui.icons(finder.el);
-                finder.input.addEventListener('input', () => finder.soon(true));
-                finder.input.addEventListener('keydown', (e) => {
-                    if (e.key === 'Escape') {
-                        e.preventDefault();
-                        finder.close();
-                    } else if (e.key === 'Enter') {
-                        e.preventDefault();
-                        finder.step(e.shiftKey ? -1 : 1);
-                    }
-                });
-            }
-            finder.bind(t);
-            finder.input.focus();
-            finder.input.select();
-        },
-
-        bind(t) {
-            finder.unbind();
-            finder.target = t;
-            finder.el.dataset.pane = S.pane;
-            finder.input.placeholder = S.pane === 'chat' ? 'Find in chat' : 'Find in file';
-            finder.watch = new MutationObserver((records) => {
-                if (t.pdf() ? finder.pdf : t.relevant && !records.some((r) => t.relevant(r.target.nodeType === Node.ELEMENT_NODE ? r.target : r.target.parentElement))) return;
-                finder.soon(false);
-            });
-            finder.watch.observe(t.watch, { childList: true, subtree: true, characterData: true });
-            finder.run(true);
-        },
-
-        unbind() {
-            finder.watch?.disconnect();
-            finder.watch = null;
-            finder.pdf = false;
-            finder.unpdf();
-            finder.ranges = [];
-            finder.at = -1;
-            CSS.highlights?.delete('find');
-            CSS.highlights?.delete('find-current');
-        },
-
-        unpdf() {
-            if (!reader.onFind) return;
-            reader.onFind = null;
-            reader.findClose();
-        },
-
-        retarget() {
-            if (!finder.el) return;
-            const t = finder.searchable() && finder.targetOf();
-            if (t) finder.bind(t);
-            else finder.close();
-        },
-
-        soon(jump) {
-            finder.jump ||= jump;
-            if (finder.frame) return;
-            finder.frame = requestAnimationFrame(() => {
-                finder.frame = 0;
-                const j = finder.jump;
-                finder.jump = false;
-                if (finder.el) finder.run(j);
-            });
-        },
-
-        count(text) {
-            finder.el.querySelector('[data-p-find-count]').textContent = text;
-        },
-
-        run(jump) {
-            const t = finder.target;
-            const q = finder.input.value;
-            finder.pdf = t.pdf();
-            if (finder.pdf) {
-                finder.ranges = [];
-                finder.paint();
-                finder.count('');
-                reader.onFind = ({ current, total }, state) => finder.el && finder.count(total ? `${current}/${total}` : state === 1 && finder.input.value ? 'No results' : '');
-                if (q) reader.find(q);
-                else reader.findClose();
-                return;
-            }
-            finder.unpdf();
-            const sc = t.scroller();
-            const from = finder.ranges[finder.at]?.getBoundingClientRect().top ?? sc?.getBoundingClientRect().top ?? 0;
-            const ranges = [];
-            const needle = q.toLowerCase();
-            if (needle) {
-                for (const root of t.roots()) {
-                    const nodes = [];
-                    let text = '';
-                    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-                    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-                        if (!n.data) continue;
-                        nodes.push([n, text.length]);
-                        text += n.data;
-                    }
-                    const low = text.toLowerCase();
-                    const hay = low.length === text.length ? low : text;
-                    let k = 0;
-                    for (let i = hay.indexOf(needle); i >= 0 && ranges.length < FIND_MAX; i = hay.indexOf(needle, i + needle.length)) {
-                        while (k + 1 < nodes.length && nodes[k + 1][1] <= i) k++;
-                        let j = k;
-                        while (j + 1 < nodes.length && nodes[j + 1][1] < i + needle.length) j++;
-                        const r = new Range();
-                        r.setStart(nodes[k][0], i - nodes[k][1]);
-                        r.setEnd(nodes[j][0], i + needle.length - nodes[j][1]);
-                        ranges.push(r);
-                    }
-                    if (ranges.length >= FIND_MAX) break;
-                }
-            }
-            finder.ranges = ranges;
-            if (jump || finder.at < 0) finder.at = ranges.length ? finder.nearest(from) : -1;
-            else finder.at = Math.min(finder.at, ranges.length - 1);
-            finder.paint();
-            if (jump) finder.bring();
-        },
-
-        nearest(from) {
-            const r = finder.ranges;
-            let lo = 0;
-            let hi = r.length;
-            while (lo < hi) {
-                const mid = (lo + hi) >> 1;
-                if (r[mid].getBoundingClientRect().top < from - 1) lo = mid + 1;
-                else hi = mid;
-            }
-            return lo < r.length ? lo : 0;
-        },
-
-        step(d) {
-            const t = finder.target;
-            if (!t) return;
-            if (t.pdf()) {
-                if (finder.input.value) reader.find(finder.input.value, true, d < 0);
-                return;
-            }
-            const n = finder.ranges.length;
-            if (!n) return;
-            finder.at = (finder.at + d + n) % n;
-            finder.paint();
-            finder.bring();
-        },
-
-        paint() {
-            const n = finder.ranges.length;
-            if (window.Highlight) {
-                const all = new Highlight();
-                finder.ranges.forEach((r) => all.add(r));
-                const cur = new Highlight();
-                if (n) cur.add(finder.ranges[finder.at]);
-                cur.priority = 1;
-                CSS.highlights.set('find', all);
-                CSS.highlights.set('find-current', cur);
-            }
-            if (!finder.target.pdf()) finder.count(finder.input.value ? (n ? `${finder.at + 1}/${n}${n >= FIND_MAX ? '+' : ''}` : 'No results') : '');
-        },
-
-        bring() {
-            const r = finder.ranges[finder.at];
-            const sc = finder.target.scroller();
-            if (!r || !sc) return;
-            const a = r.getBoundingClientRect();
-            const b = sc.getBoundingClientRect();
-            if (a.top < b.top + 56 || a.bottom > b.bottom - 16) sc.scrollTop += a.top - b.top - b.height / 3;
-            if (a.left < b.left || a.right > b.right) sc.scrollLeft += a.left - b.left - b.width / 3;
-        },
-
-        close() {
-            if (!finder.el) return;
-            cancelAnimationFrame(finder.frame);
-            finder.frame = 0;
-            finder.jump = false;
-            finder.unbind();
-            finder.el.remove();
-            finder.el = finder.input = finder.target = null;
-            const back = finder.back;
-            finder.back = null;
-            if (back?.isConnected && document.activeElement === document.body) back.focus({ preventScroll: true });
-        },
     };
 
     const onMedia = () => {
@@ -1821,16 +1573,12 @@
     ui.on('project-find', () => S.index && openFind());
     ui.on('project-new-file', () => S.index && openNewFile());
     ui.on('project-upload', () => $('[data-p-file-input]').click());
-    ui.on('project-find-prev', () => finder.step(-1));
-    ui.on('project-find-next', () => finder.step(1));
-    ui.on('project-find-close', () => finder.close());
     ui.on('project-image-close', () => viewer.current?.close());
     ui.on('project-view-open', () => openViewer());
 
     const mqs = [matchMedia('(max-width: 767px)'), matchMedia('(min-width: 1920px)')];
 
     const reuse = (prev, name) => {
-        finder.close();
         S = fresh(prev.el, name);
         S.mode = prev.mode;
         const p = project();
@@ -1850,14 +1598,6 @@
     };
 
     views.project = {
-        find: () => S && finder.open(),
-
-        compose() {
-            if (!S) return;
-            if (S.pane !== 'chat') showPane('chat');
-            views.chat.focus();
-        },
-
         mount(el, params) {
             const prev = shelved;
             shelved = null;
@@ -1919,7 +1659,6 @@
         },
 
         unmount() {
-            finder.close();
             remember();
             document.removeEventListener('dragenter', onDragEnter);
             document.removeEventListener('dragover', onDragOver);
