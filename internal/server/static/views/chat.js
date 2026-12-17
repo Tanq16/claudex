@@ -2123,7 +2123,8 @@ views.chat = (() => {
         const w = s.limits?.unifiedWindows || {};
         const out = s.limits?.exhausted;
         const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-red"><i data-icon="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
-        const limits = w.five_hour || w.seven_day || out ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${limitBar('5-hour', w.five_hour, fmt.time, 'px-2')}${limitBar('Weekly', w.seven_day, fmt.day, 'px-2')}</div>`) : '';
+        const failed = s.limits?.error ? `<p class="flex items-start gap-2 px-2 text-xs text-overlay1"><i data-icon="circle-alert" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere">Couldn't read usage: ${ui.esc(s.limits.error)}</span></p>` : '';
+        const limits = w.five_hour || w.seven_day || out || failed ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${failed}${limitBar('5-hour', w.five_hour, fmt.time, 'px-2')}${limitBar('Weekly', w.seven_day, fmt.day, 'px-2')}</div>`) : '';
         const todos = s.todos || [];
         const task = views.schedule.statusHtml(C.name, s.schedule, s.turn);
         const todoList = todos.length ? ui.section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
@@ -2134,21 +2135,27 @@ views.chat = (() => {
 
     const paintRings = () => {
         const w = C.snap?.limits?.unifiedWindows || {};
+        const error = C.snap?.limits?.error;
         const shown = LIMITS.filter(([key]) => w[key]).map(([key, label, mark, when]) => {
             const left = shareLeft(w[key]);
-            return { key, mark, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}` };
+            return { key, mark, left, tip: `${label} limit: ${Math.round(left * 100)}% left${w[key].resetsAt ? `, resets ${when(w[key].resetsAt)}` : ''}${error ? `. Not refreshed: ${error}` : ''}` };
         });
+        if (!shown.length && error) shown.push({ key: 'error', tip: `Usage unavailable: ${error}` });
         const keys = shown.map((x) => x.key).join();
         document.querySelectorAll('[data-p-rail-limits]').forEach((host) => {
             if (host.dataset.keys !== keys) {
                 host.dataset.keys = keys;
-                host.innerHTML = shown.map((x) => `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="relative grid size-10 place-items-center">${ui.ring(x.left, { size: 'size-7', stroke: 2 })}<span class="absolute text-[11px] leading-none font-medium text-subtext0">${x.mark}</span></span>`).join('');
+                host.innerHTML = shown.map((x) => (x.key === 'error'
+                    ? `<span data-limit="error" data-tip="${ui.esc(x.tip)}" class="grid size-10 place-items-center text-overlay1"><i data-icon="gauge" class="size-4"></i></span>`
+                    : `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="relative grid size-10 place-items-center">${ui.ring(x.left, { size: 'size-7', stroke: 2 })}<span class="absolute text-[11px] leading-none font-medium text-subtext0">${x.mark}</span></span>`)).join('');
+                ui.icons(host);
                 return;
             }
             for (const x of shown) {
                 const span = host.querySelector(`[data-limit="${x.key}"]`);
-                const arc = span.querySelector('[data-arc]');
                 span.dataset.tip = x.tip;
+                const arc = span.querySelector('[data-arc]');
+                if (!arc) continue;
                 arc.setAttribute('stroke-dashoffset', String(100 - x.left * 100));
                 arc.dataset.level = ui.level(x.left);
             }
