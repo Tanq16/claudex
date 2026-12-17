@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -32,7 +33,7 @@ const (
 	sniffLen     = 512
 )
 
-var skippedDirs = []string{".git", "node_modules", ".venv"}
+var skippedNames = []string{".git", "node_modules", ".venv"}
 
 var promptImages = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
@@ -148,14 +149,24 @@ func (s *Server) handleTree(r *http.Request) (any, error) {
 		return nil, err
 	}
 	dir := path.Clean(filepath.ToSlash(rel))
-	var ignored map[string]bool
+	bases := []string{"."}
+	if repo := nestedRepo(root, dir); repo != "" {
+		bases = append(bases, repo)
+	}
+	found := make([]map[string]bool, len(bases))
 	var wg sync.WaitGroup
-	wg.Go(func() {
-		defer logPanic()
-		ignored = ignoredPaths(r.Context(), root.Name())
-	})
+	for i, base := range bases {
+		wg.Go(func() {
+			defer logPanic()
+			found[i] = ignoredPaths(r.Context(), root.Name(), base)
+		})
+	}
 	changes, deleted := uncommittedChanges(r.Context(), root.Name())
 	wg.Wait()
+	ignored := map[string]bool{}
+	for _, m := range found {
+		maps.Copy(ignored, m)
+	}
 	node := &treeNode{Name: name, Path: "", Type: "dir"}
 	if dir != "." {
 		node = &treeNode{Name: path.Base(dir), Path: dir, Type: "dir", Ignored: underIgnored(dir, ignored)}
@@ -178,15 +189,29 @@ func underIgnored(dir string, ignored map[string]bool) bool {
 	return false
 }
 
-func ignoredPaths(ctx context.Context, dir string) map[string]bool {
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").Output()
+func isRepo(root *os.Root, dir string) bool {
+	_, err := root.Lstat(path.Join(dir, ".git"))
+	return err == nil
+}
+
+func nestedRepo(root *os.Root, dir string) string {
+	for p := dir; p != "."; p = path.Dir(p) {
+		if isRepo(root, p) {
+			return p
+		}
+	}
+	return ""
+}
+
+func ignoredPaths(ctx context.Context, dir, base string) map[string]bool {
+	out, err := exec.CommandContext(ctx, "git", "-C", filepath.Join(dir, filepath.FromSlash(base)), "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").Output()
 	if err != nil {
 		return nil
 	}
 	ignored := map[string]bool{}
 	for p := range strings.SplitSeq(string(out), "\x00") {
 		if p != "" {
-			ignored[strings.TrimSuffix(p, "/")] = true
+			ignored[path.Join(base, strings.TrimSuffix(p, "/"))] = true
 		}
 	}
 	return ignored
@@ -214,6 +239,9 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 	node.Children = []*treeNode{}
 	for _, e := range entries {
 		rel := path.Join(dir, e.Name())
+		if slices.Contains(skippedNames, e.Name()) {
+			continue
+		}
 		child := &treeNode{Name: e.Name(), Path: rel, Ignored: node.Ignored || ignored[rel], Change: changes[rel]}
 		switch {
 		case e.Type()&fs.ModeSymlink != 0:
@@ -221,11 +249,8 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 			child.Target, _ = root.Readlink(rel)
 			child.Size = new(int64(len(child.Target)))
 		case e.IsDir():
-			if slices.Contains(skippedDirs, e.Name()) {
-				continue
-			}
 			child.Type = "dir"
-			if child.Ignored {
+			if child.Ignored || isRepo(root, rel) {
 				child.Lazy, child.Children = true, []*treeNode{}
 			} else if walkTree(root, rel, child, ignored, changes, gone) != nil {
 				child.Children = []*treeNode{}
@@ -248,7 +273,7 @@ func walkTree(root *os.Root, dir string, node *treeNode, ignored map[string]bool
 		node.Children = append(node.Children, child)
 	}
 	for name, isDir := range gone[dir] {
-		if slices.Contains(skippedDirs, name) || slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == name }) {
+		if slices.Contains(skippedNames, name) || slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == name }) {
 			continue
 		}
 		child := &treeNode{Name: name, Path: path.Join(dir, name), Type: "file", Ignored: node.Ignored, Change: "D", Deleted: true}
