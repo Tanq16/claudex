@@ -468,6 +468,24 @@
         renderViewer(true);
     };
 
+    const refreshFile = async () => {
+        if (!S.selected || S.loading) return;
+        const cur = S;
+        try {
+            const f = await api.file(S.name, S.selected);
+            if (S !== cur || S.selected !== f.path) return;
+            if (f.content !== S.file?.content || f.target !== S.file?.target || f.size !== S.file?.size || S.file?.error) {
+                S.file = f;
+                renderViewer(false);
+            }
+        } catch {}
+    };
+
+    const switchPane = (which) => {
+        showPane(which);
+        if (which === 'file') refreshFile();
+    };
+
     const openViewer = () => {
         const f = S.file;
         if (!f || f.error) return;
@@ -1034,7 +1052,7 @@
         });
         $('[data-p-tree-list]').addEventListener('keydown', treeKeys);
         root.addEventListener('ui-change', (e) => {
-            if (e.detail.name === 'project-pane') showPane(e.detail.value);
+            if (e.detail.name === 'project-pane') switchPane(e.detail.value);
             if (e.detail.name !== 'project-mode') return;
             S.mode = e.detail.value;
             renderViewer(true);
@@ -1608,7 +1626,7 @@
         },
 
         togglePane() {
-            if (S?.selected) showPane(S.pane === 'chat' ? 'file' : 'chat');
+            if (S?.selected) switchPane(S.pane === 'chat' ? 'file' : 'chat');
         },
 
         mount(el, params) {
@@ -1661,14 +1679,7 @@
             if (S !== cur) return;
             if (!node || node.type === 'dir') return openFile(defaultPath(), S.pane === 'file');
             if (!shown || S.selected !== selected) markSelected();
-            try {
-                const f = await api.file(S.name, S.selected);
-                if (S !== cur || S.selected !== f.path) return;
-                if (f.content !== S.file?.content || f.target !== S.file?.target || f.size !== S.file?.size || S.file?.error) {
-                    S.file = f;
-                    renderViewer(false);
-                }
-            } catch {}
+            await refreshFile();
         },
 
         unmount() {
