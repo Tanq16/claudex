@@ -33,6 +33,7 @@ type quotaOut struct {
 type agyLimits struct {
 	Windows   map[string]*LimitWindow `json:"unifiedWindows"`
 	Exhausted *quotaOut               `json:"exhausted,omitzero"`
+	Error     string                  `json:"error,omitempty"`
 }
 
 func BucketWindow(b *agy.Bucket) *LimitWindow {
@@ -67,6 +68,13 @@ func (h *Host) readUsage(force bool) {
 		h.usageMu.Unlock()
 		if err != nil {
 			h.report(Report{Kind: UsageReadFailed, Err: err})
+			h.setLimits(func(cur *agyLimits) *agyLimits {
+				next := &agyLimits{Windows: map[string]*LimitWindow{}, Error: err.Error()}
+				if cur != nil {
+					next.Windows, next.Exhausted = cur.Windows, cur.Exhausted
+				}
+				return next
+			})
 			return
 		}
 		l := &agyLimits{Windows: map[string]*LimitWindow{}}

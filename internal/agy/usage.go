@@ -28,6 +28,9 @@ func ReadUsage(ctx context.Context) ([]Quota, error) {
 	cmd.Env = append(os.Environ(), NoAutoUpdate)
 	out, err := cmd.Output()
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, errors.New("agy usage did not answer in time")
+		}
 		if e, ok := errors.AsType[*exec.ExitError](err); ok && len(e.Stderr) > 0 {
 			return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(e.Stderr)))
 		}
