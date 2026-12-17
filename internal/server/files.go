@@ -10,7 +10,6 @@ import (
 	"io"
 	"io/fs"
 	"maps"
-	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -512,13 +511,13 @@ func (s *Server) handleUpload(r *http.Request) (any, error) {
 func imageBlocks(files []*multipart.FileHeader) ([]any, error) {
 	var blocks []any
 	for _, fh := range files {
-		mt := mediaType(fh)
-		if !slices.Contains(promptImages, mt) {
-			return nil, fail(http.StatusBadRequest, "%s is not a PNG, JPEG, GIF, or WebP image", fh.Filename)
-		}
 		data, err := readUpload(fh)
 		if err != nil {
 			return nil, err
+		}
+		mt := http.DetectContentType(data)
+		if !slices.Contains(promptImages, mt) {
+			return nil, fail(http.StatusBadRequest, "%s is not a PNG, JPEG, GIF, or WebP image", fh.Filename)
 		}
 		blocks = append(blocks, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": mt, "data": base64.StdEncoding.EncodeToString(data)}})
 	}
@@ -531,14 +530,6 @@ func uploadName(fh *multipart.FileHeader) (string, error) {
 		return "", fail(http.StatusBadRequest, "%q is not a file name", fh.Filename)
 	}
 	return base, nil
-}
-
-func mediaType(fh *multipart.FileHeader) string {
-	mt, _, err := mime.ParseMediaType(fh.Header.Get("Content-Type"))
-	if err != nil || mt == "application/octet-stream" {
-		mt, _, _ = mime.ParseMediaType(mime.TypeByExtension(filepath.Ext(fh.Filename)))
-	}
-	return mt
 }
 
 func readUpload(fh *multipart.FileHeader) ([]byte, error) {
