@@ -338,21 +338,28 @@ func (s *Server) handleStop(r *http.Request) (any, error) {
 
 func (s *Server) handleRestart(r *http.Request) (any, error) {
 	name := r.PathValue("name")
+	if err := s.restartProject(name, nil); err != nil {
+		return nil, err
+	}
+	return map[string]string{"name": name}, nil
+}
+
+func (s *Server) restartProject(name string, change func(*state.Project)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, dir, p, err := s.stopProject(name)
 	if err != nil && !errors.Is(err, attached.ErrNotRunning) {
-		return nil, err
+		return err
 	}
-	if err := s.startAttached(name, dir, p, true); err != nil {
-		return nil, err
+	if change != nil {
+		change(&p)
 	}
 	p.LastActive = time.Now().UnixMilli()
 	st.Projects[dir] = p
 	if err := s.saveState(st); err != nil {
-		return nil, err
+		return err
 	}
-	return map[string]string{"name": name}, nil
+	return s.startAttached(name, dir, p, true)
 }
 
 func (s *Server) handleSetConnectors(r *http.Request) (any, error) {

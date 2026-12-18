@@ -1526,7 +1526,7 @@ views.chat = (() => {
         const choices = q.multiSelect
             ? `<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p><div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${[...options, other].map(checkTile).join('')}</div>`
             : ui.choices({ name: 'q-answer', value: [...options, other].find((o) => o.on)?.value, columns: 2, options: [...options, other] });
-        li.querySelector('[data-card-body]').innerHTML = `<div data-q-steps class="mb-3 flex flex-wrap gap-1.5 empty:hidden"></div>${choices}<input name="question-other" data-q-other-text hidden class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off" spellcheck="false"><div data-q-preview class="mt-3 empty:hidden"></div>`;
+        li.querySelector('[data-card-body]').innerHTML = `<div data-q-steps class="mb-3 flex flex-wrap gap-1.5 empty:hidden"></div>${choices}<input name="question-other" data-q-other-text hidden class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off"><div data-q-preview class="mt-3 empty:hidden"></div>`;
         const radios = [...li.querySelectorAll('[data-card-body] [role="radio"]')];
         if (radios.length && !radios.some((r) => r.tabIndex === 0)) radios[0].tabIndex = 0;
         li.querySelector('[data-card-body] [role="radio"][tabindex="0"], [data-card-body] [role="checkbox"]')?.setAttribute('data-focus', '');
@@ -2340,7 +2340,7 @@ views.chat = (() => {
         b.setAttribute('aria-expanded', String(open));
     });
 
-    ui.on('chat-image', (b) => viewer.open(`<img src="${ui.esc(b.dataset.src)}" alt="" class="max-h-full max-w-full object-contain">${viewer.bar('Image', '', 'chat-image-close')}`, { cls: 'flex items-center justify-center' }));
+    ui.on('chat-image', (b) => viewer.image(b.dataset.src, 'Image', 'chat-image-close'));
     ui.on('chat-image-close', () => viewer.current?.close());
     ui.on('chat-doc', (b) => {
         const url = URL.parse(b.dataset.href, location.href);

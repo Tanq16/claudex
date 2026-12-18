@@ -290,17 +290,16 @@ func (a *Auth) HandleLoginCode(w http.ResponseWriter, r *http.Request, _ Access)
 		respond.JSON(w, r, http.StatusUnauthorized, map[string]any{"error": "That code didn't work", "restart": restart})
 		return
 	}
-	user := *u
-	user.TOTPLastStep = step
-	next := maps.Clone(a.users)
-	next[user.ID] = &user
-	if err := a.write(usersFile, next); err != nil {
+	if err := a.updateUserLocked(u.ID, func(c *User) error {
+		c.TOTPLastStep = step
+		return nil
+	}); err != nil {
 		a.mu.Unlock()
 		slog.Error("failed to save the accepted code step", "err", err)
 		respond.Error(w, r, http.StatusInternalServerError, "The sign-in could not be saved")
 		return
 	}
-	a.users = next
+	user := *a.users[u.ID]
 	delete(a.logins, hash)
 	a.mu.Unlock()
 	a.cookie(w, loginSuffix, "", -time.Second)
@@ -380,6 +379,10 @@ func (a *Auth) passwordHolds(w http.ResponseWriter, r *http.Request, acc Access,
 func (a *Auth) updateUser(id string, change func(u *User) error) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.updateUserLocked(id, change)
+}
+
+func (a *Auth) updateUserLocked(id string, change func(u *User) error) error {
 	u := a.users[id]
 	if u == nil {
 		return fmt.Errorf("user %s no longer exists", id)

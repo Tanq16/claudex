@@ -232,10 +232,10 @@ const viewer = {
         ${ui.iconButton('x', { tip: 'Close', variant: 'secondary', action: close })}
     </div>`,
 
-    open(html, { cls = '', onClose } = {}) {
+    open(html, { ground = 'bg-base', cls = '', onClose } = {}) {
         viewer.current?.close();
         const el = document.createElement('section');
-        el.className = `fixed inset-0 z-50 bg-base ${cls}`;
+        el.className = `fixed inset-0 z-50 ${ground} ${cls}`;
         el.innerHTML = html;
         ui.layer().appendChild(el);
         ui.icons(el);
@@ -254,6 +254,10 @@ const viewer = {
         ui.modal.stack.push(entry);
         viewer.current = entry;
         return entry;
+    },
+
+    image(src, title, close) {
+        return viewer.open(`<img src="${ui.esc(src)}" alt="${ui.esc(title)}" class="max-h-full max-w-full object-contain">${viewer.bar(title, '', close)}`, { ground: 'dark bg-crust', cls: 'flex items-center justify-center' });
     },
 };
 
@@ -587,7 +591,7 @@ const md = {
                 if (!n.isConnected || n.hasAttribute('data-processed')) continue;
                 try {
                     await mermaid.run({ nodes: [n] });
-                    md.fit(n);
+                    md.fitting(n)?.();
                     md.fitter.observe(n);
                 } catch (err) {
                     ui.toast(`Diagram failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
@@ -601,22 +605,24 @@ const md = {
         }
     },
 
-    fitter: new ResizeObserver((entries) => entries.forEach((e) => md.fit(e.target))),
+    fitter: new ResizeObserver((entries) => entries.map((e) => md.fitting(e.target)).forEach((apply) => apply?.())),
 
-    fit(node) {
+    fitting(node) {
         const svg = node.querySelector(':scope > svg');
         if (!node.isConnected || !svg) {
             md.fitter.unobserve(node);
-            return;
+            return null;
         }
         const box = svg.viewBox.baseVal;
-        if (!node.clientWidth || !box?.width) return;
+        if (!node.clientWidth || !box?.width) return null;
         const css = getComputedStyle(node);
         const room = node.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
         const scale = Math.max(0.6, Math.min(1, room / box.width));
-        svg.style.maxWidth = 'none';
-        svg.style.width = `${box.width * scale}px`;
-        svg.style.height = `${box.height * scale}px`;
+        return () => {
+            svg.style.maxWidth = 'none';
+            svg.style.width = `${box.width * scale}px`;
+            svg.style.height = `${box.height * scale}px`;
+        };
     },
 };
 ui.on('md-copy', (b) => ui.copy(b.closest('.group').querySelector('code').textContent, b));

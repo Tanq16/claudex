@@ -11,6 +11,7 @@ LUCIDE_VERSION      := 1.77.0
 FONTAWESOME_VERSION := 7.3.1
 MARKED_VERSION      := 18.2.1
 HIGHLIGHTJS_VERSION := 11.12.0
+HIGHLIGHTJS_LANGS   := powershell nginx dockerfile http latex
 DOMPURIFY_VERSION   := 3.5.0
 MERMAID_VERSION     := 12.3.0
 PDFJS_VERSION       := 6.5.438
@@ -84,6 +85,9 @@ $(STAMP): $(MAKEFILE_LIST)
 	@curl -sfL "https://cdn.jsdelivr.net/npm/marked@$(MARKED_VERSION)/lib/marked.umd.js" -o "$(JS_DIR)/marked.umd.js"
 	@curl -sfL "https://cdn.jsdelivr.net/npm/dompurify@$(DOMPURIFY_VERSION)/dist/purify.min.js" -o "$(JS_DIR)/purify.min.js"
 	@curl -sfL "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@$(HIGHLIGHTJS_VERSION)/highlight.min.js" -o "$(JS_DIR)/highlight.min.js"
+	@set -e; for l in $(HIGHLIGHTJS_LANGS); do \
+	  curl -sfL "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@$(HIGHLIGHTJS_VERSION)/languages/$$l.min.js" >> "$(JS_DIR)/highlight.min.js"; \
+	done
 	@curl -sfL "https://cdn.jsdelivr.net/npm/mermaid@$(MERMAID_VERSION)/dist/mermaid.min.js" -o "$(JS_DIR)/mermaid.min.js"
 	@$(MAKE) --no-print-directory pdfjs
 	@$(MAKE) --no-print-directory xterm
