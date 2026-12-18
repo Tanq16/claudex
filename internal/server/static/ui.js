@@ -1933,8 +1933,11 @@ Object.assign(ui, {
             m.style.whiteSpace = area ? 'pre-wrap' : 'pre';
             m.style.overflowWrap = area ? 'break-word' : 'normal';
             const text = f.type === 'password' ? '•'.repeat(f.value.length) : f.value;
-            k.before.nodeValue = text.slice(0, f.selectionEnd);
-            k.after.nodeValue = text.slice(f.selectionEnd);
+            const at = f.selectionEnd;
+            const next = at < text.length && text[at] !== '\n' ? String.fromCodePoint(text.codePointAt(at)) : '';
+            k.before.nodeValue = text.slice(0, at);
+            k.mark.textContent = next || '\u200b';
+            k.after.nodeValue = text.slice(at + next.length);
             const mr = m.getBoundingClientRect();
             const kr = k.mark.getBoundingClientRect();
             return {
