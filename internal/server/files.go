@@ -415,6 +415,7 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request, _ auth.Access
 		return
 	}
 	sandbox(w.Header())
+	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
@@ -447,7 +448,7 @@ func (s *Server) handleCreateFile(r *http.Request) (any, error) {
 	}
 	f, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
-		return nil, fail(http.StatusConflict, "%s already exists", req.Path)
+		return nil, failField(http.StatusConflict, "path", "%s already exists", req.Path)
 	}
 	if err != nil {
 		return nil, fail(http.StatusBadRequest, "%v", err)
