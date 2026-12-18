@@ -303,33 +303,19 @@ func (s *Server) handlePermissionMode(r *http.Request) (any, error) {
 	defer cancel()
 	err = sess.SetPermissionMode(ctx, mode)
 	if errors.Is(err, attached.ErrNeedsRestart) {
-		err = s.restartWithMode(name, mode)
+		err = s.restartProject(name, func(p *state.Project) {
+			next := state.Attached{}
+			if p.Attached != nil {
+				next = *p.Attached
+			}
+			next.PermissionMode = mode
+			p.Attached = &next
+		})
 	}
 	if err != nil {
 		return nil, err
 	}
 	return map[string]string{"mode": mode}, nil
-}
-
-func (s *Server) restartWithMode(name, mode string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, dir, p, err := s.stopProject(name)
-	if err != nil && !errors.Is(err, attached.ErrNotRunning) {
-		return err
-	}
-	next := state.Attached{}
-	if p.Attached != nil {
-		next = *p.Attached
-	}
-	next.PermissionMode = mode
-	p.Attached = &next
-	p.LastActive = time.Now().UnixMilli()
-	st.Projects[dir] = p
-	if err := s.saveState(st); err != nil {
-		return err
-	}
-	return s.startAttached(name, dir, p, true)
 }
 
 func (s *Server) handleImage(w http.ResponseWriter, r *http.Request, _ auth.Access) {
