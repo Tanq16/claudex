@@ -77,7 +77,7 @@ func (s *Server) handleDefaults(r *http.Request) (any, error) {
 	for _, key := range slices.Sorted(maps.Keys(d.Settings)) {
 		if _, ok := c.Find(key); !ok {
 			v := d.Settings[key]
-			rows = append(rows, defaultRow{Entry: schema.Entry{Key: key, Kind: valueKind(v)}, Active: true, Value: v})
+			rows = append(rows, defaultRow{Key: key, Kind: valueKind(v), Active: true, Value: v})
 		}
 	}
 	slices.SortFunc(rows, func(a, b defaultRow) int { return strings.Compare(a.Key, b.Key) })
