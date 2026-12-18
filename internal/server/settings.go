@@ -2,7 +2,6 @@ package server
 
 import (
 	"cmp"
-	"context"
 	"encoding/json/v2"
 	"fmt"
 	"maps"
@@ -218,14 +217,21 @@ func (s *Server) handleRepos(r *http.Request) (any, error) {
 	return repos, nil
 }
 
-func (s *Server) pullRemote(ctx context.Context, st *state.State, repo, path string) (string, error) {
-	res, err := workspace.PullPreset(ctx, workspace.PullConfig{Repo: repo, Path: path, Dir: paths.RemotePresetsDir(s.config)})
-	if err != nil {
+func (s *Server) installRemote(st *state.State, c *workspace.Clone, repo, path string) (string, error) {
+	if err := c.Install(paths.RemotePresetsDir(s.config)); err != nil {
 		return "", err
 	}
-	ref := res.Slug + "/" + res.Name
+	ref := c.Slug + "/" + c.Name
 	st.RemotePresets[ref] = state.RemotePreset{Repo: repo, Path: path, UpdatedAt: time.Now().UnixMilli()}
 	return ref, nil
+}
+
+func trackedRemote(st *state.State, name string) (state.RemotePreset, error) {
+	tracked, ok := st.RemotePresets[name]
+	if !ok || tracked.Repo == "" {
+		return tracked, fail(http.StatusNotFound, "%s has no tracked repository; track it again from its repository", name)
+	}
+	return tracked, nil
 }
 
 func (s *Server) handleAddRemotePreset(r *http.Request) (any, error) {
@@ -237,13 +243,18 @@ func (s *Server) handleAddRemotePreset(r *http.Request) (any, error) {
 		return nil, err
 	}
 	repo, path := strings.TrimSpace(req.Repo), strings.TrimSpace(req.Path)
+	c, err := workspace.CloneRemote(r.Context(), repo, path)
+	if err != nil {
+		return nil, fail(http.StatusBadRequest, "pulling a preset from %s failed: %v", repo, err)
+	}
+	defer c.Close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
 	if err != nil {
 		return nil, err
 	}
-	ref, err := s.pullRemote(r.Context(), st, repo, path)
+	ref, err := s.installRemote(st, c, repo, path)
 	if err != nil {
 		return nil, fail(http.StatusBadRequest, "pulling a preset from %s failed: %v", repo, err)
 	}
@@ -261,16 +272,29 @@ func (s *Server) handleUpdateRemotePreset(r *http.Request) (any, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	st, err := s.loadState()
+	var tracked state.RemotePreset
+	if err == nil {
+		tracked, err = trackedRemote(st, req.Name)
+	}
+	s.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	tracked, ok := st.RemotePresets[req.Name]
-	if !ok || tracked.Repo == "" {
-		return nil, fail(http.StatusNotFound, "%s has no tracked repository; track it again from its repository", req.Name)
+	c, err := workspace.CloneRemote(r.Context(), tracked.Repo, tracked.Path)
+	if err != nil {
+		return nil, fail(http.StatusBadGateway, "updating %s failed: %v", req.Name, err)
 	}
-	ref, err := s.pullRemote(r.Context(), st, tracked.Repo, tracked.Path)
+	defer c.Close()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if st, err = s.loadState(); err != nil {
+		return nil, err
+	}
+	if _, err := trackedRemote(st, req.Name); err != nil {
+		return nil, err
+	}
+	ref, err := s.installRemote(st, c, tracked.Repo, tracked.Path)
 	if err != nil {
 		return nil, fail(http.StatusBadGateway, "updating %s failed: %v", req.Name, err)
 	}

@@ -13,61 +13,78 @@ import (
 	"time"
 )
 
-type PullConfig struct {
-	Repo string
-	Path string
-	Dir  string
-}
-
-type PullResult struct {
+type Clone struct {
 	Slug string
 	Name string
+	tmp  string
+	dir  string
 }
 
 func EnsureRemotePresets(dir string) error {
 	return os.MkdirAll(dir, configModes.dir)
 }
 
-func PullPreset(ctx context.Context, cfg PullConfig) (PullResult, error) {
-	cloneURL, owner, repo, err := parseRepo(cfg.Repo)
+func CloneRemote(ctx context.Context, repoArg, path string) (_ *Clone, err error) {
+	cloneURL, owner, repo, err := parseRepo(repoArg)
 	if err != nil {
-		return PullResult{}, err
+		return nil, err
 	}
 	slug := slugify(owner) + "-" + slugify(repo)
 	if !validName(slug) {
-		return PullResult{}, fmt.Errorf("%q does not reduce to a usable slug", cfg.Repo)
+		return nil, fmt.Errorf("%q does not reduce to a usable slug", repoArg)
 	}
 
 	tmp, err := os.MkdirTemp("", "claudex-preset-")
 	if err != nil {
-		return PullResult{}, err
+		return nil, err
 	}
-	defer os.RemoveAll(tmp)
+	defer func() {
+		if err != nil {
+			os.RemoveAll(tmp)
+		}
+	}()
 
 	clone := filepath.Join(tmp, slugify(repo))
 	if err := gitClone(ctx, cloneURL, clone); err != nil {
-		return PullResult{}, err
+		return nil, err
 	}
 	if err := os.RemoveAll(filepath.Join(clone, ".git")); err != nil {
-		return PullResult{}, err
+		return nil, err
+	}
+	if err := dropSymlinks(clone); err != nil {
+		return nil, err
 	}
 
-	dir, err := resolveInRepo(clone, cfg.Path)
+	dir, err := resolveInRepo(clone, path)
 	if err != nil {
-		return PullResult{}, err
+		return nil, err
 	}
-	where := cmp.Or(cfg.Path, "the repository root")
+	where := cmp.Or(path, "the repository root")
 	name, err := presetName(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return PullResult{}, fmt.Errorf("%s has no %s; give the path of one preset in the repository", where, ManifestName)
+		return nil, fmt.Errorf("%s has no %s; give the path of one preset in the repository", where, ManifestName)
 	}
 	if err != nil {
-		return PullResult{}, fmt.Errorf("%s is not a preset: %w", where, err)
+		return nil, fmt.Errorf("%s is not a preset: %w", where, err)
 	}
-	if err := installTree(os.DirFS(dir), ".", filepath.Join(cfg.Dir, slug, name), configModes); err != nil {
-		return PullResult{}, err
-	}
-	return PullResult{Slug: slug, Name: name}, nil
+	return &Clone{Slug: slug, Name: name, tmp: tmp, dir: dir}, nil
+}
+
+func (c *Clone) Install(remoteDir string) error {
+	return installTree(os.DirFS(c.dir), ".", filepath.Join(remoteDir, c.Slug, c.Name), configModes)
+}
+
+func (c *Clone) Close() error {
+	return os.RemoveAll(c.tmp)
+}
+
+func dropSymlinks(dir string) error {
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.Type()&fs.ModeSymlink == 0 {
+			return err
+		}
+		return os.Remove(path)
+	})
 }
 
 func presetName(dir string) (string, error) {

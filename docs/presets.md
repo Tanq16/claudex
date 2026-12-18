@@ -31,6 +31,7 @@ Settings, Presets, Track takes `owner/repo` or a git URL, with an optional prese
 - **Updates:** Update now is the only step that pulls. It replaces only that preset's copy, and a preset renamed upstream replaces its old copy under the new name. Apply presets always uses the copy already under `remote-presets/`.
 - **Removal:** Remove deletes the local copy. Projects keep the files already applied.
 - **Access:** pulling runs `git clone`, so a private repository works with the git credentials already on the machine.
+- **Symbolic links:** pulling drops every symbolic link in the repository before copying, so a preset keeps real files only. A preset path that runs through a symbolic link does not resolve.
 
 ## Variables
 
