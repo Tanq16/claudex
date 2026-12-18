@@ -741,6 +741,7 @@ const ui = {
         timer: null,
         warmUntil: 0,
         target: null,
+        watch: null,
         pointer: { x: 0, y: 0 },
 
         init() {
@@ -764,7 +765,10 @@ const ui = {
             });
             document.addEventListener('focusout', () => ui.tooltip.hide());
             document.addEventListener('pointerdown', () => ui.tooltip.hide(), true);
-            document.addEventListener('scroll', () => ui.tooltip.hide(), true);
+            document.addEventListener('scroll', (e) => {
+                const t = ui.tooltip.target;
+                if (t && (e.target === document || e.target.contains(t))) ui.tooltip.hide();
+            }, { capture: true, passive: true });
         },
 
         schedule(t) {
@@ -776,6 +780,7 @@ const ui = {
 
         show(t, atPointer) {
             clearTimeout(ui.tooltip.timer);
+            ui.tooltip.watch?.disconnect();
             if (ui.tooltip.el) ui.tooltip.el.remove();
             if (ui.popover.current || !t.dataset.tip) return;
             if (t.hasAttribute('data-tip-collapse') && t.querySelector('[data-label]')?.checkVisibility()) return;
@@ -789,7 +794,7 @@ const ui = {
             ui.tooltip.el = el;
             const r = t.getBoundingClientRect();
             const p = { ...ui.tooltip.pointer };
-            requestAnimationFrame(() => {
+            const place = () => {
                 if (atPointer) {
                     const w = el.offsetWidth;
                     const h = el.offsetHeight;
@@ -812,11 +817,19 @@ const ui = {
                 }
                 el.style.left = `${Math.max(8, Math.min(left, innerWidth - el.offsetWidth - 8))}px`;
                 el.style.top = `${Math.max(8, top)}px`;
+            };
+            requestAnimationFrame(place);
+            ui.tooltip.watch = new MutationObserver(() => {
+                if (!t.dataset.tip) return ui.tooltip.hide();
+                el.textContent = t.dataset.tip;
+                place();
             });
+            ui.tooltip.watch.observe(t, { attributes: true, attributeFilter: ['data-tip'] });
         },
 
         hide() {
             clearTimeout(ui.tooltip.timer);
+            ui.tooltip.watch?.disconnect();
             if (ui.tooltip.el) {
                 ui.tooltip.el.remove();
                 ui.tooltip.el = null;
@@ -1933,8 +1946,11 @@ Object.assign(ui, {
             m.style.whiteSpace = area ? 'pre-wrap' : 'pre';
             m.style.overflowWrap = area ? 'break-word' : 'normal';
             const text = f.type === 'password' ? '•'.repeat(f.value.length) : f.value;
-            k.before.nodeValue = text.slice(0, f.selectionEnd);
-            k.after.nodeValue = text.slice(f.selectionEnd);
+            const at = f.selectionEnd;
+            const next = at < text.length && text[at] !== '\n' ? String.fromCodePoint(text.codePointAt(at)) : '';
+            k.before.nodeValue = text.slice(0, at);
+            k.mark.textContent = next || '\u200b';
+            k.after.nodeValue = text.slice(at + next.length);
             const mr = m.getBoundingClientRect();
             const kr = k.mark.getBoundingClientRect();
             return {
