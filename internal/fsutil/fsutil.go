@@ -16,6 +16,13 @@ func Resolve(path string) string {
 	return path
 }
 
+func Mode(path string, fallback os.FileMode) os.FileMode {
+	if info, err := os.Stat(path); err == nil {
+		return info.Mode().Perm()
+	}
+	return fallback
+}
+
 func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	path = Resolve(path)
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")

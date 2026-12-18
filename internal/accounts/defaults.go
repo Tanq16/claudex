@@ -233,7 +233,8 @@ func writeSettings(dir string, settings map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(filepath.Join(dir, "settings.json"), append(out, '\n'), 0o644)
+	path := filepath.Join(dir, "settings.json")
+	return fsutil.WriteFileAtomic(path, append(out, '\n'), fsutil.Mode(path, 0o644))
 }
 
 func drift(dir string, settings map[string]any, d *Defaults) []Drift {

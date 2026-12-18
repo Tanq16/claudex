@@ -127,9 +127,5 @@ func removeServers(path string, names []string) error {
 	if err != nil {
 		return err
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(path, append(out, '\n'), info.Mode().Perm())
+	return fsutil.WriteFileAtomic(path, append(out, '\n'), fsutil.Mode(path, 0o600))
 }

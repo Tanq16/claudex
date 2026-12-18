@@ -32,7 +32,6 @@ func Email(dir, defaultDir string) string {
 
 func Trust(dir, defaultDir, projectDir string) error {
 	path := ClaudeJSON(dir, defaultDir)
-	mode := os.FileMode(0o600)
 	doc := map[string]jsontext.Value{}
 
 	data, err := os.ReadFile(path)
@@ -40,9 +39,6 @@ func Trust(dir, defaultDir, projectDir string) error {
 	case err == nil:
 		if err := json.Unmarshal(data, &doc); err != nil {
 			return fmt.Errorf("%s is not valid JSON: %w", path, err)
-		}
-		if info, err := os.Stat(path); err == nil {
-			mode = info.Mode().Perm()
 		}
 	case !errors.Is(err, os.ErrNotExist):
 		return err
@@ -74,5 +70,5 @@ func Trust(dir, defaultDir, projectDir string) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(path, append(out, '\n'), mode)
+	return fsutil.WriteFileAtomic(path, append(out, '\n'), fsutil.Mode(path, 0o600))
 }
