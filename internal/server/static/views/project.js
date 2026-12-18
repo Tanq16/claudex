@@ -490,7 +490,7 @@
         const f = S.file;
         if (!f || f.error) return;
         if (f.kind === 'image') {
-            viewer.open(`<img src="${ui.esc(f.url)}" alt="${ui.esc(f.path)}" class="max-h-full max-w-full object-contain">${viewer.bar(f.path, '', 'project-image-close')}`, { cls: 'flex items-center justify-center' });
+            viewer.image(f.url, f.path, 'project-image-close');
             return;
         }
         if (f.kind === 'pdf') reader.openFull(f.url, f.path);
