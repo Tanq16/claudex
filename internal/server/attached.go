@@ -68,8 +68,6 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 			return err
 		}
 		cfg.MCP = servers
-	} else if err := accounts.Trust(p.Account, s.defaultAccount, dir); err != nil {
-		return fmt.Errorf("trusting %s for the account: %w", dir, err)
 	}
 	return s.host.Start(cfg)
 }
