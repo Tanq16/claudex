@@ -45,6 +45,7 @@ var langByExt = map[string]string{
 	".json": "json", ".yaml": "yaml", ".yml": "yaml", ".toml": "ini", ".ini": "ini",
 	".html": "html", ".htm": "html", ".xml": "xml", ".css": "css", ".scss": "scss",
 	".sh": "bash", ".bash": "bash", ".zsh": "bash", ".py": "python", ".rb": "ruby",
+	".ps1": "powershell", ".psm1": "powershell", ".psd1": "powershell",
 	".rs": "rust", ".java": "java", ".kt": "kotlin", ".c": "c", ".h": "c", ".cpp": "cpp",
 	".sql": "sql", ".lua": "lua", ".swift": "swift", ".tf": "hcl", ".hcl": "hcl",
 	".txt": "plaintext", ".log": "plaintext", ".env": "bash", ".gitignore": "bash",
