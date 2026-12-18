@@ -36,6 +36,19 @@ type Task struct {
 	NextAt    int64    `json:"nextAt,omitzero"`
 }
 
+type FieldError struct {
+	Field string
+	Err   error
+}
+
+func (e *FieldError) Error() string { return e.Err.Error() }
+
+func (e *FieldError) Unwrap() error { return e.Err }
+
+func invalid(field string, err error) error {
+	return &FieldError{Field: field, Err: err}
+}
+
 func (t *Task) Normalize() error {
 	t.Prompt = strings.TrimSpace(t.Prompt)
 	t.Cron = strings.Join(strings.Fields(t.Cron), " ")
@@ -54,23 +67,23 @@ func (t *Task) Normalize() error {
 	}
 	switch {
 	case t.Prompt == "":
-		return errors.New("the prompt is empty")
+		return invalid("prompt", errors.New("the prompt is empty"))
 	case t.MaxRuns < 1 || t.MaxRuns > maxRunsCap:
-		return fmt.Errorf("the run cap must be between 1 and %d", maxRunsCap)
+		return invalid("maxRuns", fmt.Errorf("the run cap must be between 1 and %d", maxRunsCap))
 	case t.Threshold < 10 || t.Threshold > 95:
-		return errors.New("the context threshold must be between 10% and 95%")
+		return invalid("threshold", errors.New("the context threshold must be between 10% and 95%"))
 	}
 	switch t.Pattern {
 	case PatternGoal:
 		t.Every, t.Cron = 0, ""
 	case PatternInterval:
 		if t.Every < 1 {
-			return errors.New("the interval must be at least 1 minute")
+			return invalid("every", errors.New("the interval must be at least 1 minute"))
 		}
 		t.Cron = ""
 	case PatternCron:
 		if _, err := ParseCron(t.Cron); err != nil {
-			return fmt.Errorf("the cron expression is not valid: %w", err)
+			return invalid("cron", fmt.Errorf("the cron expression is not valid: %w", err))
 		}
 		t.Every = 0
 	default:

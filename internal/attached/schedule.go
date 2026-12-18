@@ -39,7 +39,9 @@ func restored(t *schedule.Task) *schedule.Task {
 	return c
 }
 
-func (s *Session) SetSchedule(t *schedule.Task) (*schedule.Task, error) {
+type Save func(task *schedule.Task, later []schedule.Later) error
+
+func (s *Session) SetSchedule(t *schedule.Task, save Save) (*schedule.Task, error) {
 	s.mu.Lock()
 	cur := s.r.snap.Schedule
 	if cur != nil && !cur.Paused {
@@ -57,6 +59,10 @@ func (s *Session) SetSchedule(t *schedule.Task) (*schedule.Task, error) {
 			}
 		}
 	}
+	if err := save(next, s.r.snap.Later); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
 	s.r.snap.Schedule = next
 	if !next.Paused {
 		s.taskResumeLocked()
@@ -66,39 +72,49 @@ func (s *Session) SetSchedule(t *schedule.Task) (*schedule.Task, error) {
 	return out, nil
 }
 
-func (s *Session) PauseSchedule() error {
-	return s.taskEdit(func(t *schedule.Task) {
+func (s *Session) PauseSchedule(save Save) error {
+	return s.taskEdit(save, func(t *schedule.Task) *schedule.Task {
 		if !t.Paused {
 			t.Paused, t.Reason = true, ""
-			s.stopTaskTimerLocked()
 		}
-	})
+		return t
+	}, s.stopTaskTimerLocked)
 }
 
-func (s *Session) ResumeSchedule() error {
-	return s.taskEdit(func(t *schedule.Task) {
+func (s *Session) ResumeSchedule(save Save) error {
+	return s.taskEdit(save, func(t *schedule.Task) *schedule.Task {
 		if t.Paused {
 			t.Paused, t.Reason = false, ""
-			s.taskResumeLocked()
 		}
-	})
+		return t
+	}, s.taskResumeLocked)
 }
 
-func (s *Session) StopSchedule() error {
-	return s.taskEdit(func(*schedule.Task) {
+func (s *Session) StopSchedule(save Save) error {
+	return s.taskEdit(save, func(*schedule.Task) *schedule.Task {
+		return nil
+	}, func() {
 		s.stopTaskTimerLocked()
-		s.r.snap.Schedule, s.awaiting = nil, false
+		s.awaiting = false
 	})
 }
 
-func (s *Session) taskEdit(fn func(t *schedule.Task)) error {
+func (s *Session) taskEdit(save Save, stage func(t *schedule.Task) *schedule.Task, after func()) error {
 	s.mu.Lock()
-	t := s.r.snap.Schedule
-	if t == nil {
+	cur := s.r.snap.Schedule
+	if cur == nil {
 		s.mu.Unlock()
 		return ErrNoSchedule
 	}
-	fn(t)
+	next := stage(cur.Clone())
+	if err := save(next, s.r.snap.Later); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.r.snap.Schedule = next
+	if next == nil || next.Paused != cur.Paused {
+		after()
+	}
 	s.taskChangedLocked()
 	return nil
 }

@@ -337,12 +337,17 @@ func (s *Server) handleServiceWorker(w http.ResponseWriter, r *http.Request, _ a
 type apiError struct {
 	status int
 	msg    string
+	field  string
 }
 
 func (e *apiError) Error() string { return e.msg }
 
 func fail(status int, format string, args ...any) error {
 	return &apiError{status: status, msg: fmt.Sprintf(format, args...)}
+}
+
+func failField(status int, field, format string, args ...any) error {
+	return &apiError{status: status, msg: fmt.Sprintf(format, args...), field: field}
 }
 
 func statusOf(err error) int {
@@ -383,6 +388,10 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		status := statusOf(err)
 		if status >= http.StatusInternalServerError {
 			slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		}
+		if e, ok := errors.AsType[*apiError](err); ok && e.field != "" {
+			respond.JSON(w, r, status, map[string]string{"error": e.msg, "field": e.field})
+			return
 		}
 		respond.Error(w, r, status, err.Error())
 		return
