@@ -59,7 +59,6 @@ type Server struct {
 	auth           *auth.Auth
 	ctx            context.Context
 	cancel         context.CancelFunc
-	ln             net.Listener
 	lock           *os.File
 	config         string
 	root           string
@@ -87,7 +86,7 @@ func New(cfg Config, a *auth.Auth) *Server {
 	return &Server{cfg: cfg, auth: a, ctx: ctx, cancel: cancel, mux: http.NewServeMux(), prs: map[string]cachedPR{}, updater: update.New(cfg.Version), restart: make(chan string, 1)}
 }
 
-func (s *Server) Setup() (err error) {
+func (s *Server) Setup() error {
 	staticFS, err := fs.Sub(staticFiles, "static")
 	if err != nil {
 		return err
@@ -95,14 +94,6 @@ func (s *Server) Setup() (err error) {
 	if s.assets, err = loadAssets(staticFS); err != nil {
 		return fmt.Errorf("indexing the static assets: %w", err)
 	}
-	if s.ln, err = net.Listen("tcp", s.cfg.Listen); err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			s.ln.Close()
-		}
-	}()
 
 	if s.config, err = filepath.Abs(cmp.Or(s.cfg.ConfigDir, paths.ConfigDir(s.cfg.Home))); err != nil {
 		return fmt.Errorf("resolving the config directory %s: %w", s.cfg.ConfigDir, err)
@@ -266,14 +257,19 @@ func (s *Server) lockConfig() error {
 }
 
 func (s *Server) Run() (string, error) {
-	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
+	ln, err := net.Listen("tcp", s.cfg.Listen)
+	if err != nil {
+		s.shutdown()
+		return "", err
+	}
+	slog.Info("listening", "addr", ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
 		Handler:           withHeaders(http.NewCrossOriginProtection().Handler(s.mux)),
 		BaseContext:       func(net.Listener) context.Context { return s.ctx },
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(s.ln) }()
+	go func() { errc <- srv.Serve(ln) }()
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
