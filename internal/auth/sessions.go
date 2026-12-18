@@ -49,15 +49,14 @@ func (a *Auth) session(value string) (Access, bool) {
 	if s == nil {
 		return Access{}, false
 	}
-	u := a.users[s.UserID]
-	if u == nil || now.Sub(s.LastSeen) > sessionIdle || now.Sub(s.Created) > sessionAbsolute {
+	if a.expired(s, now) {
 		a.endSession(hash)
 		a.dirty = true
 		return Access{}, false
 	}
 	s.LastSeen = now
 	a.dirty = true
-	return Access{User: *u, Session: hash}, true
+	return Access{User: *a.users[s.UserID], Session: hash}, true
 }
 
 func (a *Auth) newSession(userID string) (string, error) {
@@ -113,11 +112,15 @@ func (a *Auth) Sweep(ctx context.Context) {
 	}
 }
 
+func (a *Auth) expired(s *Session, now time.Time) bool {
+	return a.users[s.UserID] == nil || now.Sub(s.LastSeen) > sessionIdle || now.Sub(s.Created) > sessionAbsolute
+}
+
 func (a *Auth) sweep(now time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for hash, s := range a.sessions {
-		if a.users[s.UserID] == nil || now.Sub(s.LastSeen) > sessionIdle || now.Sub(s.Created) > sessionAbsolute {
+		if a.expired(s, now) {
 			a.endSession(hash)
 			a.dirty = true
 		}
