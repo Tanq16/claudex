@@ -534,11 +534,12 @@ views.chat = (() => {
         const cur = C;
         cur.ready = false;
         let history = [];
+        let failed = '';
         try {
             const [h] = await Promise.all([api.history(C.name), md.ready()]);
             history = h.messages || [];
         } catch (err) {
-            ui.toast(`Loading the history failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            failed = err.message;
         }
         if (cur !== C) return;
         Object.assign(C, transcript());
@@ -573,7 +574,8 @@ views.chat = (() => {
         closeGroup();
         C.replaying = false;
         C.loaded = true;
-        if (!built.children.length) built.innerHTML = emptyHtml();
+        if (failed) built.insertAdjacentHTML('afterbegin', `<li>${ui.empty({ icon: 'history', title: 'The history did not load', hint: ui.esc(failed), action: ui.button('Retry', { size: 'sm', icon: 'rotate-cw', action: 'chat-history-retry' }), fill: false })}</li>`);
+        else if (!built.children.length) built.innerHTML = emptyHtml();
         ui.icons(built);
         C.log = built.cloneNode(false);
         C.log.className = shown.className;
@@ -1701,7 +1703,7 @@ views.chat = (() => {
             if (a.resolved) return;
             setBusy(a.el, false);
             if (/no such pending/i.test(err.message)) return;
-            ui.toast(`Answer failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Answer failed: ${err.message}`, { kind: 'error' });
         }
     };
 
@@ -1758,7 +1760,7 @@ views.chat = (() => {
         if (n.textContent !== text) n.textContent = text;
     };
 
-    const covered = () => !C || C.deck.hidden || viewer.current || document.visibilityState !== 'visible';
+    const covered = () => !C || C.deck.hidden || ui.modal.stack.length > 0 || document.visibilityState !== 'visible';
 
     const tick = () => {
         if (covered()) return;
@@ -1785,7 +1787,7 @@ views.chat = (() => {
 
     const addImages = (list) => {
         const images = list.filter((f) => IMAGE_TYPES.includes(f.type));
-        if (images.length < list.length) ui.toast('Messages take PNG, JPEG, GIF, or WebP images. Upload other files from the file tree.', { tone: 'peach', icon: 'image-off' });
+        if (images.length < list.length) ui.toast('Messages take PNG, JPEG, GIF, or WebP images. Upload other files from the file tree.', { kind: 'warning', icon: 'image-off' });
         if (!images.length) return;
         const d = draftOf(C.name);
         for (const file of images) d.files.push({ file, url: URL.createObjectURL(file) });
@@ -1846,7 +1848,7 @@ views.chat = (() => {
             b.held = true;
             b.waiting = false;
             clearTimeout(b.timer);
-            ui.toast(`Send failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Send failed: ${err.message}`, { kind: 'error' });
         }).finally(() => {
             b.sending = false;
             saveBox(name);
@@ -1894,22 +1896,25 @@ views.chat = (() => {
         tick();
     };
 
-    const sendLater = async (text, at) => {
-        if (!C) return false;
-        const name = C.name;
-        try {
-            await api.sendLater(name, text, at);
-        } catch (err) {
-            ui.toast(`Send later failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
-            return false;
-        }
+    const laterSent = (name, text, at) => {
         if (C?.name === name && C.input.value.trim() === text) {
             C.input.value = '';
             saveDraft();
             slash.close();
         }
-        ui.toast(`Sends ${fmt.when(at)}`, { tone: 'green', icon: 'alarm-clock' });
-        return true;
+        ui.toast(`Sends ${fmt.when(at)}`, { kind: 'success', icon: 'alarm-clock' });
+    };
+
+    const sendLater = async (text, at) => {
+        if (!C) return;
+        const name = C.name;
+        try {
+            await api.sendLater(name, text, at);
+        } catch (err) {
+            ui.toast(`Send later failed: ${err.message}`, { kind: 'error' });
+            return;
+        }
+        laterSent(name, text, at);
     };
 
     const pickLater = (text) => {
@@ -1950,14 +1955,17 @@ views.chat = (() => {
                 at = new Date(`${date}T${time}`).getTime();
                 if (at <= Date.now()) return ui.invalid(picker, 'That time has passed');
             }
-            if (await sendLater(text, at)) m.close();
+            if (!C) return;
+            const name = C.name;
+            const r = await ui.submit(m, () => api.sendLater(name, text, at));
+            if (r.ok) laterSent(name, text, at);
         });
     };
 
     const laterMenu = (b) => {
         if (!C) return;
         const text = C.input.value.trim();
-        if (draftOf(C.name).files.length) return ui.toast('Send later takes text only. Remove the images first.', { tone: 'peach', icon: 'image-off' });
+        if (draftOf(C.name).files.length) return ui.toast('Send later takes text only. Remove the images first.', { kind: 'warning', icon: 'image-off' });
         if (!text) return ui.toast('Write the message first', { icon: 'alarm-clock' });
         const preset = (label, minutes) => {
             const at = Date.now() + minutes * 60000;
@@ -1976,7 +1984,7 @@ views.chat = (() => {
         try {
             await api.interrupt(C.name);
         } catch (err) {
-            ui.toast(`Stop failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Stop failed: ${err.message}`, { kind: 'error' });
         }
     };
 
@@ -1985,7 +1993,7 @@ views.chat = (() => {
         try {
             await api.stopTask(C.name, id);
         } catch (err) {
-            ui.toast(`Stop failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Stop failed: ${err.message}`, { kind: 'error' });
         }
     };
 
@@ -1997,7 +2005,7 @@ views.chat = (() => {
         try {
             await entry[1](C.name, e.detail.value);
         } catch (err) {
-            ui.toast(`Changing the ${entry[0]} failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Changing the ${entry[0]} failed: ${err.message}`, { kind: 'error' });
             if (cur === C) {
                 ['[data-chat-model]', '[data-chat-effort]', '[data-chat-mode]'].forEach((s) => { $(s)._html = ''; });
                 renderComposer();
@@ -2306,15 +2314,20 @@ views.chat = (() => {
             try {
                 messages = (await api.history(name)).messages || [];
             } catch (err) {
-                return ui.toast(`Copy failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+                return ui.toast(`Copy failed: ${err.message}`, { kind: 'error' });
             }
         }
         const items = conversationOf(messages);
         if (!items.length) return ui.toast('The conversation is empty', { icon: 'message-square-dashed' });
         await ui.copy(items.map((x) => (tags ? `[${x.role}]\n${x.text}` : x.text)).join('\n\n'));
-        ui.toast('Copied to clipboard', { tone: 'green', icon: 'clipboard-check', timeout: 1800 });
+        ui.toast('Copied to clipboard', { kind: 'success', icon: 'clipboard-check', timeout: 1800 });
     }
 
+    ui.on('chat-history-retry', () => {
+        if (!C) return;
+        C.loaded = false;
+        live.reconnect(true);
+    });
     ui.on('chat-copy-prompt', (b) => ui.copy(b.closest('li').dataset.text, b));
     ui.on('chat-copy-reply', (b) => {
         const texts = [];
@@ -2365,7 +2378,7 @@ views.chat = (() => {
         box.armed = true;
         saveBox(C.name);
         if (!turnOf(C.name)) return flush(C.name);
-        api.interrupt(C.name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
+        api.interrupt(C.name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-later-send', async (b) => {
         if (!C) return;
@@ -2373,13 +2386,13 @@ views.chat = (() => {
         try {
             await api.sendLaterNow(name, b.dataset.id);
         } catch (err) {
-            return ui.toast(`Send failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            return ui.toast(`Send failed: ${err.message}`, { kind: 'error' });
         }
-        if (turnOf(name)) api.interrupt(name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
+        if (turnOf(name)) api.interrupt(name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-later-remove', (b) => {
         if (!C) return;
-        api.removeLater(C.name, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
+        api.removeLater(C.name, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-outbox-remove', (b) => {
         if (!C) return;
@@ -2396,10 +2409,12 @@ views.chat = (() => {
         prune();
     });
     document.addEventListener('store-change', prune);
-    document.addEventListener('visibilitychange', () => {
-        tick();
-        pollTails();
-    });
+    for (const type of ['visibilitychange', 'ui-overlay-close']) {
+        document.addEventListener(type, () => {
+            tick();
+            pollTails();
+        });
+    }
     window.addEventListener('storage', (e) => {
         const name = e.key?.startsWith(boxKey('')) ? e.key.slice(boxKey('').length) : '';
         const b = boxes.get(name);

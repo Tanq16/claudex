@@ -52,7 +52,7 @@ const app = {
         try {
             await app.signedIn();
         } catch (err) {
-            if (err.status !== 401) ui.toast(err.message, { tone: 'red', icon: 'circle-alert' });
+            if (err.status !== 401) ui.toast(err.message, { kind: 'error' });
         }
     },
 
@@ -85,7 +85,7 @@ const app = {
         try {
             store.state = await api.state();
         } catch (err) {
-            ui.toast(err.message, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(err.message, { kind: 'error' });
         }
         store.loading = false;
         app.renderNav();
@@ -93,14 +93,15 @@ const app = {
         document.dispatchEvent(new CustomEvent('store-change'));
     },
 
-    async act(label, fn, { success, refresh = true } = {}) {
+    async act(label, fn, { success, refresh = true, fail } = {}) {
         try {
             const result = await fn();
-            if (success) ui.toast(typeof success === 'function' ? success(result) : success, { tone: 'green', icon: 'circle-check' });
+            if (success) ui.toast(typeof success === 'function' ? success(result) : success, { kind: 'success' });
             if (refresh) await app.refresh();
             return { ok: true, result };
         } catch (err) {
-            ui.toast(`${label} failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            if (fail) fail(err);
+            else ui.toast(`${label} failed: ${err.message}`, { kind: 'error' });
             if (refresh) await app.refresh();
             return { ok: false, error: err };
         }
@@ -245,10 +246,9 @@ const viewer = {
             close() {
                 if (viewer.current !== entry) return;
                 viewer.current = null;
-                ui.modal.stack.splice(ui.modal.stack.indexOf(entry), 1);
                 ui.tooltip.hide();
                 el.remove();
-                onClose?.();
+                ui.modal.drop(entry, onClose);
             },
         };
         ui.modal.stack.push(entry);
@@ -311,6 +311,8 @@ const reader = {
         const page = root.querySelector('[data-reader-page]');
         reader.abort = new AbortController();
         const { signal } = reader.abort;
+        loading.innerHTML = ui.spinner('size-6');
+        ui.icons(loading);
         loading.hidden = false;
         try {
             const { lib, viewer } = await reader.load();
@@ -358,8 +360,8 @@ const reader = {
             page.value = '1';
         } catch (err) {
             if (seq !== reader.seq) return;
-            loading.hidden = true;
-            ui.toast(`Failed to open "${title}": ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            loading.innerHTML = ui.empty({ icon: 'file-x', title: `Could not open ${title}`, hint: ui.esc(err.message) });
+            ui.icons(loading);
         }
 
         page.addEventListener('focus', () => page.select(), { signal });
@@ -565,6 +567,7 @@ const md = {
         container.querySelectorAll('.mermaid').forEach((n) => {
             n.dataset.src ??= n.textContent;
             n.removeAttribute('data-processed');
+            n.removeAttribute('data-failed');
             n.textContent = n.dataset.src;
             md.seen.observe(n);
         });
@@ -593,16 +596,22 @@ const md = {
                     await mermaid.run({ nodes: [n] });
                     md.fitting(n)?.();
                     md.fitter.observe(n);
-                } catch (err) {
-                    ui.toast(`Diagram failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+                } catch {
+                    if (!n.querySelector('svg')) md.fail(n, 'This diagram has a syntax error');
                 }
                 await new Promise((r) => setTimeout(r));
             }
-        } catch (err) {
-            ui.toast(`Diagrams failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+        } catch {
+            md.pending.splice(0).forEach((n) => md.fail(n, 'The diagram renderer did not load', true));
         } finally {
             md.draining = false;
         }
+    },
+
+    fail(n, text, retry = false) {
+        n.dataset.failed = '';
+        n.innerHTML = `<div class="flex min-h-24 flex-col items-center justify-center gap-3 text-center text-sm"><span class="flex items-center gap-2"><i data-icon="circle-alert" class="size-4 shrink-0 text-red"></i>${ui.esc(text)}</span>${retry ? ui.button('Retry', { size: 'sm', icon: 'rotate-cw', action: 'md-retry' }) : ''}</div>`;
+        ui.icons(n);
     },
 
     fitter: new ResizeObserver((entries) => entries.map((e) => md.fitting(e.target)).forEach((apply) => apply?.())),
@@ -626,6 +635,7 @@ const md = {
     },
 };
 ui.on('md-copy', (b) => ui.copy(b.closest('.group').querySelector('code').textContent, b));
+ui.on('md-retry', (b) => md.mermaid(b.closest('.markdown-body')));
 
 const mermaidConfig = () => {
     const css = getComputedStyle(document.documentElement);

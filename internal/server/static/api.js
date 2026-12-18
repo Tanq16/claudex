@@ -9,7 +9,7 @@ const api = (() => {
         try {
             data = text ? JSON.parse(text) : null;
         } catch {}
-        if (status < 200 || status > 299) throw Object.assign(new Error(data?.error || text.trim() || `${status} ${statusText}`), { status, data });
+        if (status < 200 || status > 299) throw Object.assign(new Error(data?.error || text.trim() || `${status} ${statusText}`), { status, data, field: data?.field });
         return data;
     };
 

@@ -38,9 +38,8 @@ const live = (() => {
         for (const [name, v] of Object.entries(next)) {
             if (v.pending > (prev[name]?.pending || 0) && name !== here) {
                 ui.toast(`${name} is waiting for approval`, {
-                    tone: 'yellow',
+                    kind: 'action',
                     icon: 'shield-question',
-                    timeout: 8000,
                     action: { label: 'Open', onClick: () => app.go(`#/project/${encodeURIComponent(name)}`) },
                 });
             }

@@ -89,7 +89,7 @@ const term = {
                 const focused = x.textarea === document.activeElement;
                 await ui.copy(text);
                 if (focused) x.focus();
-                ui.toast('Copied from the terminal', { tone: 'green', icon: 'clipboard-check' });
+                ui.toast('Copied from the terminal', { kind: 'success', icon: 'clipboard-check' });
             },
         }));
         for (const osc of [10, 11, 12]) x.parser.registerOscHandler(osc, (data) => data !== '?');
@@ -147,7 +147,7 @@ const term = {
             const msg = JSON.parse(e.data);
             if (msg.t === 'started') term.started(msg.epoch);
             else if (msg.t === 'exited') term.ended(msg.epoch);
-            else if (msg.t === 'error') ui.toast(msg.msg, { tone: 'red', icon: 'circle-alert' });
+            else if (msg.t === 'error') term.xterm.write(`\x1b[0m\r\n\x1b[31m[${msg.msg}]\x1b[0m\r\n`);
         });
         ws.addEventListener('close', (e) => {
             clearInterval(beat);

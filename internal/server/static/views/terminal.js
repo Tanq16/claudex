@@ -84,7 +84,7 @@
         const [m, r] = await Promise.allSettled([api.machine(), api.checkUpdate()]);
         if (mine === seq) {
             if (m.status === 'fulfilled') machine = m.value;
-            else ui.toast(`Reading the machine status failed: ${m.reason.message}`, { tone: 'red', icon: 'circle-alert' });
+            else ui.toast(`Reading the machine status failed: ${m.reason.message}`, { kind: 'error' });
             release = r.status === 'fulfilled' ? r.value : null;
         }
         if (mine !== seq) return;
@@ -138,7 +138,7 @@
             await api.update(tag);
         } catch (err) {
             m.close();
-            ui.toast(`Update failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Update failed: ${err.message}`, { kind: 'error' });
             return;
         }
         say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-mauve')}claudex is restarting. Reload the page once it answers to load the new frontend.</p>`);
@@ -161,7 +161,7 @@
         try {
             r = await api.checkUpdate();
         } catch (err) {
-            ui.toast(`Checking for an update failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Checking for an update failed: ${err.message}`, { kind: 'error' });
             return;
         }
         release = r;
@@ -208,7 +208,7 @@
                         throw err;
                     }));
                 } catch (err) {
-                    ui.toast(`Terminal failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+                    ui.toast(`Terminal failed: ${err.message}`, { kind: 'error' });
                     return;
                 }
                 if (el !== root) return;

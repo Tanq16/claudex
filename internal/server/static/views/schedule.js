@@ -39,12 +39,12 @@ views.schedule = (() => {
             body: `<form id="schedule-form" novalidate class="grid gap-4 pt-1 sm:grid-cols-2">
                 <div class="sm:col-span-2">${ui.field('Pattern', ui.segmented({ name: 's-kind', value: kind, full: true, options: [{ value: 'goal', label: 'Goal', icon: 'target' }, { value: 'repeat', label: 'Repeat', icon: 'repeat' }] }), { group: true })}</div>
                 <div data-for="repeat" class="sm:col-span-2">${ui.field('Timing', ui.segmented({ name: 's-timing', value: timing, full: true, options: [{ value: 'interval', label: 'Interval', icon: 'timer' }, { value: 'cron', label: 'Cron', icon: 'calendar-days' }] }), { group: true })}</div>
-                <div class="sm:col-span-2">${ui.field('Prompt', ui.textarea({ name: 's-prompt', rows: 4, value: t.prompt, placeholder: 'Text, a slash command, or a skill', attrs: 'autofocus' }), { hint: `<span data-for="goal">Sent inside an instruction to reply <span class="font-mono">TASK ENDED</span> once the goal is met.</span>` })}</div>
-                <div data-for="interval">${ui.field('Interval', ui.number({ name: 's-every', value: t.every || 30, min: 1, unit: 'minutes' }), { hint: 'Counted from the end of each turn' })}</div>
-                <div data-for="cron">${ui.field('Cron', ui.input({ name: 's-cron', value: t.cron, placeholder: '0 9 * * 1-5', mono: true }), { hint: 'Five fields, local time' })}</div>
-                ${ui.field('Run cap', ui.number({ name: 's-runs', value: t.maxRuns, min: 1, max: 1000 }))}
-                ${ui.field('Context reset', ui.number({ name: 's-threshold', value: t.threshold, min: 10, max: 95, unit: '%' }))}
-                <div class="sm:col-span-2">${ui.field('Reset steps', ui.textarea({ name: 's-reset', rows: 3, mono: true, value: t.reset.join('\n') }), { hint: 'One command per line, each its own turn' })}</div>
+                <div class="sm:col-span-2">${ui.field('Prompt', ui.textarea({ name: 'prompt', rows: 4, value: t.prompt, placeholder: 'Text, a slash command, or a skill', attrs: 'autofocus' }), { hint: `<span data-for="goal">Sent inside an instruction to reply <span class="font-mono">TASK ENDED</span> once the goal is met.</span>` })}</div>
+                <div data-for="interval">${ui.field('Interval', ui.number({ name: 'every', value: t.every || 30, min: 1, unit: 'minutes' }), { hint: 'Counted from the end of each turn' })}</div>
+                <div data-for="cron">${ui.field('Cron', ui.input({ name: 'cron', value: t.cron, placeholder: '0 9 * * 1-5', mono: true }), { hint: 'Five fields, local time' })}</div>
+                ${ui.field('Run cap', ui.number({ name: 'maxRuns', value: t.maxRuns, min: 1, max: 1000 }))}
+                ${ui.field('Context reset', ui.number({ name: 'threshold', value: t.threshold, min: 10, max: 95, unit: '%' }))}
+                <div class="sm:col-span-2">${ui.field('Reset steps', ui.textarea({ name: 'reset', rows: 3, mono: true, value: t.reset.join('\n') }), { hint: 'One command per line, each its own turn' })}</div>
             </form>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button(editing ? 'Save' : 'Start', { icon: editing ? 'check' : 'play', variant: 'primary', type: 'submit', attrs: 'form="schedule-form"' })}`,
         });
@@ -68,23 +68,18 @@ views.schedule = (() => {
             const pattern = k === 'goal' ? 'goal' : ui.value(form, 's-timing');
             const req = {
                 pattern,
-                prompt: field('s-prompt').value.trim(),
-                every: pattern === 'interval' ? Number(field('s-every').value) : 0,
-                cron: pattern === 'cron' ? field('s-cron').value.trim() : '',
-                maxRuns: Number(field('s-runs').value),
-                threshold: Number(field('s-threshold').value),
-                reset: lines(field('s-reset').value),
+                prompt: field('prompt').value.trim(),
+                every: pattern === 'interval' ? Number(field('every').value) : 0,
+                cron: pattern === 'cron' ? field('cron').value.trim() : '',
+                maxRuns: Number(field('maxRuns').value),
+                threshold: Number(field('threshold').value),
+                reset: lines(field('reset').value),
             };
-            if (!req.prompt) return ui.invalid(field('s-prompt'), 'Write a prompt');
-            if (pattern === 'cron' && !req.cron) return ui.invalid(field('s-cron'), 'Write a cron expression');
-            try {
-                await api.setSchedule(name, req);
-            } catch (err) {
-                ui.toast(`Scheduling failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
-                return;
-            }
-            m.close();
-            ui.toast(editing ? 'Scheduled task saved' : 'Scheduled task started', { tone: 'green', icon: 'circle-check' });
+            if (!req.prompt) return ui.invalid(field('prompt'), 'Write a prompt');
+            if (pattern === 'cron' && !req.cron) return ui.invalid(field('cron'), 'Write a cron expression');
+            const r = await ui.submit(m, () => api.setSchedule(name, req));
+            if (!r.ok) return;
+            ui.toast(editing ? 'Scheduled task saved' : 'Scheduled task started', { kind: 'success' });
         });
     };
 
@@ -92,7 +87,7 @@ views.schedule = (() => {
         try {
             await call(b.dataset.project);
         } catch (err) {
-            ui.toast(`${verb} failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`${verb} failed: ${err.message}`, { kind: 'error' });
         }
     };
     const stop = act('Stop', api.stopSchedule);

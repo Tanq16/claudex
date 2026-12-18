@@ -84,6 +84,7 @@ const ui = {
             if (e.key === 'Escape') {
                 ui.tooltip.hide();
                 if (ui.popover.close()) return;
+                if (ui.toasts.open) return ui.toasts.setOpen(false);
                 const top = ui.modal.stack.at(-1);
                 if (top && top.dismissible) top.close();
                 return;
@@ -784,7 +785,7 @@ const ui = {
             if (ui.tooltip.el) ui.tooltip.el.remove();
             if (ui.popover.current || !t.dataset.tip) return;
             if (t.hasAttribute('data-tip-collapse') && t.querySelector('[data-label]')?.checkVisibility()) return;
-            if (t.hasAttribute('data-tip-truncate') && t.scrollWidth <= t.clientWidth) return;
+            if (t.hasAttribute('data-tip-truncate') && t.scrollWidth <= t.clientWidth && t.scrollHeight <= t.clientHeight) return;
             ui.tooltip.target = t;
             const el = document.createElement('div');
             el.setAttribute('role', 'tooltip');
@@ -857,6 +858,12 @@ const ui = {
     modal: {
         stack: [],
 
+        drop(entry, onClose) {
+            ui.modal.stack.splice(ui.modal.stack.indexOf(entry), 1);
+            onClose?.();
+            document.dispatchEvent(new Event('ui-overlay-close'));
+        },
+
         open({ title, icon, tone = 'mauve', subtitle = '', body = '', footer = '', size = 'md', dismissible = true, onClose }) {
             ui.tooltip.hide();
             const sizes = { sm: 'md:max-w-md', md: 'md:max-w-2xl', lg: 'md:max-w-4xl', xl: 'md:max-w-6xl 3xl:max-w-[100rem]' };
@@ -881,8 +888,7 @@ const ui = {
                     ui.popover.close();
                     ui.tooltip.hide();
                     root.remove();
-                    ui.modal.stack.splice(ui.modal.stack.indexOf(entry), 1);
-                    onClose?.();
+                    ui.modal.drop(entry, onClose);
                 },
             };
             ui.modal.stack.push(entry);
@@ -918,32 +924,224 @@ const ui = {
         });
     },
 
-    toastHost() {
-        ui.toasts ??= Object.assign(document.createElement('div'), { className: 'pointer-events-none fixed inset-x-3 bottom-3 z-[80] flex flex-col items-center gap-2 md:inset-x-auto md:right-5 md:bottom-5 md:items-end' });
-        if (ui.toasts.parentElement !== ui.layer()) ui.layer().appendChild(ui.toasts);
-        return ui.toasts;
+    formError(m, err, fields = {}) {
+        if (err.status === 401) return;
+        const input = err.field && m.el.querySelector(`[data-name="${CSS.escape(fields[err.field] || err.field)}"]`);
+        if (input) {
+            ui.invalid(input, err.message);
+            input.focus();
+            return;
+        }
+        const body = m.el.querySelector('[data-modal-body]');
+        body.insertAdjacentHTML('afterbegin', `<div data-form-error class="pb-4">${ui.banner({ tone: 'red', icon: 'circle-alert', body: ui.esc(err.message) })}</div>`);
+        ui.icons(body.firstElementChild);
+        ui.caret.request();
     },
 
-    fade(el) {
-        el.style.transition = 'opacity .25s, transform .25s';
-        el.style.opacity = '0';
-        el.style.transform = 'translateY(8px)';
-        setTimeout(() => el.remove(), 260);
+    async submit(m, send, fields) {
+        const go = m.el.querySelector('[type="submit"], [data-submit]');
+        m.el.querySelector('[data-form-error]')?.remove();
+        go.disabled = true;
+        ui.cursor.busy(true);
+        try {
+            const result = await send();
+            m.close();
+            return { ok: true, result };
+        } catch (err) {
+            ui.formError(m, err, fields);
+            return { ok: false, error: err };
+        } finally {
+            go.disabled = false;
+            ui.cursor.busy(false);
+        }
     },
 
-    toast(message, { tone = 'neutral', icon = 'info', timeout = 3500, action } = {}) {
-        const host = ui.toastHost();
-        const el = document.createElement('div');
-        el.className = `pointer-events-auto flex min-h-11 max-w-md items-center gap-3 rounded-full bg-surface0 py-2 pl-4 ${action ? 'pr-2' : 'pr-5'} text-sm text-text [animation:toast-in_.18s_ease-out]`;
-        el.innerHTML = `<i data-icon="${icon}" class="size-4 shrink-0 ${ui.tone.text(tone)}"></i><span class="min-w-0">${ui.esc(message)}</span>${action ? `<button type="button" class="ml-1 h-7 shrink-0 rounded-full px-3 text-xs font-medium text-mauve transition-colors hover:bg-surface1">${ui.esc(action.label)}</button>` : ''}`;
-        host.appendChild(el);
-        ui.icons(el);
-        const dismiss = () => ui.fade(el);
-        el.querySelector('button')?.addEventListener('click', () => {
+    toasts: {
+        host: null,
+        list: null,
+        jobs: null,
+        items: [],
+        open: false,
+        held: new Set(),
+        kinds: {
+            info: { tile: 'bg-surface1 text-text', ring: 'ring-1 ring-surface1', icon: 'info', timeout: 3500 },
+            success: { tile: 'bg-green/15 text-green', ring: 'ring-1 ring-green/50', icon: 'circle-check', timeout: 3500 },
+            warning: { tile: 'bg-peach/15 text-peach', ring: 'ring-1 ring-peach/50', icon: 'triangle-alert', timeout: 5000 },
+            error: { tile: 'bg-red/15 text-red', ring: 'ring-1 ring-red/50', icon: 'circle-alert', timeout: 6000 },
+            fatal: { tile: 'bg-red/15 text-red', ring: 'ring-2 ring-red', icon: 'octagon-alert', timeout: 0 },
+            action: { tile: 'bg-yellow/15 text-yellow', ring: 'ring-1 ring-yellow/50', icon: 'bell-ring', timeout: 0 },
+        },
+
+        init() {
+            const T = ui.toasts;
+            const host = document.createElement('section');
+            host.id = 'toasts';
+            host.hidden = true;
+            host.setAttribute('aria-label', 'Notifications');
+            host.className = 'group/toasts pointer-events-none fixed inset-x-3 bottom-3 z-[80] flex flex-col md:inset-x-auto md:right-5 md:bottom-5 md:w-[28rem] data-[open]:pointer-events-auto';
+            host.innerHTML = `
+                <div data-toast-jobs class="mb-2 flex flex-col gap-2 empty:hidden"></div>
+                <header class="mb-2 hidden items-center gap-2 group-data-[many]/toasts:group-data-[open]/toasts:flex"><span data-toast-count class="rounded-full bg-surface0 px-3 py-1.5 text-xs font-medium text-subtext0 ring-1 ring-surface1"></span><span class="ml-auto">${ui.button('Clear all', { size: 'sm', attrs: 'data-toast-clear' })}</span></header>
+                <div class="relative">
+                    <button type="button" data-toast-more class="pointer-events-auto absolute -top-2 -left-2 z-[100] hidden h-5 min-w-5 items-center justify-center rounded-full bg-surface1 px-1.5 font-mono text-[11px] text-text tabular-nums ring-2 ring-crust group-data-[many]/toasts:flex group-data-[open]/toasts:hidden! ${ui.cls.focus}"></button>
+                    <ol data-toast-list data-scroll class="relative transition-[height] duration-200 group-data-[open]/toasts:pointer-events-auto group-data-[open]/toasts:-m-0.5 group-data-[open]/toasts:flex group-data-[open]/toasts:max-h-[min(70dvh,40rem)] group-data-[open]/toasts:flex-col group-data-[open]/toasts:gap-2 group-data-[open]/toasts:overflow-y-auto group-data-[open]/toasts:p-0.5"></ol>
+                </div>`;
+            ui.layer().appendChild(host);
+            T.host = host;
+            T.list = host.querySelector('[data-toast-list]');
+            T.jobs = host.querySelector('[data-toast-jobs]');
+            new MutationObserver(() => T.show()).observe(T.jobs, { childList: true });
+            host.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { T.held.add('hover'); T.setOpen(true); } });
+            host.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { T.held.delete('hover'); T.setOpen(false); } });
+            host.addEventListener('focusin', () => { T.held.add('focus'); T.setOpen(true); });
+            host.addEventListener('focusout', (e) => {
+                if (host.contains(e.relatedTarget)) return;
+                T.held.delete('focus');
+                T.setOpen(false);
+            });
+            host.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse' && !e.target.closest('button')) T.setOpen(!T.open); });
+            host.addEventListener('click', (e) => {
+                if (e.target.closest('[data-toast-clear]')) T.clear();
+                else if (e.target.closest('[data-toast-more]')) T.setOpen(true);
+            });
+            document.addEventListener('pointerdown', (e) => { if (T.open && !host.contains(e.target)) T.setOpen(false); }, true);
+            document.addEventListener('visibilitychange', () => T.resume());
+        },
+
+        show() {
+            const T = ui.toasts;
+            T.host.hidden = !T.items.length && !T.jobs.children.length;
+        },
+
+        job(card) {
+            if (!ui.toasts.host) ui.toasts.init();
+            ui.toasts.jobs.prepend(card);
+        },
+
+        paused: () => ui.toasts.held.size > 0 || ui.toasts.open || document.hidden,
+
+        resume() {
+            ui.toasts.items.forEach((t) => t.wait());
+        },
+
+        setOpen(on) {
+            const T = ui.toasts;
+            on = on && T.items.length > 1;
+            if (T.open === on) return;
+            T.open = on;
+            T.host.toggleAttribute('data-open', on);
+            T.layout();
+            T.resume();
+            if (on) T.list.scrollTop = T.list.scrollHeight;
+            if (on && document.activeElement === T.host.querySelector('[data-toast-more]')) T.items[0].li.querySelector('button').focus();
+        },
+
+        clear() {
+            [...ui.toasts.items].forEach((t) => t.close());
+        },
+
+        layout() {
+            const T = ui.toasts;
+            const n = T.items.length;
+            T.host.toggleAttribute('data-many', n > 1);
+            T.host.querySelector('[data-toast-count]').textContent = `${n} notifications`;
+            const more = T.host.querySelector('[data-toast-more]');
+            more.textContent = `+${n - 1}`;
+            more.setAttribute('aria-label', `Show ${n - 1} more`);
+            const h = T.items[0]?.li.firstElementChild.offsetHeight || 0;
+            T.items.forEach((t, i) => {
+                const d = Math.min(i, 2);
+                t.li.toggleAttribute('data-behind', !T.open && i > 0);
+                Object.assign(t.li.style, T.open ? { position: '', inset: '', transform: '', opacity: '', height: '', zIndex: '' } : {
+                    position: 'absolute',
+                    inset: 'auto 0 0 0',
+                    transform: d ? `translateY(${-10 * d}px) scale(${1 - 0.05 * d})` : '',
+                    opacity: i > 2 ? '0' : '1',
+                    height: i ? `${h}px` : '',
+                    zIndex: String(n - i),
+                });
+            });
+            T.list.style.height = T.open ? '' : `${h}px`;
+        },
+    },
+
+    toast(message, { kind = 'info', icon, action, timeout } = {}) {
+        const T = ui.toasts;
+        if (!T.host) T.init();
+        const same = T.items.find((t) => t.kind === kind && t.message === message);
+        if (same) {
+            same.bump();
+            return same;
+        }
+        const k = T.kinds[kind];
+        const wait = timeout ?? k.timeout;
+        const closable = !wait || kind === 'error';
+        const li = document.createElement('li');
+        li.className = 'group/t pointer-events-auto origin-top transition-[transform,opacity,height,margin] duration-200 ease-out';
+        li.innerHTML = `<div class="flex min-h-12 items-center gap-3 overflow-hidden rounded-2xl bg-surface0 p-2 text-sm text-text ${k.ring} [animation:toast-in_.18s_ease-out]">
+            <span class="grid size-8 shrink-0 place-items-center rounded-xl transition-opacity group-data-[behind]/t:opacity-0 ${k.tile}"><i data-icon="${icon || k.icon}" class="size-4"></i></span>
+            <span data-tip="${ui.esc(message)}" data-tip-truncate class="line-clamp-2 min-w-0 flex-1 transition-opacity group-data-[behind]/t:opacity-0">${ui.esc(message)}</span>
+            <span data-toast-times hidden class="shrink-0 font-mono text-xs text-overlay1 tabular-nums"></span>
+            <span class="flex shrink-0 items-center gap-1 transition-opacity group-data-[behind]/t:opacity-0">
+                ${action ? `<button type="button" data-toast-action class="h-8 rounded-full px-3 text-xs font-medium text-mauve transition-colors hover:bg-surface1 ${ui.cls.focus}">${ui.esc(action.label)}</button>` : ''}
+                <span class="${closable ? '' : 'hidden group-data-[open]/toasts:inline-flex'}">${ui.iconButton('x', { tip: 'Dismiss', size: 'sm', variant: 'inset', attrs: 'data-toast-close' })}</span>
+            </span>
+        </div>`;
+        const entry = {
+            kind,
+            message,
+            li,
+            count: 1,
+            timer: 0,
+            wait() {
+                clearTimeout(entry.timer);
+                if (wait && !T.paused()) entry.timer = setTimeout(entry.close, wait);
+            },
+            bump() {
+                entry.count += 1;
+                const times = li.querySelector('[data-toast-times]');
+                times.textContent = `×${entry.count}`;
+                times.hidden = false;
+                T.items.splice(T.items.indexOf(entry), 1);
+                T.items.unshift(entry);
+                T.list.append(li);
+                T.layout();
+                entry.wait();
+            },
+            close() {
+                const i = T.items.indexOf(entry);
+                if (i < 0) return;
+                T.items.splice(i, 1);
+                clearTimeout(entry.timer);
+                if (li.contains(document.activeElement)) T.items[0]?.li.querySelector('button').focus();
+                li.style.pointerEvents = 'none';
+                if (T.open) {
+                    Object.assign(li.style, { height: `${li.offsetHeight}px`, overflow: 'hidden' });
+                    li.getBoundingClientRect();
+                    Object.assign(li.style, { height: '0px', opacity: '0', [li.nextElementSibling ? 'marginBottom' : 'marginTop']: '-8px' });
+                } else {
+                    Object.assign(li.style, { opacity: '0', transform: 'translateY(12px)' });
+                }
+                setTimeout(() => {
+                    li.remove();
+                    T.show();
+                }, 200);
+                if (!T.items.length) T.setOpen(false);
+                T.layout();
+            },
+        };
+        li.querySelector('[data-toast-action]')?.addEventListener('click', () => {
+            entry.close();
             action.onClick?.();
-            dismiss();
         });
-        setTimeout(dismiss, timeout);
+        li.querySelector('[data-toast-close]').addEventListener('click', () => entry.close());
+        T.items.unshift(entry);
+        T.list.append(li);
+        T.show();
+        ui.icons(li);
+        T.layout();
+        entry.wait();
+        return entry;
     },
 
     qr: {
