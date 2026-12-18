@@ -600,6 +600,7 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 		s.acpEmitLocked("system/task_notification", map[string]any{"type": "system", "subtype": "task_notification", "task_id": id, "tool_use_id": id, "status": "completed"})
 	}
 	a.agents = nil
+	clear(a.tools)
 	var r struct {
 		StopReason string `json:"stopReason"`
 		Usage      struct {
