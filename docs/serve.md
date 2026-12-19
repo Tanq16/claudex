@@ -46,6 +46,14 @@ A project page browses and renders the project's files, takes new files and uplo
 
 A project page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, up to 32 MiB per message, and other files go in through the file tree's Upload button, up to 1 GiB per upload. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`. Its Accounts panel opens on each Claude account's 5-hour and weekly usage and every Antigravity quota group. claudex reads them when the panel opens and reuses them for 5 minutes, and the refresh button reads them again.
 
+## Snippets
+
+The snippets button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists saved prompts, most used first. Search matches a snippet's title, then its text.
+
+- **Inserting:** picking a snippet puts its text at the composer's caret, with a space where it would touch a word.
+- **Managing:** the plus button adds a snippet, and each row has Edit and Delete.
+- **Storage:** snippets live in `~/.config/claudex/snippets.json`, shared by every project and every device.
+
 ## Scheduling
 
 The schedule button between the context ring and Send opens a form prefilled with the composer's text. It schedules either a single message or a repeating task. claudex sends both with no browser open, and both live in `state.json` with their project.
