@@ -194,9 +194,7 @@ func (s *Server) Setup() error {
 	s.route("PUT /api/projects/{name}/effort", auth.Account, s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
 	s.route("PUT /api/projects/{name}/permission-mode", auth.Account, s.api(s.handlePermissionMode))
 	s.route("PUT /api/projects/{name}/schedule", auth.Account, s.api(s.handleSetSchedule))
-	s.route("POST /api/projects/{name}/schedule/pause", auth.Account, s.api(s.handleSchedule((*attached.Session).PauseSchedule)))
-	s.route("POST /api/projects/{name}/schedule/resume", auth.Account, s.api(s.handleSchedule((*attached.Session).ResumeSchedule)))
-	s.route("DELETE /api/projects/{name}/schedule", auth.Account, s.api(s.handleSchedule((*attached.Session).StopSchedule)))
+	s.route("DELETE /api/projects/{name}/schedule", auth.Account, s.api(s.handleStopSchedule))
 	s.route("POST /api/projects/{name}/later", auth.Account, s.api(s.handleAddLater))
 	s.route("POST /api/projects/{name}/later/{id}/send", auth.Account, s.api(s.handleLater((*attached.Session).SendLaterNow)))
 	s.route("DELETE /api/projects/{name}/later/{id}", auth.Account, s.api(s.handleLater((*attached.Session).RemoveLater)))
@@ -337,12 +335,17 @@ func (s *Server) handleServiceWorker(w http.ResponseWriter, r *http.Request, _ a
 type apiError struct {
 	status int
 	msg    string
+	field  string
 }
 
 func (e *apiError) Error() string { return e.msg }
 
 func fail(status int, format string, args ...any) error {
 	return &apiError{status: status, msg: fmt.Sprintf(format, args...)}
+}
+
+func failField(status int, field, format string, args ...any) error {
+	return &apiError{status: status, msg: fmt.Sprintf(format, args...), field: field}
 }
 
 func statusOf(err error) int {
@@ -383,6 +386,10 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		status := statusOf(err)
 		if status >= http.StatusInternalServerError {
 			slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		}
+		if e, ok := errors.AsType[*apiError](err); ok && e.field != "" {
+			respond.JSON(w, r, status, map[string]string{"error": e.msg, "field": e.field})
+			return
 		}
 		respond.Error(w, r, status, err.Error())
 		return

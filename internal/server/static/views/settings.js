@@ -41,8 +41,8 @@ views.settings = (() => {
 
     const compliance = (a) => {
         if (!a.settingsFound) return { tone: 'red', icon: 'file-x-corner', text: 'settings.json missing' };
-        if (a.drift.length) return { tone: 'peach', icon: 'shield-alert', text: `${fmt.plural(a.drift.length, 'key')} drift` };
-        return { tone: 'green', icon: 'shield-check', text: 'Matches defaults' };
+        if (a.drift.length) return { kind: 'warning', icon: 'shield-alert', text: `${fmt.plural(a.drift.length, 'key')} drift` };
+        return { kind: 'success', icon: 'shield-check', text: 'Matches defaults' };
     };
 
     const agyAttention = () => Boolean(s.data?.antigravity?.installed && compliance(s.data.antigravity).tone !== 'green');
@@ -472,7 +472,7 @@ views.settings = (() => {
             s.data = await api.settings();
             s.error = '';
         } catch (err) {
-            if (s.data) ui.toast(`Settings refresh failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            if (s.data) ui.toast(`Settings refresh failed: ${err.message}`, { kind: 'error' });
             else s.error = err.message;
         }
         if (JSON.stringify([s.data, s.error]) !== before) render();
@@ -484,7 +484,7 @@ views.settings = (() => {
             s.defaults = await api.defaults();
             s.defaultsError = '';
         } catch (err) {
-            if (s.defaults) ui.toast(`Defaults refresh failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            if (s.defaults) ui.toast(`Defaults refresh failed: ${err.message}`, { kind: 'error' });
             else s.defaultsError = err.message;
         }
         if (JSON.stringify([s.defaults, s.defaultsError]) !== before) render();
@@ -604,7 +604,8 @@ views.settings = (() => {
             if (name !== v?.name && s.data.variables.some((x) => x.name === name)) return ui.invalid(nameInput, `${name} already exists`);
             saving = true;
             renderFooter();
-            const res = await app.act('Save variable', () => api.saveVariable(name, form.querySelector('[data-name="var-value"]').value, v?.name), { success: `${name} saved; apply presets again to use it` });
+            m.el.querySelector('[data-form-error]')?.remove();
+            const res = await app.act('Save variable', () => api.saveVariable(name, form.querySelector('[data-name="var-value"]').value, v?.name), { success: `${name} saved; apply presets again to use it`, fail: (err) => ui.formError(m, err) });
             await s.loading;
             if (res.ok) {
                 if (v && v.name !== name && s.revealed.delete(v.name)) s.revealed.add(name);
@@ -710,13 +711,12 @@ views.settings = (() => {
             if (res.error) return ui.invalid(valueControl(), res.error);
             ed.saving = true;
             renderFooter();
-            const out = await app.act('Save default', () => api.setDefault(key, res.value), { success: `${key} is active` });
+            const out = await app.act('Save default', () => api.setDefault(key, res.value), { success: `${key} is active`, fail: (err) => showError(err.message) });
             await s.loading;
             if (out.ok) m.close();
             else {
                 ed.saving = false;
                 renderFooter();
-                showError(out.error.message);
             }
         });
         if (!ui.media.mobile()) form.querySelector(presetKey ? '[data-default-input]' : '[data-default-key], [data-default-input]')?.focus();
@@ -818,7 +818,7 @@ views.settings = (() => {
         }
         const n = Number(raw.trim());
         if (raw.trim() === '' || !Number.isFinite(n) || (row.kind === 'integer' && !Number.isInteger(n))) {
-            ui.toast(`${row.key} takes ${row.kind === 'integer' ? 'a whole number' : 'a number'}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`${row.key} takes ${row.kind === 'integer' ? 'a whole number' : 'a number'}`, { kind: 'error' });
             render();
             return;
         }
@@ -1028,7 +1028,7 @@ views.settings = (() => {
         await s.loading;
         render();
         const all = updated === names.length;
-        ui.toast(all ? `Updated ${fmt.plural(updated, 'preset')}` : `Updated ${updated} of ${names.length} presets`, { tone: all ? 'green' : 'peach', icon: all ? 'circle-check' : 'triangle-alert' });
+        ui.toast(all ? `Updated ${fmt.plural(updated, 'preset')}` : `Updated ${updated} of ${names.length} presets`, { kind: all ? 'success' : 'warning' });
     });
 
     ui.on('settings-preset-remove', async (el) => {
@@ -1120,7 +1120,7 @@ views.settings = (() => {
         icon: 'key-round',
         before: username(),
         fields: `${ui.field('Current password', ui.input({ name: 'pw-current', type: 'password', autocomplete: 'current-password' }))}
-            ${ui.field('New password', ui.input({ name: 'pw-new', type: 'password', autocomplete: 'new-password' }), { hint: 'At least 12 characters' })}
+            ${ui.field('New password', ui.input({ name: 'pw-new', type: 'password', autocomplete: 'new-password' }), { hint: 'At least 12 characters. Changing it signs out your other devices.' })}
             ${ui.field('Confirm new password', ui.input({ name: 'pw-confirm', type: 'password', autocomplete: 'new-password' }))}`,
         submit: 'Change password',
         verb: 'Changing',
@@ -1132,7 +1132,7 @@ views.settings = (() => {
             await api.auth.password(get('pw-current').value, get('pw-new').value);
         },
         done: () => {
-            ui.toast('Password changed', { tone: 'green', icon: 'circle-check' });
+            ui.toast('Password changed', { kind: 'success' });
             loadLog();
         },
     }));
@@ -1142,7 +1142,7 @@ views.settings = (() => {
         try {
             begin = await api.auth.mfaBegin();
         } catch (err) {
-            if (err.status !== 401) ui.toast(`Two-factor setup failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            if (err.status !== 401) ui.toast(`Two-factor setup failed: ${err.message}`, { kind: 'error' });
             return;
         }
         const m = accountModal({
@@ -1158,7 +1158,7 @@ views.settings = (() => {
             fallback: 'mfa-code',
             send: (get) => api.auth.mfaEnable(begin.secret, get('mfa-code').value),
             done: () => {
-                ui.toast('Two-factor is on', { tone: 'green', icon: 'shield-check' });
+                ui.toast('Two-factor is on', { kind: 'success', icon: 'shield-check' });
                 reloadMe();
             },
         });
@@ -1179,7 +1179,7 @@ views.settings = (() => {
         fallback: 'mfa-password',
         send: (get) => api.auth.mfaRemove(get('mfa-password').value),
         done: () => {
-            ui.toast('Two-factor is off', { tone: 'green', icon: 'circle-check' });
+            ui.toast('Two-factor is off', { kind: 'success' });
             reloadMe();
         },
     }));
@@ -1191,7 +1191,7 @@ views.settings = (() => {
             await api.auth.logout();
         } catch (err) {
             if (err.status !== 401) {
-                ui.toast(`Sign out failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+                ui.toast(`Sign out failed: ${err.message}`, { kind: 'error' });
                 return;
             }
         }

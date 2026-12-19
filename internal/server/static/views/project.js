@@ -149,7 +149,7 @@
             if (cur.expanded.has(path)) setExpanded(path, true);
             [...cur.expanded].filter((p) => p.startsWith(`${path}/`) && cur.index.get(p)?.lazy).forEach(loadDir);
         } catch (err) {
-            ui.toast(`Loading ${path} failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Loading ${path} failed: ${err.message}`, { kind: 'error' });
         }
     };
 
@@ -218,13 +218,8 @@
         const act = (key, icon, label, action, { tip = label, toggle = false, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
             ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', pressed, spin: !!key && S.busy === key, disabled })
             : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
-        const task = views.chat.schedule(p.name);
-        const scheduling = kind === 'rail' && p.active
-            ? ui.iconButton('calendar-clock', { tip: task ? (task.paused ? 'Edit schedule' : 'Scheduled task running') : 'Schedule', action: 'project-schedule', pressed: !!task && !task.paused, disabled: !!S.busy })
-            : '';
         return [
             kind === 'rail' ? railActions(p) : primary(p, kind === 'side' ? 'sm' : 'md'),
-            scheduling,
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
@@ -245,9 +240,7 @@
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
         const state = views.chat.state(p.name);
-        const task = views.chat.schedule(p.name);
         const rows = [
-            p.active && !(task && !task.paused) ? actionRow('schedule', 'calendar-clock', task ? 'Edit schedule' : 'Schedule', 'project-schedule') : '',
             store.state.presets.length ? actionRow('presets', 'layers', 'Apply presets', 'project-presets') : '',
             p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : '',
         ].join('');
@@ -643,8 +636,11 @@
             n.classList.add('mx-auto', 'transition-[max-width]', 'duration-300', 'ease-out', column.cls());
         });
         S.headings = [...article.querySelectorAll('h1, h2, h3')];
+        S.picked = null;
         buildOutline(content);
-        content.querySelector('[data-p-doc]').addEventListener('scroll', spy, { passive: true });
+        const doc = content.querySelector('[data-p-doc]');
+        doc.addEventListener('scroll', spy, { passive: true });
+        for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown']) doc.addEventListener(type, () => { S.picked = null; }, { passive: true });
         return true;
     };
 
@@ -694,6 +690,7 @@
             if (h.getBoundingClientRect().top <= offset) active = i;
         });
         if (doc.scrollHeight > doc.clientHeight + 4 && doc.scrollTop + doc.clientHeight >= doc.scrollHeight - 4) active = S.headings.length - 1;
+        if (S.picked && S.headings.includes(S.picked)) active = S.headings.indexOf(S.picked);
         nav.querySelectorAll('[data-index]').forEach((b) => b.toggleAttribute('data-active', Number(b.dataset.index) === active));
     };
 
@@ -778,7 +775,7 @@
         }
         S.stale = null;
         renderViewerHeader();
-        renderViewerBody(resetScroll).catch((err) => ui.toast(`Preview failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' }));
+        renderViewerBody(resetScroll).catch((err) => ui.toast(`Preview failed: ${err.message}`, { kind: 'error' }));
         ui.cursor.resolveAt();
     };
 
@@ -811,7 +808,7 @@
                 else renderTree();
                 [...cur.expanded].filter((p) => index.get(p)?.lazy).forEach(loadDir);
             } catch (err) {
-                ui.toast(`Loading files failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+                ui.toast(`Loading files failed: ${err.message}`, { kind: 'error' });
             }
         })();
         return cur.treeLoad;
@@ -1069,6 +1066,7 @@
         const m = S.restore;
         S.restore = null;
         if (S.tree) renderTree();
+        if (S.tree && m?.treeTop) $('[data-p-tree-list]').scrollTop = m.treeTop;
         if (S.tree && !m) {
             renderViewer(false);
             showPane(S.pane);
@@ -1079,7 +1077,7 @@
     };
 
     const remember = () => {
-        if (S.name) memory.set(S.name, { expanded: new Set(S.expanded), chat: views.chat.scrollMark(), tree: S.tree, index: S.index });
+        if (S.name) memory.set(S.name, { expanded: new Set(S.expanded), chat: views.chat.scrollMark(), tree: S.tree, index: S.index, treeTop: $('[data-p-tree-list]')?.scrollTop ?? 0 });
     };
 
     const fresh = (el, name) => {
@@ -1222,8 +1220,8 @@
         const name = files.length === 1 ? files[0].name : `${files.length} files`;
         const bytes = files.reduce((n, f) => n + f.size, 0);
         const card = document.createElement('div');
-        card.className = 'pointer-events-auto w-full rounded-2xl bg-mantle p-3 ring-1 ring-surface0 md:w-136 [animation:toast-in_.18s_ease-out]';
-        ui.toastHost().prepend(card);
+        card.className = 'pointer-events-auto w-full rounded-2xl bg-mantle p-3 ring-1 ring-surface0 [animation:toast-in_.18s_ease-out]';
+        ui.toasts.job(card);
         let t0 = 0;
         let mark = null;
         let rate = null;
@@ -1252,7 +1250,10 @@
                 const ms = Math.max(1, performance.now() - t0);
                 card.innerHTML = ui.jobDone({ name, detail: [fmtSize(bytes), fmt.dur(ms), `avg ${fmtSize((bytes * 1000) / ms)}/s`].join('\u00a0\u00a0') });
                 ui.icons(card);
-                setTimeout(() => ui.fade(card), 3500);
+                setTimeout(() => {
+                    Object.assign(card.style, { transition: 'opacity .25s, transform .25s', opacity: '0', transform: 'translateY(8px)' });
+                    setTimeout(() => card.remove(), 260);
+                }, 3500);
             },
             fail(message) {
                 card.innerHTML = `<div class="flex items-center gap-2"><div class="min-w-0 flex-1">${ui.jobDone({ name, ok: false, detail: message })}</div>${ui.iconButton('x', { tip: 'Dismiss', size: 'sm' })}</div>`;
@@ -1352,10 +1353,12 @@
             if (name.includes('/')) return ui.invalid(nameInput, 'Pick the folder above; the name cannot contain a slash');
             const path = folder ? `${folder}/${name}` : name;
             if (onDisk(path)) return ui.invalid(nameInput, `${path} already exists`);
-            m.close();
             const cur = S;
-            const r = await app.act('Create file', () => api.createFile(S.name, path, content), { success: `Created ${path}` });
-            if (r.ok && S === cur) openFile(path);
+            const r = await ui.submit(m, () => api.createFile(S.name, path, content), { path: 'nf-name' });
+            if (!r.ok) return;
+            ui.toast(`Created ${path}`, { kind: 'success' });
+            await app.refresh();
+            if (S === cur) openFile(path);
         });
     };
 
@@ -1431,7 +1434,7 @@
         try {
             status = await api.presetStatus(name);
         } catch (err) {
-            ui.toast(`Apply presets failed: ${err.message}`, { tone: 'red', icon: 'circle-alert' });
+            ui.toast(`Apply presets failed: ${err.message}`, { kind: 'error' });
             return;
         }
         if (S?.name !== name) return;
@@ -1492,14 +1495,14 @@
             if (!e.target.closest('[data-submit]') || !order.length) return;
             const picked = [...order];
             const choice = existing.length ? ui.value(m.el, 'apply-existing') : '';
-            m.close();
-            const r = await runBusy('presets', 'Apply presets', () => api.applyPresets(name, picked, choice));
+            const r = await ui.submit(m, () => api.applyPresets(name, picked, choice));
             if (!r.ok) return;
+            app.refresh();
             const { renamed, archive } = r.result;
             const parts = [`Applied ${picked.join(', ')}`];
             if (archive) parts.push(`old files in ${archive}`);
             if (renamed.length) parts.push(`renamed ${renamed.map((x) => `${x.skill} from ${x.preset} to ${x.as}`).join(', ')}`);
-            ui.toast(parts.join('; '), { tone: 'green', icon: 'circle-check', timeout: renamed.length || archive ? 9000 : 3500 });
+            ui.toast(parts.join('; '), { kind: 'success', timeout: renamed.length || archive ? 9000 : 3500 });
             offerRestart('The instruction files, skills, and .mcp.json changed.');
         });
     };
@@ -1535,11 +1538,6 @@
         if (r.ok) app.go('#/');
     });
     ui.on('project-presets', openPresets);
-    ui.on('project-schedule', () => {
-        const task = views.chat.schedule(S.name);
-        if (!task || task.paused) return views.schedule.open(S.name, task);
-        if (S.tier !== 'mobile' && S.panels.details.collapsed) ui.actions['project-toggle-details']();
-    });
     ui.on('project-clean', clean);
     ui.on('project-toggle-tree', () => {
         if (S.tier === 'mobile') return setDrawer(!S.drawer);
@@ -1584,7 +1582,9 @@
     });
     const goHeading = (h) => {
         const doc = $('[data-p-doc]');
+        S.picked = h;
         doc.scrollTo({ top: doc.scrollTop + h.getBoundingClientRect().top - doc.getBoundingClientRect().top - 24, behavior: 'smooth' });
+        spy();
     };
     ui.on('project-outline', (el) => goHeading(S.headings[Number(el.dataset.index)]));
     ui.on('project-contents', (b) => ui.menu(b, S.headings.map((h) => ({ icon: h.tagName === 'H3' ? 'corner-down-right' : 'hash', label: h.textContent, onSelect: () => goHeading(h) }))));
@@ -1612,7 +1612,6 @@
         title.dataset.tip = p.dir;
         const list = $('[data-p-tree-list]');
         list.replaceChildren();
-        list.scrollTop = 0;
         $('[data-p-pane="file"]').outerHTML = filePaneHtml();
         $('[data-p-pane="chat"]').hidden = false;
         fill();

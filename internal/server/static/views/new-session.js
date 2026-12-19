@@ -434,7 +434,8 @@ views.newSession = (() => {
             body.classList.add('opacity-60');
             paintFooter();
             ui.cursor.busy(true);
-            const r = await app.act('Launch', () => api.start(req), { success: `${req.name} is starting` });
+            m.el.querySelector('[data-form-error]')?.remove();
+            const r = await app.act('Launch', () => api.start(req), { success: `${req.name} is starting`, fail: () => {} });
             ui.cursor.busy(false);
             s.launching = false;
             if (r.ok) {
@@ -446,6 +447,7 @@ views.newSession = (() => {
             body.inert = false;
             body.classList.remove('opacity-60');
             paintFooter();
+            ui.formError(m, r.error);
         };
 
         el.addEventListener('ui-change', (e) => {

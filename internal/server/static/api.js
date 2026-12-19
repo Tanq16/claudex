@@ -9,7 +9,7 @@ const api = (() => {
         try {
             data = text ? JSON.parse(text) : null;
         } catch {}
-        if (status < 200 || status > 299) throw Object.assign(new Error(data?.error || text.trim() || `${status} ${statusText}`), { status, data });
+        if (status < 200 || status > 299) throw Object.assign(new Error(data?.error || text.trim() || `${status} ${statusText}`), { status, data, field: data?.field });
         return data;
     };
 
@@ -101,8 +101,6 @@ const api = (() => {
         setEffort: (name, effort) => put(`${project(name)}/effort`, { effort }),
         setPermissionMode: (name, mode) => put(`${project(name)}/permission-mode`, { mode }),
         setSchedule: (name, task) => put(`${project(name)}/schedule`, task),
-        pauseSchedule: (name) => post(`${project(name)}/schedule/pause`),
-        resumeSchedule: (name) => post(`${project(name)}/schedule/resume`),
         stopSchedule: (name) => del(`${project(name)}/schedule`),
         sendLater: (name, text, at) => post(`${project(name)}/later`, { text, at }),
         sendLaterNow: (name, id) => post(`${project(name)}/later/${enc(id)}/send`),

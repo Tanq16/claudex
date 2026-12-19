@@ -22,37 +22,49 @@ func restoredLater(list []schedule.Later, now time.Time) []schedule.Later {
 	return out
 }
 
-func (s *Session) AddLater(text string, at time.Time) schedule.Later {
+func (s *Session) AddLater(text string, at time.Time, save Save) (schedule.Later, error) {
 	m := schedule.Later{ID: uuid.New().String(), Text: text, At: at.UnixMilli()}
 	s.mu.Lock()
-	s.r.snap.Later = append(s.r.snap.Later, m)
+	next := append(slices.Clone(s.r.snap.Later), m)
+	if err := save(s.r.snap.Schedule, next); err != nil {
+		s.mu.Unlock()
+		return schedule.Later{}, err
+	}
+	s.r.snap.Later = next
 	s.laterArmLocked()
 	s.taskChangedLocked()
-	return m
+	return m, nil
 }
 
-func (s *Session) RemoveLater(id string) error {
-	return s.laterEdit(id, func(i int) {
-		s.r.snap.Later = slices.Delete(s.r.snap.Later, i, i+1)
-	})
+func (s *Session) RemoveLater(id string, save Save) error {
+	return s.laterEdit(id, save, func(list []schedule.Later, i int) []schedule.Later {
+		return slices.Delete(list, i, i+1)
+	}, false)
 }
 
-func (s *Session) SendLaterNow(id string) error {
-	return s.laterEdit(id, func(i int) {
-		m := &s.r.snap.Later[i]
-		m.At, m.Held = time.Now().UnixMilli(), false
-		s.laterKickLocked()
-	})
+func (s *Session) SendLaterNow(id string, save Save) error {
+	return s.laterEdit(id, save, func(list []schedule.Later, i int) []schedule.Later {
+		list[i].At, list[i].Held = time.Now().UnixMilli(), false
+		return list
+	}, true)
 }
 
-func (s *Session) laterEdit(id string, fn func(i int)) error {
+func (s *Session) laterEdit(id string, save Save, stage func(list []schedule.Later, i int) []schedule.Later, kick bool) error {
 	s.mu.Lock()
 	i := slices.IndexFunc(s.r.snap.Later, func(m schedule.Later) bool { return m.ID == id })
 	if i < 0 || id == s.laterSending {
 		s.mu.Unlock()
 		return ErrNoLater
 	}
-	fn(i)
+	next := stage(slices.Clone(s.r.snap.Later), i)
+	if err := save(s.r.snap.Schedule, next); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.r.snap.Later = next
+	if kick {
+		s.laterKickLocked()
+	}
 	s.laterArmLocked()
 	s.taskChangedLocked()
 	return nil
