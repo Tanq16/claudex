@@ -186,6 +186,7 @@ views.chat = (() => {
                         <span data-chat-mode></span>
                         <span data-chat-task class="whitespace-nowrap @max-2xl:[&_button]:w-8 @max-2xl:[&_button]:px-0 @max-2xl:[&_[data-label]]:hidden"></span>
                         <span data-chat-ring class="ml-auto"></span>
+                        <span data-chat-snippets></span>
                         <span data-chat-schedule></span>
                         <span data-chat-send></span>
                     </div>
@@ -1876,6 +1877,20 @@ views.chat = (() => {
         });
     };
 
+    const openSnippets = () => {
+        if (!C || C.input.disabled) return;
+        const name = C.name;
+        views.snippets.open((text) => {
+            if (C?.name !== name || C.input.disabled) return;
+            const t = C.input;
+            const { selectionStart: a, selectionEnd: b, value: v } = t;
+            const word = (c) => Boolean(c) && !/\s/.test(c);
+            t.focus();
+            t.setSelectionRange(a, b);
+            document.execCommand('insertText', false, `${word(v[a - 1]) ? ' ' : ''}${text}${word(v[b]) ? ' ' : ''}`);
+        });
+    };
+
     const interrupt = async () => {
         if (!C) return;
         const b = boxOf(C.name);
@@ -1933,6 +1948,7 @@ views.chat = (() => {
         const sending = boxOf(C.name).sending;
         const send = ui.iconButton(sending ? 'loader-circle' : 'arrow-up', { tip: snap?.turn ? 'Queue' : 'Send', variant: 'primary', size: 'sm', spin: sending, action: 'chat-send', disabled: !ok });
         paint('[data-chat-send]', busy ? `<span class="flex items-center gap-1.5">${ui.iconButton('square', { tip: 'Stop', variant: 'danger', size: 'sm', action: 'chat-interrupt' })}${send}</span>` : send);
+        paint('[data-chat-snippets]', ui.iconButton('scroll-text', { tip: 'Snippets', variant: 'secondary', size: 'sm', action: 'chat-snippets', disabled: !ok }));
         paint('[data-chat-schedule]', ui.iconButton('calendar-clock', { tip: 'Schedule', variant: 'secondary', size: 'sm', action: 'chat-schedule', disabled: !ok }));
         paint('[data-chat-task]', locked ? ui.button('Stop scheduled task', { icon: 'square', variant: 'danger', size: 'sm', collapse: true, action: 'schedule-stop', attrs: `data-project="${ui.esc(C.name)}"` }) : '');
         const list = models();
@@ -2273,6 +2289,7 @@ views.chat = (() => {
     });
     ui.on('chat-interrupt', () => interrupt());
     ui.on('chat-schedule', () => openSchedule());
+    ui.on('chat-snippets', () => openSnippets());
     ui.on('chat-outbox-send', (b) => {
         if (!C) return;
         const box = boxOf(C.name);
@@ -2383,6 +2400,7 @@ views.chat = (() => {
             pollTails();
         },
         state: (name) => stateOf(name) || null,
+        snippets: openSnippets,
         focus() {
             if (C && !C.input.disabled) C.input.focus();
         },

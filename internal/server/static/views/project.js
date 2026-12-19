@@ -1624,6 +1624,12 @@
             views.chat.focus();
         },
 
+        snippets() {
+            if (!S) return;
+            if (S.pane !== 'chat') showPane('chat');
+            views.chat.snippets();
+        },
+
         togglePane() {
             if (S?.selected) switchPane(S.pane === 'chat' ? 'file' : 'chat');
         },

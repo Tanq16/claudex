@@ -142,5 +142,10 @@ const api = (() => {
         removeRemotePreset: (name) => post('/api/presets/remote/remove', { name }),
         saveVariable: (name, value, previousName) => put('/api/variables', { name, value, previousName }),
         deleteVariable: (name) => del(`/api/variables/${enc(name)}`),
+        snippets: () => get('/api/snippets'),
+        addSnippet: (title, text) => post('/api/snippets', { title, text }),
+        updateSnippet: (id, title, text) => put(`/api/snippets/${enc(id)}`, { title, text }),
+        deleteSnippet: (id) => del(`/api/snippets/${enc(id)}`),
+        useSnippet: (id) => post(`/api/snippets/${enc(id)}/use`),
     };
 })();

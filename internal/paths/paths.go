@@ -87,6 +87,10 @@ func VariablesFile(config string) string {
 	return filepath.Join(config, "variables.json")
 }
 
+func SnippetsFile(config string) string {
+	return filepath.Join(config, "snippets.json")
+}
+
 func DefaultsFile(config string) string {
 	return filepath.Join(config, "defaults.json")
 }

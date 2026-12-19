@@ -251,7 +251,7 @@ const viewer = {
                 ui.modal.drop(entry, onClose);
             },
         };
-        ui.modal.stack.push(entry);
+        ui.modal.push(entry);
         viewer.current = entry;
         return entry;
     },
@@ -425,6 +425,7 @@ const shortcuts = {
         { keys: ['/'], label: 'Focus the composer', match: (e) => e.code === 'Slash' && !e.shiftKey && !e.altKey, run: () => views.project.compose() },
         { keys: ['alt', 'F'], label: 'Find a file or folder', typing: true, match: (e) => e.code === 'KeyF' && e.altKey && !e.shiftKey, run: () => ui.actions['project-find']() },
         { keys: ['alt', 'C'], label: 'Switch between chat and preview', typing: true, match: (e) => e.code === 'KeyC' && e.altKey && !e.shiftKey, run: () => views.project.togglePane() },
+        { keys: ['alt', 'L'], label: 'Insert a snippet', typing: true, match: (e) => e.code === 'KeyL' && e.altKey && !e.shiftKey, run: () => views.project.snippets() },
         { keys: ['alt', 'T'], label: 'Open the terminal', typing: true, match: (e) => e.code === 'KeyT' && e.altKey && !e.shiftKey, run: () => app.go('#/terminal') },
         { keys: ['?'], label: 'Show keyboard shortcuts', match: (e) => e.code === 'Slash' && e.shiftKey && !e.altKey, run: () => shortcuts.open() },
     ],
