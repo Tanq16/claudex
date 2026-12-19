@@ -55,13 +55,11 @@ func (s *Server) handleSetSchedule(r *http.Request) (any, error) {
 	return out, err
 }
 
-func (s *Server) handleSchedule(apply func(*attached.Session, attached.Save) error) func(r *http.Request) (any, error) {
-	return func(r *http.Request) (any, error) {
-		if err := s.changeAttached(r.PathValue("name"), apply); err != nil {
-			return nil, err
-		}
-		return map[string]string{"project": r.PathValue("name")}, nil
+func (s *Server) handleStopSchedule(r *http.Request) (any, error) {
+	if err := s.changeAttached(r.PathValue("name"), (*attached.Session).StopSchedule); err != nil {
+		return nil, err
 	}
+	return map[string]string{"project": r.PathValue("name")}, nil
 }
 
 func (s *Server) handleAddLater(r *http.Request) (any, error) {

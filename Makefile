@@ -23,7 +23,7 @@ BROTLI_VERSION      := 1.2.1
 
 ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arrow-right arrow-up arrow-up-right asterisk \
   bell bell-ring book-marked book-open bot braces brain brush-cleaning cable calendar calendar-clock \
-  calendar-days check check-check chevron-down chevron-left chevron-right chevron-up chevrons-down-up chevrons-up-down circle \
+  check check-check chevron-down chevron-left chevron-right chevron-up chevrons-down-up chevrons-up-down circle \
   circle-alert circle-check circle-dashed circle-dot circle-help circle-minus circle-stop circle-x clipboard-check clipboard-copy \
   clock cloud-download cloud-off cloud-upload code command copy corner-down-right download ellipsis eraser \
   external-link eye eye-off file file-box file-braces file-code file-cog file-image file-json \
@@ -37,7 +37,7 @@ ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arro
   plus puzzle refresh-cw repeat rocket rotate-ccw rotate-cw scissors scroll-text search \
   search-x server settings-2 sheet shield shield-alert shield-check shield-off shield-question shield-x \
   shrink sliders-horizontal smartphone sparkles square square-slash square-terminal star sticky-note store \
-  swatch-book tags target terminal timer timer-off trash-2 triangle-alert undo-2 unplug \
+  swatch-book tags target terminal timer-off trash-2 triangle-alert undo-2 unplug \
   upload user-round user-round-plus users-round variable wand-sparkles workflow wrap-text wrench x \
   zap zoom-in zoom-out
 FA_ICONS := brands/github

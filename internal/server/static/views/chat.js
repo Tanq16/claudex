@@ -88,7 +88,6 @@ views.chat = (() => {
     const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
     const shortModel = (m) => String(m || '').replace(/^claude-/, '');
     const isLive = () => LIVE.has(C?.snap?.state);
-    const taskMode = (snap) => (snap?.schedule ? (snap.schedule.paused ? 'paused' : 'on') : '');
     const binary = () => (store.state?.projects.find((p) => p.name === C?.name)?.agent === 'antigravity' ? 'agy' : 'claude');
 
     const shortPath = (p) => {
@@ -181,11 +180,13 @@ views.chat = (() => {
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
                     <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
-                    <div class="flex items-center gap-1.5 pt-2">
+                    <div class="@container flex items-center gap-1.5 pt-2">
                         <span data-chat-model class="min-w-0"></span>
                         <span data-chat-effort></span>
                         <span data-chat-mode></span>
+                        <span data-chat-task class="whitespace-nowrap @max-2xl:[&_button]:w-8 @max-2xl:[&_button]:px-0 @max-2xl:[&_[data-label]]:hidden"></span>
                         <span data-chat-ring class="ml-auto"></span>
+                        <span data-chat-schedule></span>
                         <span data-chat-send></span>
                     </div>
                 </form>
@@ -295,39 +296,6 @@ views.chat = (() => {
             e.preventDefault();
             submit();
         });
-        const sendHost = pane.querySelector('[data-chat-send]');
-        const sendButton = (e) => e.target.closest('[data-action="chat-send"]:not(:disabled)');
-        let press = 0;
-        let held = false;
-        let opened = 0;
-        const openLater = (b) => {
-            if (performance.now() - opened < 800) return;
-            opened = performance.now();
-            laterMenu(b);
-        };
-        sendHost.addEventListener('contextmenu', (e) => {
-            const b = sendButton(e);
-            if (!b) return;
-            e.preventDefault();
-            openLater(b);
-        });
-        sendHost.addEventListener('pointerdown', (e) => {
-            const b = sendButton(e);
-            if (!b || e.pointerType !== 'touch') return;
-            held = false;
-            clearTimeout(press);
-            press = setTimeout(() => {
-                held = true;
-                openLater(b);
-            }, 500);
-        });
-        ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => sendHost.addEventListener(type, () => clearTimeout(press)));
-        sendHost.addEventListener('click', (e) => {
-            if (!held) return;
-            held = false;
-            e.preventDefault();
-            e.stopPropagation();
-        }, true);
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
         C.resize = new ResizeObserver(() => {
@@ -666,7 +634,7 @@ views.chat = (() => {
         renderOutbox();
         paintLive();
         observe(C.name);
-        const key = [C.loaded, snap?.state, snap?.model, snap?.effort, snap?.permissionMode, !!C.init, taskMode(snap)].join(':');
+        const key = [C.loaded, snap?.state, snap?.model, snap?.effort, snap?.permissionMode, !!C.init].join(':');
         if (key !== C.stateKey) {
             C.stateKey = key;
             C.hooks.onSession?.();
@@ -1804,7 +1772,7 @@ views.chat = (() => {
 
     const stateOf = (name) => (C?.name === name && C.loaded ? C.snap?.state : live.summary[name]?.state);
     const turnOf = (name) => !!(C?.name === name && C.loaded ? C.snap?.turn : live.summary[name]?.turn);
-    const scheduledOf = (name) => (C?.name === name && C.loaded ? taskMode(C.snap) === 'on' : !!live.summary[name]?.scheduled);
+    const scheduledOf = (name) => (C?.name === name && C.loaded ? !!C.snap?.schedule : !!live.summary[name]?.scheduled);
 
     const saveBox = (name) => {
         const b = boxOf(name);
@@ -1896,82 +1864,16 @@ views.chat = (() => {
         tick();
     };
 
-    const laterSent = (name, text, at) => {
-        if (C?.name === name && C.input.value.trim() === text) {
+    const openSchedule = () => {
+        if (!C) return;
+        const name = C.name;
+        if (draftOf(name).files.length) return ui.toast('Scheduling takes text only. Remove the images first.', { kind: 'warning', icon: 'image-off' });
+        views.schedule.open(name, C.input.value.trim(), (text) => {
+            if (C?.name !== name || C.input.value.trim() !== text) return;
             C.input.value = '';
             saveDraft();
             slash.close();
-        }
-        ui.toast(`Sends ${fmt.when(at)}`, { kind: 'success', icon: 'alarm-clock' });
-    };
-
-    const sendLater = async (text, at) => {
-        if (!C) return;
-        const name = C.name;
-        try {
-            await api.sendLater(name, text, at);
-        } catch (err) {
-            ui.toast(`Send later failed: ${err.message}`, { kind: 'error' });
-            return;
-        }
-        laterSent(name, text, at);
-    };
-
-    const pickLater = (text) => {
-        const two = (n) => String(n).padStart(2, '0');
-        const soon = new Date(Date.now() + 3600000);
-        const m = ui.modal.open({
-            title: 'Send later',
-            icon: 'alarm-clock',
-            size: 'sm',
-            body: `<form id="later-form" novalidate class="flex flex-col gap-4 pt-1">
-                ${ui.field('When', ui.segmented({ name: 'later-kind', value: 'in', full: true, options: [{ value: 'in', label: 'In minutes', icon: 'timer' }, { value: 'at', label: 'At a time', icon: 'calendar-clock' }] }), { group: true })}
-                <div data-for="in">${ui.field('Minutes', ui.number({ name: 'later-minutes', value: 30, min: 1, unit: 'minutes' }))}</div>
-                <div data-for="at" hidden>${ui.field('Date and time', `<div class="grid grid-cols-[1fr_8.5rem] gap-2">${ui.datePicker({ name: 'later-date', value: ui.ymd(soon) })}${ui.timePicker({ name: 'later-time', value: `${two(soon.getHours())}:${two(soon.getMinutes())}` })}</div>`, { group: true })}</div>
-            </form>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Schedule', { icon: 'alarm-clock', variant: 'primary', type: 'submit', attrs: 'form="later-form"' })}`,
         });
-        const form = m.el.querySelector('form');
-        const picker = form.querySelector('[data-name="later-date"]');
-        const sync = () => form.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== ui.value(form, 'later-kind'); });
-        m.el.addEventListener('ui-change', (e) => {
-            sync();
-            if (e.detail.name === 'later-date' || e.detail.name === 'later-time') ui.invalid(picker);
-        });
-        m.el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) m.close(); });
-        m.el.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target); });
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            let at;
-            if (ui.value(form, 'later-kind') === 'in') {
-                const field = form.querySelector('[data-name="later-minutes"]');
-                const minutes = Number(field.value);
-                if (!Number.isInteger(minutes) || minutes < 1) return ui.invalid(field, 'Enter a whole number of minutes');
-                at = Date.now() + minutes * 60000;
-            } else {
-                const date = ui.value(form, 'later-date');
-                const time = ui.value(form, 'later-time');
-                if (!date || !time) return ui.invalid(picker, 'Pick a date and a time');
-                at = new Date(`${date}T${time}`).getTime();
-                if (at <= Date.now()) return ui.invalid(picker, 'That time has passed');
-            }
-            if (!C) return;
-            const name = C.name;
-            const r = await ui.submit(m, () => api.sendLater(name, text, at));
-            if (r.ok) laterSent(name, text, at);
-        });
-    };
-
-    const laterMenu = (b) => {
-        if (!C) return;
-        const text = C.input.value.trim();
-        if (draftOf(C.name).files.length) return ui.toast('Send later takes text only. Remove the images first.', { kind: 'warning', icon: 'image-off' });
-        if (!text) return ui.toast('Write the message first', { icon: 'alarm-clock' });
-        const preset = (label, minutes) => {
-            const at = Date.now() + minutes * 60000;
-            return { icon: 'timer', label, hint: `Sends ${fmt.when(at)}`, onSelect: () => sendLater(text, Date.now() + minutes * 60000) };
-        };
-        ui.menu(b, [preset('In 15 minutes', 15), preset('In 1 hour', 60), preset('In 3 hours', 180), '-', { icon: 'calendar-clock', label: 'Pick a time', hint: 'Minutes from now, or a date and time', onSelect: () => pickLater(text) }]);
     };
 
     const interrupt = async () => {
@@ -2023,14 +1925,16 @@ views.chat = (() => {
     const renderComposer = () => {
         if (!C) return;
         const snap = C.snap;
-        const locked = taskMode(snap) === 'on' || (taskMode(snap) === 'paused' && !!snap.turn);
+        const locked = !!snap?.schedule;
         const ok = isLive() && !locked;
         const busy = BUSY.has(snap?.state);
         C.input.disabled = C.loaded && !ok;
-        C.input.placeholder = locked ? 'A scheduled task is running. Pause or stop it to send messages.' : ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
+        C.input.placeholder = locked ? 'Scheduled task is working. Stop it to send messages.' : ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
         const sending = boxOf(C.name).sending;
         const send = ui.iconButton(sending ? 'loader-circle' : 'arrow-up', { tip: snap?.turn ? 'Queue' : 'Send', variant: 'primary', size: 'sm', spin: sending, action: 'chat-send', disabled: !ok });
         paint('[data-chat-send]', busy ? `<span class="flex items-center gap-1.5">${ui.iconButton('square', { tip: 'Stop', variant: 'danger', size: 'sm', action: 'chat-interrupt' })}${send}</span>` : send);
+        paint('[data-chat-schedule]', ui.iconButton('calendar-clock', { tip: 'Schedule', variant: 'secondary', size: 'sm', action: 'chat-schedule', disabled: !ok }));
+        paint('[data-chat-task]', locked ? ui.button('Stop scheduled task', { icon: 'square', variant: 'danger', size: 'sm', collapse: true, action: 'schedule-stop', attrs: `data-project="${ui.esc(C.name)}"` }) : '');
         const list = models();
         const model = list.find((m) => m.value === (snap?.model || 'default'));
         const efforts = model?.efforts?.length ? model.efforts : Object.keys(EFFORTS);
@@ -2134,7 +2038,7 @@ views.chat = (() => {
         const failed = s.limits?.error ? `<p class="flex items-start gap-2 px-2 text-xs text-overlay1"><i data-icon="circle-alert" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere">Couldn't read usage: ${ui.esc(s.limits.error)}</span></p>` : '';
         const limits = w.five_hour || w.seven_day || out || failed ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${failed}${limitBar('5-hour', w.five_hour, fmt.time, 'px-2')}${limitBar('Weekly', w.seven_day, fmt.day, 'px-2')}</div>`) : '';
         const todos = s.todos || [];
-        const task = views.schedule.statusHtml(C.name, s.schedule, s.turn);
+        const task = views.schedule.statusHtml(s.schedule, s.turn);
         const todoList = todos.length ? ui.section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
         return `${task}${context}${limits}${todoList}`;
     };
@@ -2368,6 +2272,7 @@ views.chat = (() => {
         renderFiles();
     });
     ui.on('chat-interrupt', () => interrupt());
+    ui.on('chat-schedule', () => openSchedule());
     ui.on('chat-outbox-send', (b) => {
         if (!C) return;
         const box = boxOf(C.name);
@@ -2461,7 +2366,6 @@ views.chat = (() => {
         unmount,
         paintLive,
         copySession,
-        schedule: (name) => (C?.name === name ? C.snap?.schedule || null : null),
         modes: MODES,
         efforts: EFFORTS,
         saveScroll() {

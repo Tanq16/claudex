@@ -101,8 +101,6 @@ const api = (() => {
         setEffort: (name, effort) => put(`${project(name)}/effort`, { effort }),
         setPermissionMode: (name, mode) => put(`${project(name)}/permission-mode`, { mode }),
         setSchedule: (name, task) => put(`${project(name)}/schedule`, task),
-        pauseSchedule: (name) => post(`${project(name)}/schedule/pause`),
-        resumeSchedule: (name) => post(`${project(name)}/schedule/resume`),
         stopSchedule: (name) => del(`${project(name)}/schedule`),
         sendLater: (name, text, at) => post(`${project(name)}/later`, { text, at }),
         sendLaterNow: (name, id) => post(`${project(name)}/later/${enc(id)}/send`),

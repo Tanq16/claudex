@@ -187,8 +187,7 @@ func (h *Host) Summary() map[string]Summary {
 	out := map[string]Summary{}
 	for name, s := range h.list() {
 		s.mu.Lock()
-		t := s.r.snap.Schedule
-		out[name] = Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Scheduled: t != nil && !t.Paused}
+		out[name] = Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Scheduled: s.r.snap.Schedule != nil}
 		s.mu.Unlock()
 	}
 	return out

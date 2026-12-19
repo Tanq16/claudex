@@ -46,30 +46,25 @@ A project page browses and renders the project's files, takes new files and uplo
 
 A project page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, up to 32 MiB per message, and other files go in through the file tree's Upload button, up to 1 GiB per upload. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`. Its Accounts panel opens on each Claude account's 5-hour and weekly usage and every Antigravity quota group. claudex reads them when the panel opens and reuses them for 5 minutes, and the refresh button reads them again.
 
-## Send later
+## Scheduling
 
-Right-clicking or long-pressing Send schedules the composer's text instead of sending it.
+The schedule button between the context ring and Send opens a form prefilled with the composer's text. It schedules either a single message or a repeating task. claudex sends both with no browser open, and both live in `state.json` with their project.
 
-- **When:** in 15 minutes, 1 hour, or 3 hours, or at a picked number of minutes or a date and time.
-- **Waiting:** a timed message waits above the composer with a countdown, Send now, and Remove, in every tab.
-- **Sending:** claudex holds the message and sends it with no browser open. One that comes due during a turn sends when the turn ends, ahead of a scheduled task's next prompt.
+A single message sends once, in 15 minutes, 1 hour, or 3 hours, or at a picked date and time.
+
+- **Waiting:** a single message waits above the composer with a countdown, Send now, and Remove, in every tab. The composer stays usable.
+- **During a turn:** a message that comes due mid-turn sends when the turn ends, ahead of a repeating task's next prompt.
 - **Missed:** a message that came due while claudex or the session was stopped comes back marked overdue and waits for Send now or Remove.
-- **Text only:** Send later is unavailable while images are attached.
-- **Storage:** timed messages live in `state.json` with their project.
+- **Text only:** scheduling is unavailable while images are attached.
 
-## Scheduled tasks
+A repeating task resends one prompt, which can be text, a slash command, or a skill. Each run shows in the chat.
 
-Schedule in a running session's sidebar or collapsed rail starts a task that resends one prompt. The prompt can be text, a slash command, or a skill, and each run shows in the chat.
-
-- **Goal:** sends the goal inside an instruction to reply `TASK ENDED` once it is met, and sends it again as soon as each turn ends.
-- **Interval:** sends the prompt, then waits the set number of minutes after each turn ends.
-- **Cron:** sends the prompt at each time of a five-field cron expression in local time. A time that arrives during a turn is skipped.
-- **Ending:** a task ends when a reply is exactly `TASK ENDED`, at its run cap, or on Stop.
+- **Interval:** the task sends the prompt, then waits the set number of minutes after each turn ends.
 - **Context reset:** before a send, a context at or past the task's threshold runs the reset steps first, each as its own turn. The default step is `/compact`, and `/session-summary pause`, `/clear`, `/session-summary resume` also works. The prompt follows the last step.
-- **Composer:** stays locked while a task runs. Pause lets the current turn finish, then unlocks it.
-- **Pauses on its own:** when the composer's Stop interrupts a turn, when the session stops or restarts, when claudex restarts, and when a turn ends because the context is full. An Antigravity task also pauses when its quota runs out and when one prompt is larger than the model's context window.
-- **Editing:** a paused task opens prefilled from Edit schedule. Saving keeps its run count unless the prompt or timing changed.
-- **Storage:** the task lives in `state.json` with its project, and it runs inside claudex with no browser open.
+- **Composer:** stays locked while a task runs, with Stop scheduled task beside the permission mode.
+- **Interrupting:** Stop on a turn ends only that turn, and the task sends again after its interval.
+- **Restarts:** a task survives a session restart and a claudex restart, and sends again one interval after the session is back.
+- **Ending:** a task ends at its run cap, on Stop scheduled task, and when a turn ends because the context is full or a send fails. An Antigravity task also ends when its quota runs out and when one prompt is larger than the model's context window. The chat says why it ended.
 
 ## Terminal
 

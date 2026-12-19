@@ -198,6 +198,7 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	}
 	pw.Close()
 	s.laterArmLocked()
+	s.taskResumeLocked()
 	s.startedAt = time.Now()
 	s.log.renew(s.startedAt)
 
@@ -330,7 +331,7 @@ func (s *Session) wait(stdout *os.File) {
 	s.mu.Lock()
 	s.r.snap.State, s.r.snap.Turn, s.r.snap.Exit, s.r.pending = StateExited, false, exit, nil
 	s.r.snap.Tasks = []Task{}
-	s.taskPauseLocked("The session stopped")
+	s.stopTaskTimerLocked()
 	s.stopLaterTimerLocked()
 	s.changedLocked()
 	s.mu.Unlock()
@@ -780,13 +781,6 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 }
 
 func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {
-	s.mu.Lock()
-	if t := s.r.snap.Schedule; t != nil && !t.Paused {
-		s.taskPauseLocked("Interrupted")
-		s.taskChangedLocked()
-	} else {
-		s.mu.Unlock()
-	}
 	if s.acp != nil {
 		return s.acpInterrupt(ctx)
 	}
