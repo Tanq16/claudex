@@ -251,7 +251,7 @@ const viewer = {
                 ui.modal.drop(entry, onClose);
             },
         };
-        ui.modal.stack.push(entry);
+        ui.modal.push(entry);
         viewer.current = entry;
         return entry;
     },

@@ -858,9 +858,15 @@ const ui = {
     modal: {
         stack: [],
 
+        push(entry) {
+            entry.opener = document.activeElement;
+            ui.modal.stack.push(entry);
+        },
+
         drop(entry, onClose) {
             ui.modal.stack.splice(ui.modal.stack.indexOf(entry), 1);
             onClose?.();
+            entry.opener?.focus?.({ preventScroll: true });
             document.dispatchEvent(new Event('ui-overlay-close'));
         },
 
@@ -891,7 +897,7 @@ const ui = {
                     ui.modal.drop(entry, onClose);
                 },
             };
-            ui.modal.stack.push(entry);
+            ui.modal.push(entry);
             root.addEventListener('pointerdown', (e) => {
                 if (e.target === root && dismissible) entry.close();
             });

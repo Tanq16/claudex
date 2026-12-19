@@ -107,7 +107,7 @@ views.snippets = (() => {
             draw();
         });
         input.addEventListener('keydown', (e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(hits.length - 1, active + 1); mark(); }
+            if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.max(0, Math.min(hits.length - 1, active + 1)); mark(); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); mark(); }
             else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
         });
