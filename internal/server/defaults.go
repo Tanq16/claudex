@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -30,10 +31,19 @@ type defaultsTarget struct {
 	file    string
 	builtin map[string]any
 	schema  bool
+	claim   string
 }
 
 func (t defaultsTarget) load() (*accounts.Defaults, error) {
-	return accounts.LoadDefaults(t.file, t.builtin)
+	_, missing := os.Stat(t.file)
+	d, err := accounts.LoadDefaults(t.file, t.builtin)
+	if err != nil {
+		return nil, err
+	}
+	if t.claim != "" && errors.Is(missing, fs.ErrNotExist) {
+		d.Claim(t.claim)
+	}
+	return d, nil
 }
 
 func (s *Server) claudeDefaults() defaultsTarget {
@@ -41,7 +51,7 @@ func (s *Server) claudeDefaults() defaultsTarget {
 }
 
 func (s *Server) agyDefaults() defaultsTarget {
-	return defaultsTarget{file: paths.AgyDefaultsFile(s.config), builtin: agy.Builtin}
+	return defaultsTarget{file: paths.AgyDefaultsFile(s.config), builtin: agy.Builtin, claim: agy.DataDir(s.cfg.Home)}
 }
 
 func (s *Server) defaultsFor(r *http.Request) defaultsTarget {

@@ -203,10 +203,10 @@ views.settings = (() => {
     const th = 'px-3 pb-2 text-left text-[11px] font-medium uppercase tracking-wider whitespace-nowrap text-overlay1';
 
     const portsTable = (ports) => `<table class="w-full border-separate border-spacing-0 text-sm">
-        <thead class="sticky top-0 z-10 bg-mantle"><tr><th class="${th} text-right">Port</th><th class="${th} w-full">Process</th><th class="${th} text-right">PID</th><th class="${th} max-sm:hidden">Addresses</th></tr></thead>
+        <thead class="sticky top-0 z-10 bg-mantle"><tr><th class="${th} w-full">Process</th><th class="${th} text-right">Port</th><th class="${th} text-right">PID</th><th class="${th} max-sm:hidden">Addresses</th></tr></thead>
         <tbody>${ports.map((p) => `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
-            <td class="px-3 py-2.5 text-right font-mono text-xs text-text tabular-nums">${p.port}</td>
             <td class="px-3 py-2.5 font-mono text-xs text-subtext0 wrap-anywhere">${esc(p.command)}</td>
+            <td class="px-3 py-2.5 text-right font-mono text-xs text-text tabular-nums">${p.port}</td>
             <td class="px-3 py-2.5 text-right font-mono text-xs text-overlay1 tabular-nums">${p.pid}</td>
             <td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-overlay1 max-sm:hidden">${p.addresses.map(esc).join(', ')}</td>
         </tr>`).join('')}</tbody>
@@ -546,7 +546,7 @@ views.settings = (() => {
                     <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
                     ${panelActions(x.id)}
                 </header>
-                ${config ? configBody() : `<div data-scroll data-scroll-key="${x.id}" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-5 md:px-6 md:pb-6">${body(x.id)}</div>`}
+                ${config ? configBody() : `<div data-scroll${x.id === 'machine' ? '="lane"' : ''} data-scroll-key="${x.id}" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-5 md:px-6 md:pb-6">${body(x.id)}</div>`}
             </section>
         </section>`;
     };

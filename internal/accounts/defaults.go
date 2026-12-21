@@ -92,6 +92,23 @@ func (d *Defaults) Reset(key string) bool {
 	return ok
 }
 
+func (d *Defaults) Claim(dir string) {
+	settings, err := readSettings(dir)
+	if err != nil {
+		return
+	}
+	var keys []string
+	for key, want := range d.Settings {
+		if got, ok := getPath(settings, key); ok && display(got) == display(want) {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) > 0 {
+		slices.Sort(keys)
+		d.Written[dir] = keys
+	}
+}
+
 func (d *Defaults) stale(dir string) []string {
 	var keys []string
 	for _, key := range d.Written[dir] {

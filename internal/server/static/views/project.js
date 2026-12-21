@@ -195,14 +195,14 @@
         collapse: true,
     });
 
-    const primary = (p, size) => (running(p)
+    const primary = (p) => (running(p)
         ? [
-            busyButton('restart', 'Restart', { icon: 'rotate-cw', action: 'project-restart', size }),
-            busyButton('stop', 'Stop', { icon: 'square', variant: 'danger', action: 'project-stop', size }),
+            busyButton('restart', 'Restart', { icon: 'rotate-cw', action: 'project-restart' }),
+            busyButton('stop', 'Stop', { icon: 'square', variant: 'danger', action: 'project-stop' }),
         ]
         : [
-            busyButton('continue', 'Continue', { icon: 'play', variant: 'primary', action: 'project-continue', size }),
-            busyButton('new', 'New', { icon: 'plus', action: 'project-new', size }),
+            busyButton('continue', 'Continue', { icon: 'play', variant: 'primary', action: 'project-continue' }),
+            busyButton('new', 'New', { icon: 'plus', action: 'project-new' }),
         ]).join('');
 
     const railActions = (p) => {
@@ -218,7 +218,7 @@
             ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', pressed, spin: !!key && S.busy === key, disabled })
             : busyButton(key, label, { icon, action, variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
         return [
-            kind === 'rail' ? railActions(p) : primary(p, 'md'),
+            kind === 'rail' ? railActions(p) : primary(p),
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
