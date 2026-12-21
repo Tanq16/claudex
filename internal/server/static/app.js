@@ -170,7 +170,7 @@ const app = {
         const navLinks = document.getElementById('nav-links');
         navLinks.innerHTML = links.map((l) => {
             const on = app.current === l.name;
-            return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
+            return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
                 <i data-icon="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span></a>`;
         }).join('');
         const status = document.getElementById('nav-status');
@@ -506,11 +506,11 @@ const agent = {
         sm: { box: 'size-8 [&>svg]:size-4', sup: 'top-0.5 right-0 text-[11px]' },
         xs: { box: 'size-4 [&>svg]:size-4', sup: '-top-1.5 -right-2 text-[11px]' },
     },
-    mark(p, { size = 'xs', tone = 'mauve', cls = '' } = {}) {
+    mark(p, { size = 'xs', tone = 'mauve', cls = '', tip = agent.tip(p) } = {}) {
         const n = agent.n(p);
         const s = agent.sizes[size];
         const num = n ? `<span class="absolute ${s.sup} font-semibold leading-none text-mauve tabular-nums">${n}</span>` : '';
-        return `<span data-tip="${ui.esc(agent.tip(p))}" class="relative inline-flex ${s.box} ${size === 'tile' ? ui.tone.chip(tone) : ''} shrink-0 items-center justify-center ${cls}"><i data-icon="${agent.icon(p)}"></i>${num}</span>`;
+        return `<span ${tip ? `data-tip="${ui.esc(tip)}"` : ''} class="relative inline-flex ${s.box} ${size === 'tile' ? ui.tone.chip(tone) : ''} shrink-0 items-center justify-center ${cls}"><i data-icon="${agent.icon(p)}"></i>${num}</span>`;
     },
 };
 

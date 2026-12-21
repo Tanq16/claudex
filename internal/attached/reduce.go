@@ -1,7 +1,6 @@
 package attached
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -23,13 +22,6 @@ type Task struct {
 	Type        string `json:"task_type"`
 	Description string `json:"description"`
 	Ambient     bool   `json:"ambient,omitzero"`
-}
-
-type Todo struct {
-	ID         string `json:"id"`
-	Subject    string `json:"subject"`
-	ActiveForm string `json:"activeForm,omitzero"`
-	Status     string `json:"status"`
 }
 
 type Context struct {
@@ -58,7 +50,6 @@ type Snapshot struct {
 	Context        *Context         `json:"context,omitzero"`
 	Limits         jsontext.Value   `json:"limits,omitzero"`
 	Tasks          []Task           `json:"tasks"`
-	Todos          []Todo           `json:"todos"`
 	Pending        []jsontext.Value `json:"pending"`
 	Exit           *Exit            `json:"exit,omitzero"`
 	Schedule       *schedule.Task   `json:"schedule,omitzero"`
@@ -72,29 +63,16 @@ type pendingRequest struct {
 	raw     jsontext.Value
 }
 
-type todoInput struct {
-	Subject    string `json:"subject"`
-	ActiveForm string `json:"activeForm"`
-	TaskID     string `json:"taskId"`
-	Status     string `json:"status"`
-}
-
-type todoCall struct {
-	tool  string
-	input todoInput
-}
-
 type modelInfo struct {
 	Value         string `json:"value"`
 	ResolvedModel string `json:"resolvedModel"`
 }
 
 type reduced struct {
-	snap      Snapshot
-	init      jsontext.Value
-	models    []modelInfo
-	todoCalls map[string]todoCall
-	pending   []pendingRequest
+	snap    Snapshot
+	init    jsontext.Value
+	models  []modelInfo
+	pending []pendingRequest
 }
 
 type change struct {
@@ -104,10 +82,7 @@ type change struct {
 	anchor   string
 }
 
-var (
-	lenient    = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
-	todoMarker = [][]byte{[]byte(`"TaskCreate"`), []byte(`"TaskUpdate"`)}
-)
+var lenient = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
 
 func (r *reduced) reduce(kind string, line []byte) change {
 	switch kind {
@@ -153,8 +128,6 @@ func (r *reduced) reduce(kind string, line []byte) change {
 		}
 		if json.Unmarshal(line, &m, lenient) == nil {
 			r.snap.SessionID = m.NewConversationID
-			r.snap.Todos = []Todo{}
-			clear(r.todoCalls)
 			return change{snapshot: true, reset: true}
 		}
 	case "system/background_tasks_changed":
@@ -180,8 +153,6 @@ func (r *reduced) reduce(kind string, line []byte) change {
 		}
 	case "assistant":
 		return r.assistant(line)
-	case "user":
-		return r.toolResults(line)
 	}
 	return change{}
 }
@@ -201,106 +172,7 @@ func (r *reduced) assistant(line []byte) change {
 	if m.ParentToolUseID == nil && m.Message.Model != "<synthetic>" {
 		c.anchor = m.UUID
 	}
-	if !hasTodoTool(line) {
-		return c
-	}
-	var blocks struct {
-		Message struct {
-			Content []struct {
-				Type  string         `json:"type"`
-				ID    string         `json:"id"`
-				Name  string         `json:"name"`
-				Input jsontext.Value `json:"input"`
-			} `json:"content"`
-		} `json:"message"`
-	}
-	json.Unmarshal(line, &blocks, lenient)
-	for _, b := range blocks.Message.Content {
-		if b.Type != "tool_use" || (b.Name != "TaskCreate" && b.Name != "TaskUpdate") {
-			continue
-		}
-		var in todoInput
-		json.Unmarshal(b.Input, &in, lenient)
-		r.todoCalls[b.ID] = todoCall{tool: b.Name, input: in}
-	}
 	return c
-}
-
-func (r *reduced) toolResults(line []byte) change {
-	if len(r.todoCalls) == 0 {
-		return change{}
-	}
-	var m struct {
-		Message struct {
-			Content jsontext.Value `json:"content"`
-		} `json:"message"`
-		Result jsontext.Value `json:"tool_use_result"`
-	}
-	if json.Unmarshal(line, &m, lenient) != nil || m.Message.Content.Kind() != '[' {
-		return change{}
-	}
-	var blocks []struct {
-		Type      string `json:"type"`
-		ToolUseID string `json:"tool_use_id"`
-		IsError   bool   `json:"is_error"`
-	}
-	if json.Unmarshal(m.Message.Content, &blocks, lenient) != nil {
-		return change{}
-	}
-	var c change
-	for _, b := range blocks {
-		call, ok := r.todoCalls[b.ToolUseID]
-		if b.Type != "tool_result" || !ok {
-			continue
-		}
-		delete(r.todoCalls, b.ToolUseID)
-		if !b.IsError && r.applyTodo(call, m.Result) {
-			c.snapshot = true
-		}
-	}
-	return c
-}
-
-func (r *reduced) applyTodo(call todoCall, result jsontext.Value) bool {
-	if call.tool == "TaskCreate" {
-		var res struct {
-			Task struct {
-				ID      string `json:"id"`
-				Subject string `json:"subject"`
-			} `json:"task"`
-		}
-		if json.Unmarshal(result, &res, lenient) != nil || res.Task.ID == "" {
-			return false
-		}
-		r.snap.Todos = append(r.snap.Todos, Todo{
-			ID:         res.Task.ID,
-			Subject:    cmp.Or(res.Task.Subject, call.input.Subject),
-			ActiveForm: call.input.ActiveForm,
-			Status:     "pending",
-		})
-		return true
-	}
-	var res struct {
-		Success bool   `json:"success"`
-		TaskID  string `json:"taskId"`
-	}
-	if json.Unmarshal(result, &res, lenient) != nil || !res.Success {
-		return false
-	}
-	id := cmp.Or(res.TaskID, call.input.TaskID)
-	i := slices.IndexFunc(r.snap.Todos, func(t Todo) bool { return t.ID == id })
-	if i < 0 {
-		return false
-	}
-	if call.input.Status == "deleted" {
-		r.snap.Todos = slices.Delete(r.snap.Todos, i, i+1)
-		return true
-	}
-	t := &r.snap.Todos[i]
-	t.Status = cmp.Or(call.input.Status, t.Status)
-	t.Subject = cmp.Or(call.input.Subject, t.Subject)
-	t.ActiveForm = cmp.Or(call.input.ActiveForm, t.ActiveForm)
-	return true
 }
 
 func (r *reduced) tasksRunning() bool {
@@ -366,7 +238,6 @@ func (r *reduced) takePending(id string) (pendingRequest, bool) {
 func (r *reduced) public() Snapshot {
 	s := r.snap
 	s.Tasks = slices.Clone(r.snap.Tasks)
-	s.Todos = slices.Clone(r.snap.Todos)
 	s.Schedule = cloneTask(r.snap.Schedule)
 	s.Later = slices.Clone(r.snap.Later)
 	s.Pending = make([]jsontext.Value, len(r.pending))
@@ -374,8 +245,4 @@ func (r *reduced) public() Snapshot {
 		s.Pending[i] = p.raw
 	}
 	return s
-}
-
-func hasTodoTool(line []byte) bool {
-	return slices.ContainsFunc(todoMarker, func(m []byte) bool { return bytes.Contains(line, m) })
 }

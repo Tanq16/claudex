@@ -101,6 +101,10 @@ func DefaultsFile(config string) string {
 	return filepath.Join(config, "defaults.json")
 }
 
+func AgyDefaultsFile(config string) string {
+	return filepath.Join(config, "agy-defaults.json")
+}
+
 func SettingsSchemaFile(config string) string {
 	return filepath.Join(config, "settings-schema.json")
 }

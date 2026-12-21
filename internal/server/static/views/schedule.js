@@ -6,16 +6,11 @@ views.schedule = (() => {
         let now = 'Working';
         if (t.step > 0 && t.step <= t.reset.length) now = `Reset step ${t.step} of ${t.reset.length}: <span class="font-mono">${ui.esc(t.reset[t.step - 1])}</span>`;
         else if (t.nextAt && !turn) now = `Next send ${fmt.when(t.nextAt)}`;
-        const row = (label, value) => `<dt class="text-overlay1">${label}</dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
-        const body = `<div class="flex flex-col gap-3 px-2">
+        const runs = t.hours ? fmt.plural(t.runs, 'run') : `${t.runs} of ${t.maxRuns} runs`;
+        return `<div class="flex flex-col gap-1 px-3 py-1.5">
             <p class="line-clamp-2 text-sm wrap-anywhere text-text">${ui.esc(t.prompt)}</p>
-            <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
-                ${row('Interval', cadence(t))}
-                ${row('Runs', `<span class="tabular-nums">${t.hours ? t.runs : `${t.runs} / ${t.maxRuns}`}</span>`)}
-                ${row('Now', now)}
-            </dl>
+            <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-overlay1"><i data-icon="calendar-clock" class="size-3.5 shrink-0"></i><span>${cadence(t)}</span><span aria-hidden="true">·</span><span class="tabular-nums">${runs}</span><span aria-hidden="true">·</span><span class="min-w-0 wrap-anywhere text-subtext0">${now}</span></p>
         </div>`;
-        return ui.section('Scheduled task', body);
     };
 
     const lines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean);

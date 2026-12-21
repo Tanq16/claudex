@@ -166,9 +166,7 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 			Effort:         cfg.Effort,
 			PermissionMode: cfg.PermissionMode,
 			Tasks:          []Task{},
-			Todos:          []Todo{},
 		},
-		todoCalls: map[string]todoCall{},
 	}
 	if cfg.Antigravity {
 		s.acp = newACP(cfg)

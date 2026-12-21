@@ -226,8 +226,8 @@ const ui = {
         return disabled ? `<span data-tip="${ui.esc(tip)}" class="inline-flex">${btn}</span>` : btn;
     },
 
-    chip(text, { tone = 'neutral', icon, mono = false, tip = '' } = {}) {
-        return `<span ${tip ? `data-tip="${ui.esc(tip)}"` : ''} class="inline-flex max-w-full items-center gap-1.5 rounded-full select-none px-2.5 py-1 text-xs font-medium ${ui.tone.chip(tone)} ${mono ? 'font-mono' : ''}">${icon ? `<i data-icon="${icon}" class="size-3 shrink-0"></i>` : ''}<span class="truncate">${ui.esc(text)}</span></span>`;
+    chip(text, { tone = 'neutral', icon, mono = false, tip = '', remove } = {}) {
+        return `<span ${tip ? `data-tip="${ui.esc(tip)}"` : ''} class="inline-flex max-w-full items-center gap-1.5 rounded-full select-none ${remove ? 'pr-1' : 'pr-2.5'} pl-2.5 py-1 text-xs font-medium ${ui.tone.chip(tone)} ${mono ? 'font-mono' : ''}">${icon ? `<i data-icon="${icon}" class="size-3 shrink-0"></i>` : ''}<span class="truncate">${ui.esc(text)}</span>${remove ? `<button type="button" aria-label="Remove ${ui.esc(text)}" data-action="${remove}" data-value="${ui.esc(text)}" class="-my-0.5 grid size-5 place-items-center rounded-full opacity-70 hover:bg-current/15 hover:opacity-100"><i data-icon="x" class="size-3"></i></button>` : ''}</span>`;
     },
 
     count(n, tone = 'neutral') {
@@ -301,6 +301,13 @@ const ui = {
 
     section(title, body, aside = '') {
         return `<section><header class="mb-2 flex h-8 items-center gap-2 px-2"><h3 class="${ui.cls.label} flex-1">${title}</h3>${aside}</header>${body}</section>`;
+    },
+
+    disclosure(summary, body, { open = false, attrs = '' } = {}) {
+        return `<details ${open ? 'open' : ''} class="group/d" ${attrs}>
+            <summary class="flex list-none items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface0/50 ${ui.cls.focus} [&::-webkit-details-marker]:hidden"><i data-icon="chevron-right" class="size-4 shrink-0 text-overlay1 transition-transform group-open/d:rotate-90"></i>${summary}</summary>
+            ${body}
+        </details>`;
     },
 
     field(label, control, { hint = '', group = false } = {}) {

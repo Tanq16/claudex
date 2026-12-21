@@ -21,9 +21,9 @@ claudex holds one account. While none exists, each start logs a setup token, and
 - **Sessions** end after 24 hours without a request, and 7 days after signing in however much they are used. They survive a restart and an update.
 - **Ending a session**, by signing out, changing the password, or expiry, closes that browser's terminal shell and live updates.
 - **A password change** signs out every other browser.
-- **Two-factor** is set up under Settings > Security by scanning a QR code and entering one code. Removing it asks for the password.
+- **Two-factor** is set up under Settings > General by scanning a QR code and entering one code. Removing it asks for the password.
 - **Three wrong codes** at sign-in send the browser back to the password step.
-- **Sign-in activity** under Settings > Security lists the last 500 sign-in events since claudex started.
+- **Sign-in activity** under Settings > General lists the last 500 sign-in events since claudex started.
 - **A forgotten password** is reset by deleting `users.json` from the config directory and restarting claudex, which logs a new setup token.
 
 ## Sessions
@@ -44,7 +44,9 @@ A project page browses and renders the project's files, takes new files and uplo
 
 ## Chat
 
-A project page centers on the chat, which shows replies, tool calls, subagents, background commands, workflows, and to-dos as they happen. To-dos need Claude's task tools, which stay off unless claudex runs with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, up to 32 MiB per message, and other files go in through the file tree's Upload button, up to 1 GiB per upload. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`. Its Accounts panel opens on each Claude account's 5-hour and weekly usage and every Antigravity quota group. claudex reads them when the panel opens and reuses them for 5 minutes, and the refresh button reads them again.
+A project page centers on the chat, which shows replies, tool calls, subagents, background commands, and workflows as they happen. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, up to 32 MiB per message, and other files go in through the file tree's Upload button, up to 1 GiB per upload. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`. Its General tab opens on each Claude account's login state and 5-hour and weekly usage, and every Antigravity quota group. claudex reads usage when the tab opens and reuses it for 5 minutes, and the refresh button reads it again. A login chip turns peach during the last week before that account's login ends.
+
+The session rail's agent mark opens the session details: status, start time, last activity, the account, context use, and limits. Claude reports context by category, and Antigravity reports only the total.
 
 ## Snippets
 
@@ -71,7 +73,7 @@ A repeating task resends one prompt, which can be text, a slash command, or a sk
 - **Every N hours:** sends the prompt at once, then on the hour every 1 to 168 hours, counted from the hour it was created. A run that falls while claudex is down or a turn is still going is skipped, and the next one sends on time. It has no run cap.
 - **Timing:** claudex checks for due tasks once a minute, so a send lands up to a minute after its time.
 - **Context reset:** before a send, a context at or past the task's threshold runs the reset steps first, each as its own turn. The default step is `/compact`, and `/session-summary pause`, `/clear`, `/session-summary resume` also works. The prompt follows the last step.
-- **Composer:** stays locked while a task runs, with Stop scheduled task beside the permission mode.
+- **Composer:** stays locked while a task runs and shows the task's prompt, cadence, run count, and next send in place of the text box. Stop scheduled task sits beside the permission mode.
 - **Dashboard:** a session running a task leaves the header's session list and shows under Schedules on the Dashboard, with its cadence and next run.
 - **Interrupting:** Stop on a turn ends only that turn, and the task sends again at its next run.
 - **Restarts:** a task survives a session restart and a claudex restart. A Repeat task sends again one interval after the session is back, and an Every N hours task at its next hour.
@@ -79,11 +81,11 @@ A repeating task resends one prompt, which can be text, a slash command, or a sk
 
 ## Terminal
 
-The Terminal page runs one login shell, `$SHELL -l`, in the home directory and shows it with xterm.js. Opening the page starts no shell until Start is pressed. Moving to another page keeps the shell running. A dropped connection ends it, and so does an hour spent on other pages. Start and Stop sit in the Machine panel's header, in its rail while the panel is collapsed, and at the terminal's top right on a phone.
+The Terminal page runs one login shell, `$SHELL -l`, in the home directory and shows it with xterm.js. Opening the page starts no shell until Start is pressed. Moving to another page keeps the shell running. A dropped connection ends it, and so does an hour spent on other pages. Start and Stop float at the terminal's top right and fade while a session runs.
 
-The Machine panel beside the terminal shows the installed `claude` and `agy` versions, whether each Claude account is logged in, and the listening TCP ports with their processes. It reads them when it opens, and a login chip turns peach during the last week before that account's login ends.
+Settings > Machine shows the installed `claude` and `agy` versions, the projects root, and a table of the listening TCP ports with their processes. claudex reads them when Settings opens, and the refresh button reads them again.
 
-The panel also shows the claudex version and checks GitHub for a newer release each time it opens. With the panel collapsed, the check runs once when the page opens, and the rail shows an update button when a newer release exists. Update downloads the release binary for this platform, checks it against the release's SHA-256 digest, and replaces the running binary in place. claudex then restarts in the same process, terminal, and arguments, and running sessions respawn with `--continue`, cutting off any turn in progress. The page offers Reload once the new version answers. A local `go build` reports `dev-build` and is never offered an update. A binary in a folder claudex cannot write to, such as `/usr/local/bin` after `sudo mv`, is not offered one either.
+Settings > General shows the claudex version and checks GitHub for a newer release each time Settings opens. An Update button appears when a newer release exists. Update downloads the release binary for this platform, checks it against the release's SHA-256 digest, and replaces the running binary in place. claudex then restarts in the same process, terminal, and arguments, and running sessions respawn with `--continue`, cutting off any turn in progress. The page offers Reload once the new version answers. A local `go build` reports `dev-build` and is never offered an update. A binary in a folder claudex cannot write to, such as `/usr/local/bin` after `sudo mv`, is not offered one either.
 
 ## Antigravity
 
@@ -100,11 +102,13 @@ The new-session dialog picks Claude or Antigravity for a project, and a director
 - **MCP servers:** the project's `.mcp.json` servers go to `agy` with each session, and `agy` reads no other project MCP file.
 - **MCP transports:** `agy` takes stdio and `http` servers, so claudex leaves out any other `.mcp.json` entry, including the legacy `sse`.
 - **Images:** pasted and dropped images go inline.
-- **Usage limits:** the sidebar shows the Gemini 5-hour and weekly limits from `agy usage --json`. claudex reads them when a session starts and after a turn ends, at most once every 10 minutes. A turn that ends on a refusal or a `QUOTA_EXHAUSTED` error marks the quota exhausted at once.
+- **Usage limits:** the session rail shows the Gemini 5-hour and weekly limits from `agy usage --json`. claudex reads them when a session starts and after a turn ends, at most once every 10 minutes. A turn that ends on a refusal or a `QUOTA_EXHAUSTED` error marks the quota exhausted at once.
 - **Not available:** Claude accounts, claude.ai connectors, and stopping background tasks.
 - **Logs:** each session logs to `~/.config/claudex/agy-logs/<project>.log`, and the error lines from its tail show when `agy` exits.
-- **Settings page:** an Antigravity card on the Accounts panel checks `~/.gemini/antigravity-cli/settings.json` against the claudex default `allowNonWorkspaceAccess: true` and applies it. The card also lists the global skills, agents, rules, and MCP servers under `~/.gemini`, and Clear removes the checked groups. `agy`'s built-in skills stay.
+- **Settings page:** Antigravity in the Config tab checks `~/.gemini/antigravity-cli/settings.json` against its own defaults and applies them. They start as `allowNonWorkspaceAccess: true`, are edited there, and live in `~/.config/claudex/agy-defaults.json`. The tab also lists the global skills, agents, rules, and MCP servers under `~/.gemini`, and Clear removes the checked groups. `agy`'s built-in skills stay.
 
 ## Defaults editor
 
-The defaults editor shows your active keys grouped by section, each with an inline control, or the whole set as one editable `settings.json` document. Add key searches Claude Code's published settings schema (https://json.schemastore.org/claude-code-settings.json), cached at `~/.config/claudex/settings-schema.json` and refreshed from the page, and also takes keys and environment variables the schema does not list yet. Each account card lists the keys in its `settings.json` that the defaults do not cover. Adopt copies one into the defaults, and Remove deletes it from that account.
+Settings > Config lists each Claude account and Antigravity. Picking one shows its drift from the defaults, Apply defaults, and the defaults editor. Every Claude account shares one set of defaults.
+
+The editor shows the active keys grouped by section, each with an inline control. A list of strings shows as chips, each with a remove button, beside a field that adds one on Enter. Add key searches Claude Code's published settings schema (https://json.schemastore.org/claude-code-settings.json), cached at `~/.config/claudex/settings-schema.json` and refreshed from the page, and also takes keys and environment variables the schema does not list yet. Each Claude account lists the keys in its `settings.json` that the defaults do not cover. Adopt copies one into the defaults, and Remove deletes it from that account.

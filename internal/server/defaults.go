@@ -7,11 +7,13 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/tanq16/claudex/internal/accounts"
+	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/schema"
 )
@@ -25,8 +27,56 @@ type defaultRow struct {
 	InSchema bool `json:"inSchema"`
 }
 
+type defaultsTarget struct {
+	file    string
+	builtin map[string]any
+	schema  bool
+	claim   string
+}
+
+func (t defaultsTarget) load() (*accounts.Defaults, error) {
+	_, missing := os.Stat(t.file)
+	d, err := accounts.LoadDefaults(t.file, t.builtin)
+	if err != nil {
+		return nil, err
+	}
+	if t.claim != "" && errors.Is(missing, fs.ErrNotExist) {
+		d.Claim(t.claim)
+	}
+	return d, nil
+}
+
+func (s *Server) claudeDefaults() defaultsTarget {
+	return defaultsTarget{file: paths.DefaultsFile(s.config), builtin: accounts.Builtin, schema: true}
+}
+
+func (s *Server) agyDefaults() defaultsTarget {
+	return defaultsTarget{file: paths.AgyDefaultsFile(s.config), builtin: agy.Builtin, claim: agy.DataDir(s.cfg.Home)}
+}
+
+func (s *Server) defaultsFor(r *http.Request) defaultsTarget {
+	if r.URL.Query().Get("agent") == "antigravity" {
+		return s.agyDefaults()
+	}
+	return s.claudeDefaults()
+}
+
 func (s *Server) loadDefaults() (*accounts.Defaults, error) {
-	return accounts.LoadDefaults(paths.DefaultsFile(s.config))
+	return s.claudeDefaults().load()
+}
+
+func (s *Server) checkDefault(t defaultsTarget, key string, value any) error {
+	if !t.schema {
+		return nil
+	}
+	c, err := schema.Load(paths.SettingsSchemaFile(s.config))
+	if err != nil {
+		return nil
+	}
+	if e, ok := c.Find(key); ok {
+		return e.Check(value)
+	}
+	return nil
 }
 
 func (s *Server) catalog(ctx context.Context) (schema.Catalog, error) {
@@ -63,9 +113,18 @@ func valueKind(v any) string {
 }
 
 func (s *Server) handleDefaults(r *http.Request) (any, error) {
-	d, err := s.loadDefaults()
+	t := s.defaultsFor(r)
+	d, err := t.load()
 	if err != nil {
 		return nil, err
+	}
+	if !t.schema {
+		rows := []defaultRow{}
+		for _, key := range slices.Sorted(maps.Keys(d.Settings)) {
+			v := d.Settings[key]
+			rows = append(rows, defaultRow{Key: key, Kind: valueKind(v), Active: true, Value: v})
+		}
+		return map[string]any{"rows": rows}, nil
 	}
 	c, schemaErr := s.catalog(r.Context())
 
@@ -91,50 +150,9 @@ func (s *Server) handleDefaults(r *http.Request) (any, error) {
 		status["error"] = msg
 	}
 	return map[string]any{
-		"rows":     rows,
-		"document": d.Document(),
-		"schema":   status,
+		"rows":   rows,
+		"schema": status,
 	}, nil
-}
-
-func (s *Server) handleReplaceDefaults(r *http.Request) (any, error) {
-	var req struct {
-		Settings map[string]any `json:"settings"`
-	}
-	if err := decode(r, &req); err != nil {
-		return nil, err
-	}
-	if req.Settings == nil {
-		return nil, fail(http.StatusBadRequest, "settings must be a JSON object")
-	}
-	c, _ := s.catalog(r.Context())
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d, err := s.loadDefaults()
-	if err != nil {
-		return nil, err
-	}
-	flat, err := d.Flatten(req.Settings, catalogKeys(c))
-	if err != nil {
-		return nil, fail(http.StatusBadRequest, "%v", err)
-	}
-	var invalid []error
-	for _, key := range slices.Sorted(maps.Keys(flat)) {
-		if e, ok := c.Find(key); ok {
-			if err := e.Check(flat[key]); err != nil {
-				invalid = append(invalid, err)
-			}
-		}
-	}
-	if err := errors.Join(invalid...); err != nil {
-		return nil, fail(http.StatusBadRequest, "%v", err)
-	}
-	d.Settings = flat
-	if err := d.Save(paths.DefaultsFile(s.config)); err != nil {
-		return nil, err
-	}
-	return map[string]int{"keys": len(flat)}, nil
 }
 
 type accountKey struct {
@@ -206,24 +224,21 @@ func (s *Server) handleSetDefault(r *http.Request) (any, error) {
 		return nil, err
 	}
 	req.Key = strings.TrimSpace(req.Key)
-	if c, err := schema.Load(paths.SettingsSchemaFile(s.config)); err == nil {
-		if e, ok := c.Find(req.Key); ok {
-			if err := e.Check(req.Value); err != nil {
-				return nil, fail(http.StatusBadRequest, "%v", err)
-			}
-		}
+	t := s.defaultsFor(r)
+	if err := s.checkDefault(t, req.Key, req.Value); err != nil {
+		return nil, fail(http.StatusBadRequest, "%v", err)
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d, err := s.loadDefaults()
+	d, err := t.load()
 	if err != nil {
 		return nil, err
 	}
 	if err := d.Set(req.Key, req.Value); err != nil {
 		return nil, fail(http.StatusBadRequest, "%v", err)
 	}
-	if err := d.Save(paths.DefaultsFile(s.config)); err != nil {
+	if err := d.Save(t.file); err != nil {
 		return nil, err
 	}
 	return map[string]string{"key": req.Key}, nil
@@ -231,16 +246,17 @@ func (s *Server) handleSetDefault(r *http.Request) (any, error) {
 
 func (s *Server) handleResetDefault(r *http.Request) (any, error) {
 	key := r.URL.Query().Get("key")
+	t := s.defaultsFor(r)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d, err := s.loadDefaults()
+	d, err := t.load()
 	if err != nil {
 		return nil, err
 	}
 	if !d.Reset(key) {
 		return nil, fail(http.StatusNotFound, "%s is not an active key", key)
 	}
-	if err := d.Save(paths.DefaultsFile(s.config)); err != nil {
+	if err := d.Save(t.file); err != nil {
 		return nil, err
 	}
 	return map[string]string{"key": key}, nil
