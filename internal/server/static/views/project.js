@@ -8,7 +8,6 @@
     const tierOf = () => (ui.media.mobile() ? 'mobile' : ui.media.wide() ? 'wide' : 'laptop');
     const project = () => store.state?.projects.find((p) => p.name === S.name);
     const running = (p) => p.active || views.chat.state(p.name) === 'exited';
-    const accountOf = (dir) => store.state?.accounts.find((a) => a.dir === dir);
     const dirname = (path) => path.split('/').slice(0, -1).join('/');
     const folderLabel = (folder) => (folder ? `${folder}/` : 'project root');
     const $ = (sel) => S.el.querySelector(sel);
@@ -230,10 +229,11 @@
     };
 
     const detailsHtml = (p) => {
-        const acc = accountOf(p.account);
-        const agy = p.agent === 'antigravity';
+        const acc = agent.account(p);
+        const agy = agent.agy(p);
         const busy = !!S.busy;
-        const row = (icon, label, value) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1"><i data-icon="${icon}" class="size-4"></i><span class="sr-only">${label}</span></dt><dd class="min-w-0 text-subtext1">${value}</dd>`;
+        const term = (label, inner) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1">${inner}<span class="sr-only">${label}</span></dt>`;
+        const row = (icon, label, value) => `${term(label, `<i data-icon="${icon}" class="size-4"></i>`)}<dd class="min-w-0 text-subtext1">${value}</dd>`;
         const actionRow = (key, icon, label, action, danger = false) => `
             <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40 ${danger ? 'text-red hover:bg-red/10' : 'text-subtext0 hover:bg-surface0/50 hover:text-text'} ${ui.cls.focus}">
                 <i data-icon="${S.busy === key ? 'loader-circle' : icon}" class="size-4 shrink-0 ${S.busy === key ? 'animate-spin' : ''}"></i>
@@ -250,7 +250,7 @@
                     ${row('activity', 'Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
                     ${row('clock', 'Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
                     ${row('history', 'Last active', ui.timeAgo(p.lastActive))}
-                    ${agy ? row('bot', 'Agent', 'Antigravity') : row('user-round', 'Account', acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account))}
+                    ${term(agy ? 'Agent' : 'Account', agent.mark(p))}<dd class="min-w-0 text-subtext1">${agy ? 'Antigravity' : acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account)}</dd>
                     ${row('folder', 'Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
                 </dl>
             </section>
@@ -268,6 +268,7 @@
         };
         const shut = S.panels.details?.collapsed;
         if (!shut) paint($('[data-p-strip]'), actionStrip(p, 'side'));
+        paint($('[data-p-rail-agent]'), agent.mark(p, { size: 'sm' }));
         paint($('[data-p-rail-actions]'), actionStrip(p, 'rail'));
         paint($('[data-p-bar]'), `
             ${ui.iconButton('folder-tree', { tip: 'Files', action: 'project-toggle-tree' })}
@@ -709,7 +710,7 @@
         if (!S.selected || !f) {
             content.innerHTML = scroller(ui.empty({ icon: 'file-search', title: S.tree ? 'Nothing selected' : 'Loading files', hint: S.tree ? 'Pick a file from the tree.' : '' }));
         } else if (f.error) {
-            content.innerHTML = scroller(notice({ icon: 'file-x-2', tone: 'text-red', title: 'Could not open this file', detail: `<p class="text-sm text-overlay1">${ui.esc(f.error)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
+            content.innerHTML = openFailed(f.error);
         } else if (f.kind === 'symlink') {
             const resolved = resolvePath(dirname(f.path), f.target);
             const node = onDisk(resolved);
@@ -775,9 +776,18 @@
         }
         S.stale = null;
         renderViewerHeader();
-        renderViewerBody(resetScroll).catch((err) => ui.toast(`Preview failed: ${err.message}`, { kind: 'error' }));
+        const run = renderViewerBody(resetScroll);
+        const seq = bodySeq;
+        run.catch((err) => {
+            const content = $('[data-p-content]');
+            if (seq !== bodySeq || !content) return;
+            content.innerHTML = openFailed(err.message);
+            ui.icons(content);
+        });
         ui.cursor.resolveAt();
     };
+
+    const openFailed = (message) => scroller(notice({ icon: 'file-x-2', tone: 'text-red', title: 'Could not open this file', detail: `<p class="text-sm text-overlay1">${ui.esc(message)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
 
     const resolvePath = (base, rel) => {
         const out = base ? base.split('/') : [];
@@ -866,6 +876,14 @@
 
     const treeHidden = () => !!S.panels.tree?.collapsed;
 
+    const gitCovered = () => (S.tier === 'mobile' && !S.drawer) || ui.modal.stack.length > 0;
+
+    const gitCatchUp = () => {
+        if (!S?.gitMissed || gitCovered()) return;
+        S.gitMissed = false;
+        loadGit(true);
+    };
+
     const treeSoon = () => {
         const cur = S;
         if (cur.treeTimer) return;
@@ -892,6 +910,7 @@
         if (!aside) return;
         aside.style.transform = open ? '' : 'translateX(calc(-100% - 1.5rem))';
         scrim.hidden = !open;
+        if (open) gitCatchUp();
     };
 
     const panelBtn = (icon, tip, action, attrs = '') => ui.iconButton(icon, { tip, action, size: 'sm', attrs });
@@ -985,7 +1004,7 @@
                             <button type="button" data-action="app-shortcuts" class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 hover:text-text ${ui.cls.focus}"><i data-icon="command" class="size-4 shrink-0"></i><span class="min-w-0 flex-1">Show shortcuts</span></button>
                         </footer>
                     </aside>
-                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div><div class="mt-auto pb-2 md:pb-3">${ui.iconButton('command', { tip: 'Keyboard shortcuts', action: 'app-shortcuts' })}</div>`)}`}
+                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-rail-agent class="grid size-10 place-items-center text-overlay1"></div><div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div><div class="mt-auto pb-2 md:pb-3">${ui.iconButton('command', { tip: 'Keyboard shortcuts', action: 'app-shortcuts' })}</div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
                 <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/10 pb-10 [animation:fade-in_.12s_ease-out]">
@@ -1639,8 +1658,10 @@
             shelved = null;
             poll = setInterval(() => {
                 if (document.visibilityState !== 'visible' || treeHidden()) return;
-                loadGit(true);
+                if (gitCovered()) S.gitMissed = true;
+                else loadGit(true);
             }, 60000);
+            document.addEventListener('ui-overlay-close', gitCatchUp);
             document.addEventListener('dragenter', onDragEnter);
             document.addEventListener('dragover', onDragOver);
             document.addEventListener('dragleave', onDragLeave);
@@ -1689,6 +1710,7 @@
 
         unmount() {
             remember();
+            document.removeEventListener('ui-overlay-close', gitCatchUp);
             document.removeEventListener('dragenter', onDragEnter);
             document.removeEventListener('dragover', onDragOver);
             document.removeEventListener('dragleave', onDragLeave);

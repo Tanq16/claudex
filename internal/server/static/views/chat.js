@@ -34,6 +34,7 @@ views.chat = (() => {
     const LIVE = new Set(['idle', 'running', 'requires_action']);
     const BUSY = new Set(['running', 'requires_action']);
     const CATCH_UP_MAX = 300;
+    const OLDER_BATCH = 20;
     const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
     const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
     const TASK_KINDS = {
@@ -160,6 +161,7 @@ views.chat = (() => {
         approvals: new Map(),
         group: null,
         todos: { items: [], calls: new Map(), card: null },
+        older: [],
         turn: { start: 0, tools: 0, interrupted: false },
         turnState: '',
         activity: '',
@@ -300,8 +302,10 @@ views.chat = (() => {
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
         C.resize = new ResizeObserver(() => {
-            const s = C?.scroller;
-            if (C?.stick && s.scrollHeight - s.scrollTop - s.clientHeight > 1) scrollDown();
+            if (!C) return;
+            fillOlder();
+            const s = C.scroller;
+            if (C.stick && s.scrollHeight - s.scrollTop - s.clientHeight > 1) scrollDown();
             jump();
         });
         C.added = new MutationObserver(collectTimers);
@@ -533,7 +537,6 @@ views.chat = (() => {
             }
             return true;
         };
-        const frame = () => (document.visibilityState === 'visible' ? new Promise((r) => requestAnimationFrame(() => setTimeout(r))) : null);
         if (!(await replay(history, handle))) return;
         settle();
         if (!(await replay(C.events, (ev) => dispatch({ name: ev.event, data: ev.data })))) return;
@@ -554,21 +557,11 @@ views.chat = (() => {
         C.added.disconnect();
         C.added.observe(C.log, { childList: true, subtree: true });
         applySnapshot(C.snap);
-        const rows = [...built.children];
+        C.older = [...built.children];
+        attach(C.older.splice(C.kept == null ? -OLDER_BATCH : 0));
         const s = C.scroller;
-        let first = rows.length;
-        while (first && s.clientHeight && s.scrollHeight <= s.clientHeight) C.log.prepend(rows[--first]);
         s.scrollTop = s.scrollHeight;
-        rows.slice(first).forEach((li) => md.mermaid(li));
-        if (first) {
-            await frame();
-            if (cur !== C) return;
-            const rest = rows.slice(0, first);
-            const fromEnd = s.scrollHeight - s.scrollTop;
-            C.log.prepend(...rest);
-            s.scrollTop = s.scrollHeight - fromEnd;
-            rest.forEach((li) => md.mermaid(li));
-        }
+        fillOlder();
         if (C.kept != null && C.pane.checkVisibility()) {
             s.scrollTop = C.kept;
             C.top = s.scrollTop;
@@ -667,8 +660,24 @@ views.chat = (() => {
         if (el) el.hidden = !C.loaded || C.stick || nearBottom();
     };
 
+    const attach = (rows) => {
+        C.log.prepend(...rows);
+        rows.forEach((li) => md.mermaid(li));
+    };
+
+    const fillOlder = () => {
+        const s = C.scroller;
+        if (C.replaying || !C.older.length || !s.clientHeight || s.scrollTop >= s.clientHeight) return;
+        const fromEnd = s.scrollHeight - s.scrollTop;
+        while (C.older.length && s.scrollHeight - fromEnd < s.clientHeight) attach(C.older.splice(-OLDER_BATCH));
+        s.scrollTop = s.scrollHeight - fromEnd;
+    };
+
+    const inLog = (li) => C.log.contains(li) || C.older.includes(li);
+
     const onScroll = () => {
         if (!C) return;
+        fillOlder();
         const top = C.scroller.scrollTop;
         if (top < C.top - 2) C.stick = nearBottom();
         else if (nearBottom()) C.stick = true;
@@ -950,7 +959,7 @@ views.chat = (() => {
     const agentStart = (m, block) => {
         const id = m.message?.id || block.id;
         let group = C.groups.get(id);
-        if (!group || !C.log.contains(group)) {
+        if (!group || !inLog(group)) {
             closeGroup();
             group = append(`<li class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-2">
                 <header class="flex items-center gap-2 px-2 pt-1 pb-2 text-xs text-overlay1"><i data-icon="bot" class="size-3.5"></i><span data-agent-count></span></header>
@@ -1182,7 +1191,7 @@ views.chat = (() => {
     const renderTodos = (progress) => {
         const t = C.todos;
         if (!t.items.length) return;
-        if (t.card && C.log.contains(t.card)) {
+        if (t.card && inLog(t.card)) {
             paint(t.card, todoCard(t.items));
             if (progress && C.log.lastElementChild !== t.card) {
                 const now = t.items.find((x) => x.status === 'in_progress');
@@ -1253,7 +1262,8 @@ views.chat = (() => {
 
     const conversationReset = () => {
         closeGroup();
-        const keep = [...C.log.querySelectorAll(':scope > [data-live-task]')];
+        const keep = [...C.older, ...C.log.children].filter((li) => li.hasAttribute('data-live-task'));
+        C.older = [];
         C.log.innerHTML = '';
         C.todos = { items: [], calls: new Map(), card: null };
         notice('eraser', 'New conversation');
@@ -1497,7 +1507,7 @@ views.chat = (() => {
         const choices = q.multiSelect
             ? `<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p><div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${[...options, other].map(checkTile).join('')}</div>`
             : ui.choices({ name: 'q-answer', value: [...options, other].find((o) => o.on)?.value, columns: 2, options: [...options, other] });
-        li.querySelector('[data-card-body]').innerHTML = `<div data-q-steps class="mb-3 flex flex-wrap gap-1.5 empty:hidden"></div>${choices}<input name="question-other" data-q-other-text hidden class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" autocomplete="off"><div data-q-preview class="mt-3 empty:hidden"></div>`;
+        li.querySelector('[data-card-body]').innerHTML = `<div data-q-steps class="mb-3 flex flex-wrap gap-1.5 empty:hidden"></div>${choices}<input name="question-other" data-q-other-text hidden class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" spellcheck="true" autocomplete="off"><div data-q-preview class="mt-3 empty:hidden"></div>`;
         const radios = [...li.querySelectorAll('[data-card-body] [role="radio"]')];
         if (radios.length && !radios.some((r) => r.tabIndex === 0)) radios[0].tabIndex = 0;
         li.querySelector('[data-card-body] [role="radio"][tabindex="0"], [data-card-body] [role="checkbox"]')?.setAttribute('data-focus', '');

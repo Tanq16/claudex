@@ -2,6 +2,7 @@ package attached
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -27,6 +28,9 @@ type Summary struct {
 	Pending   int    `json:"pending"`
 	Epoch     string `json:"epoch"`
 	Scheduled bool   `json:"scheduled,omitzero"`
+	Every     int    `json:"every,omitzero"`
+	Hours     int    `json:"hours,omitzero"`
+	NextAt    int64  `json:"nextAt,omitzero"`
 }
 
 type Anchor struct {
@@ -78,13 +82,35 @@ type Host struct {
 	limits       *agyLimits
 }
 
-func NewHost(store *images.Store, report func(Report)) *Host {
-	return &Host{
+func NewHost(ctx context.Context, store *images.Store, report func(Report)) *Host {
+	h := &Host{
 		images:   store,
 		report:   report,
 		persist:  make(chan struct{}, 1),
 		sessions: map[string]*Session{},
 		watchers: map[chan struct{}]struct{}{},
+	}
+	go h.sweep(ctx)
+	return h
+}
+
+func (h *Host) sweep(ctx context.Context) {
+	tick := time.Tick(time.Minute)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick:
+			for name, s := range h.list() {
+				if ctx.Err() != nil {
+					return
+				}
+				func() {
+					defer h.recovered(name)
+					s.taskDue(now)
+				}()
+			}
+		}
 	}
 }
 
@@ -187,7 +213,11 @@ func (h *Host) Summary() map[string]Summary {
 	out := map[string]Summary{}
 	for name, s := range h.list() {
 		s.mu.Lock()
-		out[name] = Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Scheduled: s.r.snap.Schedule != nil}
+		sum := Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch}
+		if t := s.r.snap.Schedule; t != nil {
+			sum.Scheduled, sum.Every, sum.Hours, sum.NextAt = true, t.Every, t.Hours, t.NextAt
+		}
+		out[name] = sum
 		s.mu.Unlock()
 	}
 	return out

@@ -85,7 +85,7 @@ func (a *Auth) HandleMFAEnable(w http.ResponseWriter, r *http.Request, acc Acces
 	}
 	step := matchStep(in.Secret, strings.TrimSpace(in.Code), time.Now())
 	if step == 0 {
-		respond.Error(w, r, http.StatusBadRequest, "That code didn't work")
+		failField(w, r, http.StatusBadRequest, "code", "That code didn't work")
 		return
 	}
 	err := a.updateUser(acc.User.ID, func(u *User) error {

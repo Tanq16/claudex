@@ -22,6 +22,7 @@ import (
 type accountView struct {
 	Dir       string `json:"dir"`
 	Label     string `json:"label"`
+	N         int    `json:"n"`
 	IsDefault bool   `json:"isDefault"`
 	path      string
 }
@@ -51,7 +52,7 @@ func (s *Server) accounts() []accountView {
 	var views []accountView
 	for _, dir := range paths.DiscoverAccounts(s.cfg.Home) {
 		label := cmp.Or(accounts.Email(dir, s.defaultAccount), s.abbrev(dir))
-		views = append(views, accountView{Dir: s.abbrev(dir), Label: label, IsDefault: dir == s.defaultAccount, path: dir})
+		views = append(views, accountView{Dir: s.abbrev(dir), Label: label, N: paths.AccountNumber(dir), IsDefault: dir == s.defaultAccount, path: dir})
 	}
 	return views
 }

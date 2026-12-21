@@ -12,6 +12,7 @@ const app = {
     me: null,
     next: '',
     shelf: null,
+    stripKey: '',
 
     async start() {
         ui.initDelegation();
@@ -181,12 +182,13 @@ const app = {
     },
 
     strip() {
-        return (store.state?.projects ?? []).filter((p) => p.active).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
+        return (store.state?.projects ?? []).filter((p) => p.active && !live.summary[p.name]?.scheduled).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
     },
 
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
         const recent = app.strip();
+        app.stripKey = recent.map((p) => p.name).join('\n');
         const narrow = recent.slice(0, 4);
         const shown = recent.toSorted((a, b) => a.name.localeCompare(b.name));
         const first = shown.findIndex((p) => narrow.includes(p));
@@ -207,6 +209,9 @@ ui.on('app-home', () => {
     }
 });
 ui.on('new-session', () => views.newSession.open());
+document.addEventListener('live-summary', () => {
+    if (app.strip().map((p) => p.name).join('\n') !== app.stripKey) app.renderSessions();
+});
 const column = {
     confined: localStorage.getItem('claudex.column') === 'confined',
     cls: () => (column.confined ? 'max-w-4xl' : 'max-w-full'),
@@ -468,7 +473,7 @@ const fmt = {
         return new Date(epochSec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     },
     day(epochSec) {
-        return new Date(epochSec * 1000).toLocaleDateString([], { weekday: 'short', hour: 'numeric' });
+        return new Date(epochSec * 1000).toLocaleDateString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
     },
     when(ms) {
         const d = new Date(ms);
@@ -477,6 +482,35 @@ const fmt = {
     },
     plural(n, word) {
         return `${n} ${word}${n === 1 ? '' : 's'}`;
+    },
+};
+
+ICONS.antigravity = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 180 180"><path fill="currentColor" d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z"/></svg>';
+
+const agent = {
+    agy: (p) => p.agent === 'antigravity',
+    multi: () => (store.state?.accounts.length ?? 0) > 1,
+    account: (p) => store.state?.accounts.find((a) => a.dir === p.account),
+    icon: (p) => (agent.agy(p) ? 'antigravity' : 'fa-claude'),
+    n: (p) => (agent.agy(p) || !agent.multi() ? 0 : agent.account(p)?.n || 0),
+    label(p) {
+        const n = agent.n(p);
+        return agent.agy(p) ? 'Antigravity' : n ? `Account ${n}` : 'Claude';
+    },
+    tip(p) {
+        const n = agent.n(p);
+        return agent.agy(p) ? 'Antigravity' : n ? `Claude account ${n}, ${agent.account(p).label}` : 'Claude';
+    },
+    sizes: {
+        tile: { box: 'size-10 rounded-2xl [&>svg]:size-5', sup: '-top-1 -right-2 text-[11px]' },
+        sm: { box: 'size-8 [&>svg]:size-4', sup: 'top-0.5 right-0 text-[11px]' },
+        xs: { box: 'size-4 [&>svg]:size-4', sup: '-top-1.5 -right-2 text-[11px]' },
+    },
+    mark(p, { size = 'xs', tone = 'mauve', cls = '' } = {}) {
+        const n = agent.n(p);
+        const s = agent.sizes[size];
+        const num = n ? `<span class="absolute ${s.sup} font-semibold leading-none text-mauve tabular-nums">${n}</span>` : '';
+        return `<span data-tip="${ui.esc(agent.tip(p))}" class="relative inline-flex ${s.box} ${size === 'tile' ? ui.tone.chip(tone) : ''} shrink-0 items-center justify-center ${cls}"><i data-icon="${agent.icon(p)}"></i>${num}</span>`;
     },
 };
 

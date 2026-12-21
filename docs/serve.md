@@ -56,7 +56,7 @@ The snippets button beside the schedule button, or ⌥+L (Alt+L) on a project pa
 
 ## Scheduling
 
-The schedule button between the context ring and Send opens a form prefilled with the composer's text. It schedules either a single message or a repeating task. claudex sends both with no browser open, and both live in `state.json` with their project.
+The schedule button between the context ring and Send opens a form prefilled with the composer's text. It schedules a single message or one of two repeating tasks. claudex sends both with no browser open, and both live in `state.json` with their project.
 
 A single message sends once, in 15 minutes, 1 hour, or 3 hours, or at a picked date and time.
 
@@ -67,12 +67,15 @@ A single message sends once, in 15 minutes, 1 hour, or 3 hours, or at a picked d
 
 A repeating task resends one prompt, which can be text, a slash command, or a skill. Each run shows in the chat.
 
-- **Interval:** the task sends the prompt, then waits the set number of minutes after each turn ends.
+- **Repeat:** sends the prompt, then waits the set number of minutes after each turn ends, up to its run cap. It suits work whose length varies, since the wait leaves room for usage limits.
+- **Every N hours:** sends the prompt at once, then on the hour every 1 to 168 hours, counted from the hour it was created. A run that falls while claudex is down or a turn is still going is skipped, and the next one sends on time. It has no run cap.
+- **Timing:** claudex checks for due tasks once a minute, so a send lands up to a minute after its time.
 - **Context reset:** before a send, a context at or past the task's threshold runs the reset steps first, each as its own turn. The default step is `/compact`, and `/session-summary pause`, `/clear`, `/session-summary resume` also works. The prompt follows the last step.
 - **Composer:** stays locked while a task runs, with Stop scheduled task beside the permission mode.
-- **Interrupting:** Stop on a turn ends only that turn, and the task sends again after its interval.
-- **Restarts:** a task survives a session restart and a claudex restart, and sends again one interval after the session is back.
-- **Ending:** a task ends at its run cap, on Stop scheduled task, and when a turn ends because the context is full or a send fails. An Antigravity task also ends when its quota runs out and when one prompt is larger than the model's context window. The chat says why it ended.
+- **Dashboard:** a session running a task leaves the header's session list and shows under Schedules on the Dashboard, with its cadence and next run.
+- **Interrupting:** Stop on a turn ends only that turn, and the task sends again at its next run.
+- **Restarts:** a task survives a session restart and a claudex restart. A Repeat task sends again one interval after the session is back, and an Every N hours task at its next hour.
+- **Ending:** a Repeat task ends at its run cap. Any task ends on Stop scheduled task, and when a turn ends because the context is full or a send fails. An Antigravity task also ends when its quota runs out and when one prompt is larger than the model's context window. The chat says why it ended.
 
 ## Terminal
 

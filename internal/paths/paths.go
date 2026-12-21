@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -61,6 +62,11 @@ func numberedAccount(name string) bool {
 		}
 	}
 	return true
+}
+
+func AccountNumber(dir string) int {
+	n, _ := strconv.Atoi(strings.TrimPrefix(filepath.Base(dir), ".claude"))
+	return max(n, 1)
 }
 
 func ConfigDir(home string) string {
