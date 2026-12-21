@@ -2,6 +2,7 @@ package attached
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -81,7 +82,7 @@ type Host struct {
 	limits       *agyLimits
 }
 
-func NewHost(store *images.Store, report func(Report)) *Host {
+func NewHost(ctx context.Context, store *images.Store, report func(Report)) *Host {
 	h := &Host{
 		images:   store,
 		report:   report,
@@ -89,17 +90,26 @@ func NewHost(store *images.Store, report func(Report)) *Host {
 		sessions: map[string]*Session{},
 		watchers: map[chan struct{}]struct{}{},
 	}
-	go h.sweep()
+	go h.sweep(ctx)
 	return h
 }
 
-func (h *Host) sweep() {
-	for now := range time.Tick(time.Minute) {
-		for name, s := range h.list() {
-			func() {
-				defer h.recovered(name)
-				s.taskDue(now)
-			}()
+func (h *Host) sweep(ctx context.Context) {
+	tick := time.Tick(time.Minute)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick:
+			for name, s := range h.list() {
+				if ctx.Err() != nil {
+					return
+				}
+				func() {
+					defer h.recovered(name)
+					s.taskDue(now)
+				}()
+			}
 		}
 	}
 }

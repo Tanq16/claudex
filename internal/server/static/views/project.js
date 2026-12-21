@@ -710,7 +710,7 @@
         if (!S.selected || !f) {
             content.innerHTML = scroller(ui.empty({ icon: 'file-search', title: S.tree ? 'Nothing selected' : 'Loading files', hint: S.tree ? 'Pick a file from the tree.' : '' }));
         } else if (f.error) {
-            content.innerHTML = scroller(notice({ icon: 'file-x-2', tone: 'text-red', title: 'Could not open this file', detail: `<p class="text-sm text-overlay1">${ui.esc(f.error)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
+            content.innerHTML = openFailed(f.error);
         } else if (f.kind === 'symlink') {
             const resolved = resolvePath(dirname(f.path), f.target);
             const node = onDisk(resolved);
@@ -776,9 +776,18 @@
         }
         S.stale = null;
         renderViewerHeader();
-        renderViewerBody(resetScroll).catch((err) => ui.toast(`Preview failed: ${err.message}`, { kind: 'error' }));
+        const run = renderViewerBody(resetScroll);
+        const seq = bodySeq;
+        run.catch((err) => {
+            const content = $('[data-p-content]');
+            if (seq !== bodySeq || !content) return;
+            content.innerHTML = openFailed(err.message);
+            ui.icons(content);
+        });
         ui.cursor.resolveAt();
     };
+
+    const openFailed = (message) => scroller(notice({ icon: 'file-x-2', tone: 'text-red', title: 'Could not open this file', detail: `<p class="text-sm text-overlay1">${ui.esc(message)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
 
     const resolvePath = (base, rel) => {
         const out = base ? base.split('/') : [];
@@ -867,6 +876,14 @@
 
     const treeHidden = () => !!S.panels.tree?.collapsed;
 
+    const gitCovered = () => (S.tier === 'mobile' && !S.drawer) || ui.modal.stack.length > 0;
+
+    const gitCatchUp = () => {
+        if (!S?.gitMissed || gitCovered()) return;
+        S.gitMissed = false;
+        loadGit(true);
+    };
+
     const treeSoon = () => {
         const cur = S;
         if (cur.treeTimer) return;
@@ -893,6 +910,7 @@
         if (!aside) return;
         aside.style.transform = open ? '' : 'translateX(calc(-100% - 1.5rem))';
         scrim.hidden = !open;
+        if (open) gitCatchUp();
     };
 
     const panelBtn = (icon, tip, action, attrs = '') => ui.iconButton(icon, { tip, action, size: 'sm', attrs });
@@ -1640,8 +1658,10 @@
             shelved = null;
             poll = setInterval(() => {
                 if (document.visibilityState !== 'visible' || treeHidden()) return;
-                loadGit(true);
+                if (gitCovered()) S.gitMissed = true;
+                else loadGit(true);
             }, 60000);
+            document.addEventListener('ui-overlay-close', gitCatchUp);
             document.addEventListener('dragenter', onDragEnter);
             document.addEventListener('dragover', onDragOver);
             document.addEventListener('dragleave', onDragLeave);
@@ -1690,6 +1710,7 @@
 
         unmount() {
             remember();
+            document.removeEventListener('ui-overlay-close', gitCatchUp);
             document.removeEventListener('dragenter', onDragEnter);
             document.removeEventListener('dragover', onDragOver);
             document.removeEventListener('dragleave', onDragLeave);

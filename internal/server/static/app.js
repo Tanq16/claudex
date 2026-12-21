@@ -503,8 +503,8 @@ const agent = {
     },
     sizes: {
         tile: { box: 'size-10 rounded-2xl [&>svg]:size-5', sup: '-top-1 -right-2 text-[11px]' },
-        sm: { box: 'size-8 [&>svg]:size-4', sup: 'top-0.5 right-0 text-[10px]' },
-        xs: { box: 'size-4 [&>svg]:size-4', sup: '-top-1.5 -right-2 text-[10px]' },
+        sm: { box: 'size-8 [&>svg]:size-4', sup: 'top-0.5 right-0 text-[11px]' },
+        xs: { box: 'size-4 [&>svg]:size-4', sup: '-top-1.5 -right-2 text-[11px]' },
     },
     mark(p, { size = 'xs', tone = 'mauve', cls = '' } = {}) {
         const n = agent.n(p);

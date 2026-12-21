@@ -232,11 +232,16 @@ views.settings = (() => {
         }
     };
 
+    const reject = (input, message) => {
+        ui.invalid(input, message);
+        input.focus();
+    };
+
     const keyRow = (r, group) => {
         const attrs = `data-key="${esc(r.key)}"`;
         const pending = busy(`default:${r.key}`);
         const open = s.open.has(r.key);
-        return `<li class="group flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-1.5 transition-colors hover:bg-surface0/50">
+        return `<li role="group" aria-label="${esc(r.key)}" class="group flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-1.5 transition-colors hover:bg-surface0/50 [&>[data-error]]:basis-full">
             <span data-tip="${esc(r.key)}" ${group ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${esc(group ? r.key.slice(group.length + 1) : r.key)}</span>
             ${r.inSchema ? '' : ui.chip('custom', { icon: 'pencil-line' })}
             <span class="flex shrink-0 items-center gap-1 ${['string', 'number', 'integer'].includes(r.kind) ? 'max-sm:basis-full' : ''}">
@@ -600,8 +605,8 @@ views.settings = (() => {
             e.preventDefault();
             if (saving) return;
             const name = nameInput.value.trim();
-            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return ui.invalid(nameInput, 'Use letters, digits, and underscores, starting with a letter or underscore');
-            if (name !== v?.name && s.data.variables.some((x) => x.name === name)) return ui.invalid(nameInput, `${name} already exists`);
+            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return reject(nameInput, 'Use letters, digits, and underscores, starting with a letter or underscore');
+            if (name !== v?.name && s.data.variables.some((x) => x.name === name)) return reject(nameInput, `${name} already exists`);
             saving = true;
             renderFooter();
             m.el.querySelector('[data-form-error]')?.remove();
@@ -706,9 +711,9 @@ views.settings = (() => {
             if (ed.saving) return;
             const keyInput = form.querySelector('[data-default-key]');
             const key = row ? row.key : keyInput.value.trim();
-            if (!key) return ui.invalid(keyInput, 'Enter a key');
+            if (!key) return reject(keyInput, 'Enter a key');
             const res = readValue(form, ed.kind);
-            if (res.error) return ui.invalid(valueControl(), res.error);
+            if (res.error) return reject(valueControl(), res.error);
             ed.saving = true;
             renderFooter();
             const out = await app.act('Save default', () => api.setDefault(key, res.value), { success: `${key} is active`, fail: (err) => showError(err.message) });
@@ -818,8 +823,7 @@ views.settings = (() => {
         }
         const n = Number(raw.trim());
         if (raw.trim() === '' || !Number.isFinite(n) || (row.kind === 'integer' && !Number.isInteger(n))) {
-            ui.toast(`${row.key} takes ${row.kind === 'integer' ? 'a whole number' : 'a number'}`, { kind: 'error' });
-            render();
+            ui.invalid(el, `${row.key} takes ${row.kind === 'integer' ? 'a whole number' : 'a number'}`);
             return;
         }
         if (n !== row.value) saveValue(row.key, n);
@@ -1067,7 +1071,7 @@ views.settings = (() => {
         if (res.ok) s.revealed.delete(name);
     });
 
-    const accountModal = ({ id, title, icon, tone = 'mauve', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, fallback, send, done }) => {
+    const accountModal = ({ id, title, icon, tone = 'mauve', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, send, done }) => {
         let saving = false;
         const m = ui.modal.open({ title, icon, tone, size: 'sm', body: `<form id="${id}" novalidate class="flex flex-col gap-4 pt-1">${before}${fields}</form>`, footer: ' ' });
         const form = m.el.querySelector('form');
@@ -1091,17 +1095,14 @@ views.settings = (() => {
             if (saving) return;
             saving = true;
             renderFooter();
+            m.el.querySelector('[data-form-error]')?.remove();
             ui.cursor.busy(true);
             try {
                 await send(get);
                 m.close();
                 done();
             } catch (err) {
-                const input = get(err.field || fieldOf[err.data?.field] || fallback);
-                if (input?.isConnected) {
-                    ui.invalid(input, err.message);
-                    input.focus();
-                }
+                if (m.el.isConnected) ui.formError(m, err, fieldOf);
             } finally {
                 ui.cursor.busy(false);
                 saving = false;
@@ -1126,7 +1127,6 @@ views.settings = (() => {
         verb: 'Changing',
         submitIcon: 'check',
         fieldOf: { current: 'pw-current', password: 'pw-new' },
-        fallback: 'pw-current',
         send: async (get) => {
             if (get('pw-new').value !== get('pw-confirm').value) throw Object.assign(new Error('The passwords do not match'), { field: 'pw-confirm' });
             await api.auth.password(get('pw-current').value, get('pw-new').value);
@@ -1155,7 +1155,7 @@ views.settings = (() => {
             submit: 'Turn on',
             verb: 'Turning on',
             submitIcon: 'shield-check',
-            fallback: 'mfa-code',
+            fieldOf: { code: 'mfa-code' },
             send: (get) => api.auth.mfaEnable(begin.secret, get('mfa-code').value),
             done: () => {
                 ui.toast('Two-factor is on', { kind: 'success', icon: 'shield-check' });
@@ -1176,7 +1176,7 @@ views.settings = (() => {
         verb: 'Removing',
         submitIcon: 'shield-off',
         variant: 'danger',
-        fallback: 'mfa-password',
+        fieldOf: { current: 'mfa-password' },
         send: (get) => api.auth.mfaRemove(get('mfa-password').value),
         done: () => {
             ui.toast('Two-factor is off', { kind: 'success' });
@@ -1204,6 +1204,7 @@ views.settings = (() => {
             s.section = sections.some((x) => x.id === params[0]) ? params[0] : 'accounts';
             s.listeners = [
                 ['input', (e) => {
+                    if (e.target.dataset.dv !== undefined && e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target);
                     const key = e.target.dataset.field;
                     if (key === 'defaults.json') {
                         s.json.text = e.target.value;

@@ -194,7 +194,10 @@
                 rail.inert = !panel.collapsed;
                 main.toggleAttribute('data-rail-right', panel.collapsed);
             };
-            panel.onToggle = sync;
+            panel.onToggle = (collapsed) => {
+                sync();
+                if (!collapsed) load();
+            };
             sync();
             paint();
             if (!ui.media.mobile()) {

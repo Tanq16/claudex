@@ -15,7 +15,7 @@ views.schedule = (() => {
                 ${row('Now', now)}
             </dl>
         </div>`;
-        return ui.section('Scheduled task', body, ui.status('Running', 'green', { pulse: true }));
+        return ui.section('Scheduled task', body);
     };
 
     const lines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean);

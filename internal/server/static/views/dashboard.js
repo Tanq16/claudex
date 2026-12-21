@@ -145,11 +145,11 @@ views.dashboard = {
         const alone = !running.length;
         list.classList.toggle('h-full', alone);
         if (!active.length) {
-            const idle = store.state.projects.length;
+            const idle = store.state.projects.length - running.length;
             list.innerHTML = `<li class="col-span-full ${alone ? 'h-full' : ''} rounded-3xl bg-mantle">${ui.empty({
                 icon: 'moon',
                 title: 'No active sessions',
-                hint: `${fmt.plural(idle, 'project')} ${idle === 1 ? 'is' : 'are'} idle. Start a session from Inactive, or start something new.`,
+                hint: idle ? `${fmt.plural(idle, 'project')} ${idle === 1 ? 'is' : 'are'} idle. Start a session from Inactive, or start something new.` : 'Start something new.',
                 action: ui.button('New session', { icon: 'plus', action: 'new-session' }),
                 fill: alone,
             })}</li>`;
