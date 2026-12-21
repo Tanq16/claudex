@@ -170,7 +170,7 @@ const app = {
         const navLinks = document.getElementById('nav-links');
         navLinks.innerHTML = links.map((l) => {
             const on = app.current === l.name;
-            return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
+            return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
                 <i data-icon="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span></a>`;
         }).join('');
         const status = document.getElementById('nav-status');
