@@ -203,11 +203,11 @@ views.settings = (() => {
     const th = 'px-3 pb-2 text-left text-[11px] font-medium uppercase tracking-wider whitespace-nowrap text-overlay1';
 
     const portsTable = (ports) => `<table class="w-full border-separate border-spacing-0 text-sm">
-        <thead class="sticky top-0 z-10 bg-mantle"><tr><th class="${th} w-full">Process</th><th class="${th} text-right">Port</th><th class="${th} text-right">PID</th><th class="${th} max-sm:hidden">Addresses</th></tr></thead>
+        <thead class="sticky top-0 z-10 bg-mantle"><tr><th class="${th}">Process</th><th class="${th}">Port</th><th class="${th}">PID</th><th class="${th} max-sm:hidden">Addresses</th></tr></thead>
         <tbody>${ports.map((p) => `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
             <td class="px-3 py-2.5 font-mono text-xs text-subtext0 wrap-anywhere">${esc(p.command)}</td>
-            <td class="px-3 py-2.5 text-right font-mono text-xs text-text tabular-nums">${p.port}</td>
-            <td class="px-3 py-2.5 text-right font-mono text-xs text-overlay1 tabular-nums">${p.pid}</td>
+            <td class="px-3 py-2.5 font-mono text-xs text-text tabular-nums">${p.port}</td>
+            <td class="px-3 py-2.5 font-mono text-xs text-overlay1 tabular-nums">${p.pid}</td>
             <td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-overlay1 max-sm:hidden">${p.addresses.map(esc).join(', ')}</td>
         </tr>`).join('')}</tbody>
     </table>`;
@@ -223,7 +223,7 @@ views.settings = (() => {
             : m.ports.length ? portsTable(m.ports) : '<p class="px-3 text-sm text-overlay1">Nothing is listening</p>';
         return `<section class="flex flex-col gap-2">
             ${groupHeader('Agents')}
-            <ul class="flex flex-col gap-1">${agentRow('fa-claude', 'Claude Code', m?.claude)}${agentRow('antigravity', 'Antigravity', m?.agy)}</ul>
+            <ul class="flex flex-col gap-1 md:flex-row md:flex-wrap md:gap-x-6">${agentRow('fa-claude', 'Claude Code', m?.claude)}${agentRow('antigravity', 'Antigravity', m?.agy)}</ul>
         </section>
         ${s.data ? `<p class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3">
             <i data-icon="folder-root" class="size-4 shrink-0 text-overlay1"></i>
