@@ -69,6 +69,7 @@ type Server struct {
 	mu             sync.Mutex
 	mux            *http.ServeMux
 	schemaTried    atomic.Bool
+	agySchemaTried atomic.Bool
 	agyMu          sync.Mutex
 	agyModels      []agy.Model
 	agyFetched     time.Time

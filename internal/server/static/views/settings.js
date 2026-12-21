@@ -292,6 +292,7 @@ views.settings = (() => {
     const valueText = (v) => (v === '' ? '""' : typeof v === 'string' ? v : JSON.stringify(v));
     const groupOf = (key) => (key.includes('.') ? key.split('.')[0] : '');
     const summary = (v) => (Array.isArray(v) ? fmt.plural(v.length, 'item') : v && typeof v === 'object' ? fmt.plural(Object.keys(v).length, 'key') : valueText(v));
+    const enumOptions = (values) => values.map((v) => ({ value: v, label: valueText(v) }));
     const isList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
     const schemaLine = (sc) => (sc.error
@@ -309,11 +310,12 @@ views.settings = (() => {
 
     const valueControl = (r) => {
         const attrs = `data-key="${esc(r.key)}"`;
+        if (r.kind === 'string' && r.enum) return ui.button(valueText(r.value), { icon: 'pencil-line', size: 'sm', action: 'settings-default-edit', attrs });
         switch (r.kind) {
         case 'boolean':
             return ui.toggle({ name: `dv:${r.key}`, checked: r.value === true, label: r.key });
         case 'enum':
-            return ui.select({ name: `dv:${r.key}`, value: r.value, pill: true, options: r.enum.map((v) => ({ value: v, label: v })) });
+            return ui.select({ name: `dv:${r.key}`, value: r.value, pill: true, options: enumOptions(r.enum) });
         case 'string':
         case 'number':
         case 'integer':
@@ -335,8 +337,8 @@ views.settings = (() => {
         const list = r.kind === 'json' && isList(r.value);
         return `<li role="group" aria-label="${esc(r.key)}" class="group flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-1.5 transition-colors hover:bg-surface0/50 [&>[data-error]]:basis-full">
             <span data-tip="${esc(r.key)}" ${group ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${esc(group ? r.key.slice(group.length + 1) : r.key)}</span>
-            ${r.inSchema || current() === 'antigravity' ? '' : ui.chip('custom', { icon: 'pencil-line' })}
-            <span class="flex items-center gap-1 ${list ? 'basis-full' : 'shrink-0'} ${['string', 'number', 'integer'].includes(r.kind) ? 'max-sm:basis-full' : ''}">
+            ${r.inSchema ? '' : ui.chip('custom', { icon: 'pencil-line' })}
+            <span class="flex items-center gap-1 ${list ? 'basis-full' : 'shrink-0'} ${['string', 'number', 'integer'].includes(r.kind) && !r.enum ? 'max-sm:basis-full' : ''}">
                 ${pending ? ui.spinner('size-4 text-overlay1') : ''}
                 ${valueControl(r)}
                 ${r.description ? ui.iconButton('info', { tip: open ? 'Hide description' : 'Show description', size: 'sm', action: 'settings-default-info', pressed: open, attrs }) : '<span class="size-8 shrink-0"></span>'}
@@ -418,8 +420,8 @@ views.settings = (() => {
     const configBody = () => {
         const t = selected();
         if (!t) return ui.empty({ icon: 'users-round', title: 'No accounts' });
-        const sc = s.defaults.claude?.schema;
-        const pending = busy('schema');
+        const sc = s.defaults[t.agent]?.schema;
+        const pending = busy(`schema:${t.agent}`);
         return `<div class="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 md:flex-row md:gap-6 md:px-6 md:pb-6">
             <nav aria-label="Accounts" class="flex shrink-0 flex-col gap-3 md:w-60">
                 <ul class="flex flex-col gap-0.5">${targets().map((x) => targetRow(x, x.id === t.id)).join('')}</ul>
@@ -759,7 +761,7 @@ views.settings = (() => {
         case 'boolean':
             return ui.segmented({ name: 'default-value', value: String(value === true), options: [{ value: 'true', label: 'true' }, { value: 'false', label: 'false' }] });
         case 'enum':
-            return ui.select({ name: 'default-value', value: value ?? '', options: options.map((v) => ({ value: v, label: v })), placeholder: 'Pick a value' });
+            return ui.select({ name: 'default-value', value: value ?? '', options: enumOptions(options), placeholder: 'Pick a value' });
         case 'string':
         case 'number':
         case 'integer':
@@ -771,11 +773,11 @@ views.settings = (() => {
         }
     };
 
-    const readValue = (root, kind) => {
+    const readValue = (root, kind, options) => {
         if (kind === 'boolean') return { value: ui.value(root, 'default-value') === 'true' };
         if (kind === 'enum') {
             const v = ui.value(root, 'default-value');
-            return v ? { value: v } : { error: 'Pick a value' };
+            return options.includes(v) ? { value: v } : { error: 'Pick a value' };
         }
         if (kind === 'list') {
             const host = root.querySelector('[data-list-local]');
@@ -800,6 +802,7 @@ views.settings = (() => {
 
     const typeOptions = (row) => {
         if (!row) return [{ value: 'string', label: 'Text' }, { value: 'number', label: 'Number' }, { value: 'boolean', label: 'True or false' }, { value: 'list', label: 'List' }, { value: 'json', label: 'JSON' }];
+        if (row.kind === 'string' && row.enum) return [{ value: 'enum', label: 'Built-in' }, { value: 'string', label: 'Custom' }];
         return row.kind === 'json' ? [{ value: 'list', label: 'List' }, { value: 'json', label: 'JSON' }] : null;
     };
 
@@ -807,6 +810,7 @@ views.settings = (() => {
         const initial = row ? (row.active ? row.value : row.default) : undefined;
         const ed = { kind: row?.kind ?? 'string', saving: false };
         if (ed.kind === 'json' && (initial === undefined || isList(initial))) ed.kind = 'list';
+        if (ed.kind === 'string' && row?.enum && (initial === undefined || row.enum.includes(initial))) ed.kind = 'enum';
         const types = typeOptions(row);
         const m = ui.modal.open({
             title: row ? row.key : 'Add a key',
@@ -844,7 +848,7 @@ views.settings = (() => {
             ed.kind = e.detail.value;
             ui.invalid(valueControl());
             const field = form.querySelector('[data-default-field]');
-            field.innerHTML = valueField(ed.kind, undefined);
+            field.innerHTML = valueField(ed.kind, undefined, row?.enum);
             ui.icons(field);
             showError('');
         });
@@ -868,7 +872,7 @@ views.settings = (() => {
             const keyInput = form.querySelector('[data-default-key]');
             const key = row ? row.key : keyInput.value.trim();
             if (!key) return reject(keyInput, 'Enter a key');
-            const res = readValue(form, ed.kind);
+            const res = readValue(form, ed.kind, row?.enum);
             if (res.error) return reject(valueControl(), res.error);
             ed.saving = true;
             renderFooter();
@@ -1061,7 +1065,8 @@ views.settings = (() => {
     });
 
     ui.on('settings-schema-refresh', () => {
-        run('schema', 'Refresh schema', () => api.refreshSchema(), (r) => `Schema refreshed: ${fmt.plural(r.keys, 'key')}`);
+        const agentName = current();
+        run(`schema:${agentName}`, 'Refresh schema', () => api.refreshSchema(agentName), (r) => `Schema refreshed: ${fmt.plural(r.keys, 'key')}`);
     });
 
     ui.on('settings-section', (el) => show(el.dataset.section));

@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -13,12 +14,18 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tanq16/claudex/internal/fsutil"
 )
 
-const URL = "https://json.schemastore.org/claude-code-settings.json"
+const (
+	ClaudeURL      = "https://json.schemastore.org/claude-code-settings.json"
+	AntigravityURL = "https://antigravity.google/schemas/v1/settings.json"
+)
+
+const defsPrefix = "#/$defs/"
 
 const maxSize = 16 << 20
 
@@ -59,8 +66,12 @@ func (e Entry) Check(v any) error {
 			return fmt.Errorf("%s takes true or false", e.Key)
 		}
 	case "string":
-		if _, ok := v.(string); !ok {
+		s, ok := v.(string)
+		if !ok {
 			return fmt.Errorf("%s takes a string", e.Key)
+		}
+		if s == "" && len(e.Enum) > 0 && !slices.Contains(e.Enum, "") {
+			return fmt.Errorf("%s needs a value", e.Key)
 		}
 	case "number", "integer":
 		n, ok := v.(float64)
@@ -94,8 +105,8 @@ func Load(path string) (Catalog, error) {
 	return Catalog{FetchedAt: info.ModTime(), Entries: entries}, nil
 }
 
-func Refresh(ctx context.Context, path string) (Catalog, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, URL, nil)
+func Refresh(ctx context.Context, url, path string) (Catalog, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return Catalog{}, err
 	}
@@ -105,7 +116,7 @@ func Refresh(ctx context.Context, path string) (Catalog, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return Catalog{}, fmt.Errorf("%s returned %s", URL, resp.Status)
+		return Catalog{}, fmt.Errorf("%s returned %s", url, resp.Status)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxSize))
 	if err != nil {
@@ -113,7 +124,7 @@ func Refresh(ctx context.Context, path string) (Catalog, error) {
 	}
 	entries, err := parse(data)
 	if err != nil {
-		return Catalog{}, fmt.Errorf("%s: %w", URL, err)
+		return Catalog{}, fmt.Errorf("%s: %w", url, err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return Catalog{}, err
@@ -125,44 +136,95 @@ func Refresh(ctx context.Context, path string) (Catalog, error) {
 }
 
 type property struct {
+	Ref         string              `json:"$ref"`
 	Type        jsontext.Value      `json:"type"`
 	Enum        []jsontext.Value    `json:"enum"`
 	Description string              `json:"description"`
 	Default     jsontext.Value      `json:"default"`
 	Properties  map[string]property `json:"properties"`
+	AnyOf       []property          `json:"anyOf"`
+	OneOf       []property          `json:"oneOf"`
+	Deprecated  bool                `json:"deprecated"`
+	open        bool
+}
+
+type document struct {
+	Properties map[string]property `json:"properties"`
+	Defs       map[string]property `json:"$defs"`
 }
 
 func parse(data []byte) ([]Entry, error) {
-	var doc struct {
-		Properties map[string]property `json:"properties"`
-	}
+	var doc document
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("not a settings schema: %w", err)
 	}
 	var entries []Entry
-	flatten("", doc.Properties, &entries)
+	doc.flatten("", doc.Properties, nil, &entries)
 	if len(entries) == 0 {
 		return nil, fmt.Errorf("the schema lists no settings")
 	}
 	return entries, nil
 }
 
-func flatten(prefix string, props map[string]property, out *[]Entry) {
+func (d document) flatten(prefix string, props map[string]property, refs []string, out *[]Entry) {
 	for _, name := range slices.Sorted(maps.Keys(props)) {
-		if name == "$schema" {
+		if name == "$schema" || props[name].Deprecated {
 			continue
 		}
 		key := name
 		if prefix != "" {
 			key = prefix + "." + name
 		}
-		p := props[name]
+		p, within := d.resolve(props[name], refs)
 		if len(p.Properties) > 0 && slices.Contains(p.types(), "object") {
-			flatten(key, p.Properties, out)
+			d.flatten(key, p.Properties, within, out)
 			continue
 		}
 		*out = append(*out, Entry{Key: key, Kind: p.kind(), Enum: p.enumStrings(), Description: p.Description, Default: p.Default})
 	}
+}
+
+func (d document) resolve(p property, refs []string) (property, []string) {
+	var target property
+	if p.Ref != "" {
+		def, ok := d.Defs[strings.TrimPrefix(p.Ref, defsPrefix)]
+		if !ok || slices.Contains(refs, p.Ref) {
+			return p, refs
+		}
+		target, refs = def, slices.Concat(refs, []string{p.Ref})
+	} else {
+		union := slices.DeleteFunc(slices.Concat(p.AnyOf, p.OneOf), func(b property) bool { return b.Deprecated })
+		if len(p.Type) > 0 || len(union) == 0 {
+			return p, refs
+		}
+		if len(union) > 1 {
+			return p.merge(union), refs
+		}
+		target = union[0]
+	}
+	target, refs = d.resolve(target, refs)
+	target.Description = cmp.Or(p.Description, target.Description)
+	if len(p.Default) > 0 {
+		target.Default = p.Default
+	}
+	return target, refs
+}
+
+func (p property) merge(union []property) property {
+	var values []jsontext.Value
+	open := false
+	for _, b := range union {
+		switch b.kind() {
+		case "string":
+			open = true
+		case "enum":
+			values = append(values, b.Enum...)
+		default:
+			return p
+		}
+	}
+	p.Type, p.Enum, p.open = jsontext.Value(`"string"`), values, open
+	return p
 }
 
 func (p property) types() []string {
@@ -193,7 +255,7 @@ func (p property) enumStrings() []string {
 }
 
 func (p property) kind() string {
-	if p.enumStrings() != nil {
+	if !p.open && p.enumStrings() != nil {
 		return "enum"
 	}
 	scalar := slices.DeleteFunc(p.types(), func(t string) bool { return t == "null" })

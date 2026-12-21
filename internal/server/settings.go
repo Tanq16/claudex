@@ -98,7 +98,7 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, _ := s.catalog(r.Context())
+	c, _ := s.claudeDefaults().catalog(r.Context())
 	schemaKeys := catalogKeys(c)
 	var views []accountSettings
 	for _, a := range s.accounts() {
