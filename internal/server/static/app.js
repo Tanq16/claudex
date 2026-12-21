@@ -12,6 +12,7 @@ const app = {
     me: null,
     next: '',
     shelf: null,
+    stripKey: '',
 
     async start() {
         ui.initDelegation();
@@ -181,12 +182,13 @@ const app = {
     },
 
     strip() {
-        return (store.state?.projects ?? []).filter((p) => p.active).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
+        return (store.state?.projects ?? []).filter((p) => p.active && !live.summary[p.name]?.scheduled).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
     },
 
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
         const recent = app.strip();
+        app.stripKey = recent.map((p) => p.name).join('\n');
         const narrow = recent.slice(0, 4);
         const shown = recent.toSorted((a, b) => a.name.localeCompare(b.name));
         const first = shown.findIndex((p) => narrow.includes(p));
@@ -207,6 +209,9 @@ ui.on('app-home', () => {
     }
 });
 ui.on('new-session', () => views.newSession.open());
+document.addEventListener('live-summary', () => {
+    if (app.strip().map((p) => p.name).join('\n') !== app.stripKey) app.renderSessions();
+});
 const column = {
     confined: localStorage.getItem('claudex.column') === 'confined',
     cls: () => (column.confined ? 'max-w-4xl' : 'max-w-full'),
@@ -468,7 +473,7 @@ const fmt = {
         return new Date(epochSec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     },
     day(epochSec) {
-        return new Date(epochSec * 1000).toLocaleDateString([], { weekday: 'short', hour: 'numeric' });
+        return new Date(epochSec * 1000).toLocaleDateString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
     },
     when(ms) {
         const d = new Date(ms);

@@ -129,9 +129,7 @@ type Session struct {
 	thinkingSent  time.Time
 	thinkingTimer *time.Timer
 
-	taskTimer *time.Timer
-	taskGen   uint64
-	awaiting  bool
+	awaiting bool
 
 	laterTimer   *time.Timer
 	laterGen     uint64
@@ -331,7 +329,6 @@ func (s *Session) wait(stdout *os.File) {
 	s.mu.Lock()
 	s.r.snap.State, s.r.snap.Turn, s.r.snap.Exit, s.r.pending = StateExited, false, exit, nil
 	s.r.snap.Tasks = []Task{}
-	s.stopTaskTimerLocked()
 	s.stopLaterTimerLocked()
 	s.changedLocked()
 	s.mu.Unlock()

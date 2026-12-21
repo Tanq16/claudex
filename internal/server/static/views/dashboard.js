@@ -91,6 +91,7 @@ views.dashboard = {
             });
             return;
         }
+        const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))]';
         body.className = 'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_20rem] lg:grid-cols-[minmax(0,1fr)_24rem] 3xl:grid-cols-[minmax(0,1fr)_40rem]';
         body.innerHTML = `
             <section data-region="active" class="flex min-h-0 flex-col">
@@ -99,7 +100,11 @@ views.dashboard = {
                     ${ui.button('New session', { icon: 'plus', variant: 'primary', size: 'sm', action: 'new-session' })}
                 </header>
                 <div data-scroll="lane" class="-mr-3.5 min-h-0 flex-1 overflow-y-auto rounded-3xl md:mr-0">
-                    <ul data-list="active" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))]"></ul>
+                    <ul data-list="active" class="${grid}"></ul>
+                    <section data-sched hidden>
+                        <h2 class="pt-6 pb-3 pl-1 font-display text-[16px] font-medium text-text">Schedules</h2>
+                        <ul data-list="scheduled" class="${grid}"></ul>
+                    </section>
                 </div>
             </section>
             <section data-region="inactive" class="flex min-h-0 flex-col rounded-3xl bg-mantle">
@@ -139,15 +144,22 @@ views.dashboard = {
 
     renderActive() {
         const list = this.root.querySelector('[data-list="active"]');
-        const active = store.state.projects.filter((p) => p.active).sort((a, b) => b.startedAt - a.startedAt);
-        list.classList.toggle('h-full', !active.length);
+        const sched = this.root.querySelector('[data-sched]');
+        const running = store.state.projects.filter((p) => p.active).sort((a, b) => b.startedAt - a.startedAt);
+        const scheduled = running.filter((p) => live.summary[p.name]?.scheduled);
+        const active = running.filter((p) => !scheduled.includes(p));
+        sched.hidden = !scheduled.length;
+        sched.querySelector('ul').innerHTML = scheduled.map((p) => this.card(p)).join('');
+        const alone = !running.length;
+        list.classList.toggle('h-full', alone);
         if (!active.length) {
             const idle = store.state.projects.length;
-            list.innerHTML = `<li class="col-span-full h-full rounded-3xl bg-mantle">${ui.empty({
+            list.innerHTML = `<li class="col-span-full ${alone ? 'h-full' : ''} rounded-3xl bg-mantle">${ui.empty({
                 icon: 'moon',
                 title: 'No active sessions',
                 hint: `${fmt.plural(idle, 'project')} ${idle === 1 ? 'is' : 'are'} idle. Start a session from Inactive, or start something new.`,
                 action: ui.button('New session', { icon: 'plus', action: 'new-session' }),
+                fill: alone,
             })}</li>`;
             return;
         }
@@ -160,15 +172,15 @@ views.dashboard = {
         const agy = p.agent === 'antigravity';
         const run = live.summary[p.name];
         const meta = [
-            { icon: 'clock', label: 'Started', value: ui.esc(ui.timeAgo(p.startedAt)) },
-            agy && { icon: 'orbit', label: 'Agent', value: 'Antigravity' },
+            run?.scheduled && { icon: run.hours ? 'clock' : 'repeat', label: 'Schedule', value: ui.esc(views.schedule.cadence(run)) },
+            run?.scheduled && { icon: 'calendar-clock', label: 'Next run', value: run.nextAt ? ui.esc(fmt.when(run.nextAt)) : 'Now' },
             !agy && this.multiAccount() && { icon: 'user-round', label: 'Account', value: ui.esc(this.accountLabel(p.account)) },
             { icon: 'plug', label: 'MCP servers', value: p.mcp.length ? `${p.mcp.length} <span class="text-overlay1">${ui.esc(p.mcp.join(', '))}</span>` : '<span class="text-overlay1">None</span>' },
         ].filter(Boolean);
         return `<li>
             <article data-action="dash-open" data-name="${name}" class="flex h-full cursor-pointer flex-col gap-3 rounded-3xl bg-mantle p-4 transition-colors hover:bg-base ${busy ? 'opacity-70' : ''}">
                 <header class="flex items-center gap-3">
-                    ${ui.tile(agy ? 'orbit' : 'messages-square')}
+                    ${ui.tile(agy ? 'orbit' : 'asterisk')}
                     <div class="min-w-0 flex-1">
                         <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="${ui.cls.focus}">${name}</a></h3>
                         <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-truncate>${ui.esc(p.dir)}</p>

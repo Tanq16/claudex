@@ -13,17 +13,20 @@ const (
 	DefaultThreshold = 60
 	DefaultReset     = "/compact"
 	maxRunsCap       = 1000
+	maxHours         = 168
 )
 
 type Task struct {
 	Prompt    string   `json:"prompt"`
-	Every     int      `json:"every"`
-	MaxRuns   int      `json:"maxRuns"`
+	Every     int      `json:"every,omitzero"`
+	Hours     int      `json:"hours,omitzero"`
+	MaxRuns   int      `json:"maxRuns,omitzero"`
 	Threshold int      `json:"threshold"`
 	Reset     []string `json:"reset"`
 	Runs      int      `json:"runs"`
 	Step      int      `json:"step,omitzero"`
 	NextAt    int64    `json:"nextAt,omitzero"`
+	Anchor    int64    `json:"anchor,omitzero"`
 }
 
 type FieldError struct {
@@ -48,7 +51,9 @@ func (t *Task) Normalize() error {
 	if len(t.Reset) == 0 {
 		t.Reset = []string{DefaultReset}
 	}
-	if t.MaxRuns == 0 {
+	if t.Hours != 0 {
+		t.MaxRuns = 0
+	} else if t.MaxRuns == 0 {
 		t.MaxRuns = DefaultMaxRuns
 	}
 	if t.Threshold == 0 {
@@ -57,9 +62,13 @@ func (t *Task) Normalize() error {
 	switch {
 	case t.Prompt == "":
 		return invalid("prompt", errors.New("the prompt is empty"))
-	case t.Every < 1:
+	case t.Hours != 0 && t.Every != 0:
+		return invalid("hours", errors.New("set either an interval in minutes or a cadence in hours, not both"))
+	case t.Hours != 0 && (t.Hours < 1 || t.Hours > maxHours):
+		return invalid("hours", fmt.Errorf("the cadence must be between 1 and %d hours", maxHours))
+	case t.Hours == 0 && t.Every < 1:
 		return invalid("every", errors.New("the interval must be at least 1 minute"))
-	case t.MaxRuns < 1 || t.MaxRuns > maxRunsCap:
+	case t.Hours == 0 && (t.MaxRuns < 1 || t.MaxRuns > maxRunsCap):
 		return invalid("maxRuns", fmt.Errorf("the run cap must be between 1 and %d", maxRunsCap))
 	case t.Threshold < 10 || t.Threshold > 95:
 		return invalid("threshold", errors.New("the context threshold must be between 10% and 95%"))
@@ -67,8 +76,29 @@ func (t *Task) Normalize() error {
 	return nil
 }
 
+func (t *Task) Start(now time.Time) {
+	t.Runs, t.Step, t.NextAt, t.Anchor = 0, 0, 0, 0
+	if t.Hours != 0 {
+		t.Anchor = time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), 0, 0, 0, now.Location()).UnixMilli()
+	}
+}
+
+func (t *Task) Capped() bool {
+	return t.Hours == 0 && t.Runs >= t.MaxRuns
+}
+
 func (t *Task) NextSend(now time.Time) time.Time {
-	return now.Add(time.Duration(t.Every) * time.Minute)
+	if t.Hours == 0 {
+		return now.Add(time.Duration(t.Every) * time.Minute)
+	}
+	a := time.UnixMilli(t.Anchor)
+	step := time.Duration(t.Hours) * time.Hour
+	for k := max(int(now.Sub(a)/step)-1, 0); ; k++ {
+		at := time.Date(a.Year(), a.Month(), a.Day(), a.Hour()+k*t.Hours, 0, 0, 0, a.Location())
+		if at.After(now) {
+			return at
+		}
+	}
 }
 
 func (t *Task) Clone() *Task {

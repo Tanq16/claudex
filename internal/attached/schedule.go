@@ -48,7 +48,7 @@ func (s *Session) SetSchedule(t *schedule.Task, save Save) (*schedule.Task, erro
 		return nil, ErrScheduleRunning
 	}
 	next := t.Clone()
-	next.Runs, next.Step, next.NextAt = 0, 0, 0
+	next.Start(time.Now())
 	if err := save(next, s.r.snap.Later); err != nil {
 		s.mu.Unlock()
 		return nil, err
@@ -71,7 +71,6 @@ func (s *Session) StopSchedule(save Save) error {
 		return err
 	}
 	s.r.snap.Schedule = nil
-	s.stopTaskTimerLocked()
 	s.awaiting = false
 	s.taskChangedLocked()
 	return nil
@@ -85,9 +84,24 @@ func (s *Session) taskChangedLocked() {
 }
 
 func (s *Session) taskResumeLocked() {
-	if t := s.r.snap.Schedule; t != nil {
-		s.taskWaitLocked(t.NextSend(time.Now()))
+	if s.r.snap.Schedule != nil {
+		s.taskWaitLocked()
 	}
+}
+
+func (s *Session) taskDue(now time.Time) {
+	s.mu.Lock()
+	t := s.r.snap.Schedule
+	if t == nil || t.NextAt == 0 || t.NextAt > now.UnixMilli() {
+		s.mu.Unlock()
+		return
+	}
+	s.taskFireLocked()
+	if s.r.snap.Schedule == t && t.NextAt != 0 {
+		s.mu.Unlock()
+		return
+	}
+	s.taskChangedLocked()
 }
 
 func (s *Session) turnEnded(line []byte) {
@@ -120,16 +134,20 @@ func (s *Session) taskTurnEndedLocked(result, reason string, sent bool) {
 	case strings.Contains(result, agyQuota):
 		s.taskEndLocked("warning", "Antigravity is out of quota")
 	case !sent:
-		if t.NextAt <= time.Now().UnixMilli() {
+		switch {
+		case t.NextAt > time.Now().UnixMilli():
+		case t.Hours != 0 && t.NextAt != 0:
+			s.taskWaitLocked()
+		default:
 			s.taskFireLocked()
 		}
 	case t.Step > 0:
 		t.Step++
 		s.taskFireLocked()
-	case t.Runs >= t.MaxRuns:
+	case t.Capped():
 		s.taskEndLocked("info", capped(t))
 	default:
-		s.taskWaitLocked(t.NextSend(time.Now()))
+		s.taskWaitLocked()
 	}
 }
 
@@ -145,7 +163,7 @@ func (s *Session) taskFireLocked() {
 	case t.Step > 0:
 		s.taskSendLocked(t.Reset[t.Step-1])
 		return
-	case t.Runs >= t.MaxRuns:
+	case t.Capped():
 		s.taskEndLocked("info", capped(t))
 		return
 	case s.r.snap.Context != nil && s.r.snap.Context.Percentage >= float64(t.Threshold):
@@ -175,31 +193,12 @@ func (s *Session) taskSendLocked(text string) {
 	})
 }
 
-func (s *Session) taskWaitLocked(at time.Time) {
+func (s *Session) taskWaitLocked() {
 	t := s.r.snap.Schedule
-	s.stopTaskTimerLocked()
-	t.NextAt = at.UnixMilli()
-	gen := s.taskGen
-	s.taskTimer = time.AfterFunc(time.Until(at), func() {
-		defer s.host.recovered(s.name)
-		s.mu.Lock()
-		if gen == s.taskGen {
-			s.taskFireLocked()
-		}
-		s.taskChangedLocked()
-	})
-}
-
-func (s *Session) stopTaskTimerLocked() {
-	s.taskGen++
-	if s.taskTimer != nil {
-		s.taskTimer.Stop()
-		s.taskTimer = nil
-	}
+	t.NextAt = t.NextSend(time.Now()).UnixMilli()
 }
 
 func (s *Session) taskEndLocked(level, why string) {
-	s.stopTaskTimerLocked()
 	s.r.snap.Schedule, s.awaiting = nil, false
 	s.noticeLocked(level, "Scheduled task ended: "+why)
 }

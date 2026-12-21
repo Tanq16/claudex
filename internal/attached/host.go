@@ -27,6 +27,9 @@ type Summary struct {
 	Pending   int    `json:"pending"`
 	Epoch     string `json:"epoch"`
 	Scheduled bool   `json:"scheduled,omitzero"`
+	Every     int    `json:"every,omitzero"`
+	Hours     int    `json:"hours,omitzero"`
+	NextAt    int64  `json:"nextAt,omitzero"`
 }
 
 type Anchor struct {
@@ -79,12 +82,25 @@ type Host struct {
 }
 
 func NewHost(store *images.Store, report func(Report)) *Host {
-	return &Host{
+	h := &Host{
 		images:   store,
 		report:   report,
 		persist:  make(chan struct{}, 1),
 		sessions: map[string]*Session{},
 		watchers: map[chan struct{}]struct{}{},
+	}
+	go h.sweep()
+	return h
+}
+
+func (h *Host) sweep() {
+	for now := range time.Tick(time.Minute) {
+		for name, s := range h.list() {
+			func() {
+				defer h.recovered(name)
+				s.taskDue(now)
+			}()
+		}
 	}
 }
 
@@ -187,7 +203,11 @@ func (h *Host) Summary() map[string]Summary {
 	out := map[string]Summary{}
 	for name, s := range h.list() {
 		s.mu.Lock()
-		out[name] = Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Scheduled: s.r.snap.Schedule != nil}
+		sum := Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch}
+		if t := s.r.snap.Schedule; t != nil {
+			sum.Scheduled, sum.Every, sum.Hours, sum.NextAt = true, t.Every, t.Hours, t.NextAt
+		}
+		out[name] = sum
 		s.mu.Unlock()
 	}
 	return out

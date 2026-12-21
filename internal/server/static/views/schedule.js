@@ -1,4 +1,6 @@
 views.schedule = (() => {
+    const cadence = (t) => (t.hours ? `Every ${fmt.plural(t.hours, 'hour')}` : `${fmt.plural(t.every, 'minute')} after each turn`);
+
     const statusHtml = (t, turn) => {
         if (!t) return '';
         let now = 'Working';
@@ -8,8 +10,8 @@ views.schedule = (() => {
         const body = `<div class="flex flex-col gap-3 px-2">
             <p class="line-clamp-2 text-sm wrap-anywhere text-text">${ui.esc(t.prompt)}</p>
             <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
-                ${row('Interval', fmt.plural(t.every, 'minute'))}
-                ${row('Runs', `<span class="tabular-nums">${t.runs} / ${t.maxRuns}</span>`)}
+                ${row('Interval', cadence(t))}
+                ${row('Runs', `<span class="tabular-nums">${t.hours ? t.runs : `${t.runs} / ${t.maxRuns}`}</span>`)}
                 ${row('Now', now)}
             </dl>
         </div>`;
@@ -26,14 +28,15 @@ views.schedule = (() => {
             icon: 'calendar-clock',
             subtitle: ui.esc(name),
             body: `<form id="schedule-form" novalidate class="grid gap-4 pt-1 sm:grid-cols-2">
-                <div class="sm:col-span-2">${ui.field('Kind', ui.segmented({ name: 's-kind', value: 'once', full: true, options: [{ value: 'once', label: 'Single message', icon: 'alarm-clock' }, { value: 'repeat', label: 'Repeat', icon: 'repeat' }] }), { group: true })}</div>
+                <div class="sm:col-span-2">${ui.field('Kind', ui.segmented({ name: 's-kind', value: 'once', full: true, options: [{ value: 'once', label: 'Single message', icon: 'alarm-clock', compact: true }, { value: 'repeat', label: 'Repeat', icon: 'repeat', compact: true }, { value: 'hours', label: 'Every N hours', icon: 'clock', compact: true }] }), { group: true })}</div>
                 <div class="sm:col-span-2">${ui.field('Prompt', ui.textarea({ name: 'prompt', rows: 4, value: prompt, placeholder: 'Text, a slash command, or a skill', attrs: 'autofocus' }))}</div>
                 <div data-for="once" class="sm:col-span-2">${ui.field('When', ui.segmented({ name: 's-when', value: '15', full: true, options: [{ value: '15', label: '15 min' }, { value: '60', label: '1 hour' }, { value: '180', label: '3 hours' }, { value: 'at', label: 'Pick', icon: 'calendar-clock' }] }), { group: true })}</div>
                 <div data-for="at" class="sm:col-span-2">${ui.field('Date and time', `<div class="grid grid-cols-[1fr_8.5rem] gap-2">${ui.datePicker({ name: 's-date', value: ui.ymd(soon) })}${ui.timePicker({ name: 's-time', value: `${two(soon.getHours())}:${two(soon.getMinutes())}` })}</div>`, { group: true })}</div>
                 <div data-for="repeat" class="sm:col-span-2">${ui.field('Interval', ui.number({ name: 'every', value: 30, min: 1, unit: 'minutes' }), { hint: 'Counted from the end of each turn' })}</div>
+                <div data-for="hours">${ui.field('Every', ui.number({ name: 'hours', value: 24, min: 1, max: 168, unit: 'hours' }), { hint: 'Runs now, then on the hour' })}</div>
                 <div data-for="repeat">${ui.field('Run cap', ui.number({ name: 'maxRuns', value: 20, min: 1, max: 1000 }))}</div>
-                <div data-for="repeat">${ui.field('Context reset', ui.number({ name: 'threshold', value: 60, min: 10, max: 95, unit: '%' }))}</div>
-                <div data-for="repeat" class="sm:col-span-2">${ui.field('Reset steps', ui.textarea({ name: 'reset', rows: 3, mono: true, value: '/compact' }), { hint: 'One command per line, each its own turn' })}</div>
+                <div data-for="repeat hours">${ui.field('Context reset', ui.number({ name: 'threshold', value: 60, min: 10, max: 95, unit: '%' }))}</div>
+                <div data-for="repeat hours" class="sm:col-span-2">${ui.field('Reset steps', ui.textarea({ name: 'reset', rows: 3, mono: true, value: '/compact' }), { hint: 'One command per line, each its own turn' })}</div>
             </form>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Schedule', { icon: 'calendar-clock', variant: 'primary', type: 'submit', attrs: 'form="schedule-form"' })}`,
         });
@@ -44,7 +47,7 @@ views.schedule = (() => {
             const at = ui.value(form, 's-when') === 'at';
             form.querySelectorAll('[data-for]').forEach((el) => {
                 const f = el.dataset.for;
-                el.hidden = f === 'at' ? kind !== 'once' || !at : f !== kind;
+                el.hidden = f === 'at' ? kind !== 'once' || !at : !f.split(' ').includes(kind);
             });
         };
         sync();
@@ -78,13 +81,14 @@ views.schedule = (() => {
                 ui.toast(`Sends ${fmt.when(at)}`, { kind: 'success', icon: 'alarm-clock' });
                 return;
             }
-            const req = {
-                prompt: text,
-                every: Number(field('every').value),
-                maxRuns: Number(field('maxRuns').value),
-                threshold: Number(field('threshold').value),
-                reset: lines(field('reset').value),
-            };
+            const req = { prompt: text, threshold: Number(field('threshold').value), reset: lines(field('reset').value) };
+            if (ui.value(form, 's-kind') === 'hours') {
+                req.hours = Number(field('hours').value);
+                if (!(req.hours >= 1)) {
+                    ui.invalid(field('hours'), 'Pick at least 1 hour');
+                    return field('hours').focus();
+                }
+            } else Object.assign(req, { every: Number(field('every').value), maxRuns: Number(field('maxRuns').value) });
             const r = await ui.submit(m, () => api.setSchedule(name, req));
             if (!r.ok) return;
             sent(text);
@@ -102,5 +106,5 @@ views.schedule = (() => {
         }
     });
 
-    return { open, statusHtml };
+    return { open, statusHtml, cadence };
 })();
