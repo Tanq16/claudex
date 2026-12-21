@@ -21,7 +21,7 @@ NERDFONT_VERSION    := 3.5.1
 FONTTOOLS_VERSION   := 4.69.1
 BROTLI_VERSION      := 1.2.1
 
-ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arrow-right arrow-up arrow-up-right asterisk \
+ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arrow-right arrow-up arrow-up-right \
   bell bell-ring book-marked book-open bot braces brain brush-cleaning cable calendar calendar-clock \
   check check-check chevron-down chevron-left chevron-right chevron-up chevrons-down-up chevrons-up-down circle \
   circle-alert circle-check circle-dashed circle-dot circle-help circle-minus circle-stop circle-x clipboard-check clipboard-copy \
@@ -32,7 +32,7 @@ ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arro
   git-branch git-commit-horizontal git-merge git-pull-request git-pull-request-closed git-pull-request-draft globe hash history image-off \
   import info key-round layers layout-dashboard lightbulb link-2 list list-checks list-todo \
   list-tree loader-circle lock lock-keyhole log-in log-out maximize-2 message-circle-question message-square message-square-dashed \
-  messages-square moon move-horizontal move-vertical notebook-pen octagon-alert octagon-x orbit package package-open palette \
+  messages-square moon move-horizontal move-vertical notebook-pen octagon-alert octagon-x package package-open palette \
   panel-left-close panel-left-open panel-right-close panel-right-open paperclip pause pencil pencil-line play plug \
   plus puzzle refresh-cw repeat rocket rotate-ccw rotate-cw scissors scroll-text search \
   search-x server settings-2 sheet shield shield-alert shield-check shield-off shield-question shield-x \
@@ -40,7 +40,7 @@ ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arro
   swatch-book tags target terminal timer-off trash-2 triangle-alert undo-2 unplug \
   upload user-round user-round-plus users-round variable wand-sparkles workflow wrap-text wrench x \
   zap zoom-in zoom-out
-FA_ICONS := brands/github
+FA_ICONS := brands/claude brands/github
 
 STATIC_DIR := internal/server/static
 JS_DIR     := $(STATIC_DIR)/js

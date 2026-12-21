@@ -50,7 +50,7 @@
         const offer = offered() ? ui.button(`Update to ${r.latest}`, { icon: 'download', size: 'sm', variant: 'primary', action: 'term-update' }) : '';
         const failed = r?.error ? `<span data-tip="${ui.esc(r.error)}">${ui.status('Check failed', 'peach')}</span>` : '';
         const self = r ? ui.section('claudex', `<ul class="flex flex-col">${agentRow('package', 'claudex', { version: r.version }, offer || failed)}</ul>`) : '';
-        const agents = ui.section('Agents', `<ul class="flex flex-col">${agentRow('asterisk', 'Claude Code', m.claude)}${(m.claude.logins || []).map(loginRow).join('')}${agentRow('orbit', 'Antigravity', m.agy)}</ul>`);
+        const agents = ui.section('Agents', `<ul class="flex flex-col">${agentRow('fa-claude', 'Claude Code', m.claude)}${(m.claude.logins || []).map(loginRow).join('')}${agentRow('antigravity', 'Antigravity', m.agy)}</ul>`);
         const list = m.portsError
             ? `<p class="px-2 text-sm text-red">${ui.esc(m.portsError)}</p>`
             : m.ports.length ? `<ul class="flex flex-col">${m.ports.map(portRow).join('')}</ul>` : '<p class="px-2 text-sm text-overlay1">Nothing is listening</p>';

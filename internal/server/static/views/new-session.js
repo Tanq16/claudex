@@ -55,7 +55,6 @@ views.newSession = (() => {
         const canContinue = () => Boolean(project());
         const continuing = () => canContinue() && s.continue;
         const agy = () => s.agent === 'antigravity';
-        const multiAccount = () => state().accounts.length > 1;
         const defaultAccount = () => (state().accounts.find((a) => a.isDefault) || state().accounts[0])?.dir || '';
 
         const loadAgyModels = async () => {
@@ -116,7 +115,7 @@ views.newSession = (() => {
             value: p.name,
             label: p.name,
             icon: 'folder',
-            hint: [p.active ? 'Active' : 'Inactive', p.agent === 'antigravity' ? 'Antigravity' : '', multiAccount() ? state().accounts.find((a) => a.dir === p.account)?.label : ''].filter(Boolean).join(' · '),
+            hint: [p.active ? 'Active' : 'Inactive', agent.agy(p) || agent.n(p) ? agent.label(p) : ''].filter(Boolean).join(' · '),
         }));
 
         const selectHtml = () => ui.select({ name: 'ns-directory', value: s.dir, options: directoryOptions(), placeholder: 'Pick a directory', searchable: true, icon: 'folder-search' });
@@ -124,11 +123,9 @@ views.newSession = (() => {
         const dirInfoHtml = () => {
             const p = project();
             if (!p) return note('muted', 'info', 'Every folder under the root is listed. Type to filter.');
-            const account = state().accounts.find((a) => a.dir === p.account);
             const chips = [
                 p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'),
-                p.agent === 'antigravity' ? ui.chip('Antigravity', { icon: 'orbit' }) : '',
-                multiAccount() && account ? ui.chip(account.label, { icon: 'user-round' }) : '',
+                agent.agy(p) || agent.n(p) ? ui.chip(agent.label(p), { icon: agent.icon(p), tip: agent.tip(p) }) : '',
                 ui.chip(`Last active ${ui.timeAgo(p.lastActive)}`, { icon: 'clock' }),
             ].join('');
             const blocked = p.active
@@ -243,8 +240,8 @@ views.newSession = (() => {
                 value: s.agent,
                 columns: 2,
                 options: [
-                    { value: 'claude', label: 'Claude', icon: 'asterisk' },
-                    { value: 'antigravity', label: 'Antigravity', icon: 'orbit' },
+                    { value: 'claude', label: 'Claude', icon: 'fa-claude' },
+                    { value: 'antigravity', label: 'Antigravity', icon: 'antigravity' },
                 ],
             });
             if (agy()) {
@@ -254,8 +251,8 @@ views.newSession = (() => {
                         ${ui.switch({ name: 'ns-continue', label: 'Continue the last conversation', hint: canContinue() ? 'Picks up the newest agy conversation in this directory' : 'Needs an existing directory', checked: continuing(), disabled: !canContinue() })}
                     </span>`;
             }
-            const accountField = multiAccount()
-                ? ui.field('Account', ui.select({ name: 'ns-account', value: s.account, icon: 'user-round', options: state().accounts.map((a) => ({ value: a.dir, label: a.label, hint: a.isDefault ? `${a.dir} · default` : a.dir, icon: 'user-round' })) }))
+            const accountField = agent.multi()
+                ? ui.field('Account', ui.select({ name: 'ns-account', value: s.account, icon: 'fa-claude', options: state().accounts.map((a) => ({ value: a.dir, label: `Account ${a.n}`, hint: [a.label, a.dir, a.isDefault ? 'default' : ''].filter(Boolean).join(' · '), icon: 'fa-claude' })) }))
                 : '';
             return `
                 ${agentChoice}

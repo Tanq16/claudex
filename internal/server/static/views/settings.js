@@ -129,7 +129,7 @@ views.settings = (() => {
         const unmanaged = a.unmanaged || [];
         return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
             <header class="flex items-center gap-3">
-                ${ui.tile('user-round', 'neutral')}
+                ${agent.mark({ account: a.dir }, { size: 'tile', tone: 'neutral' })}
                 <hgroup class="min-w-0 flex-1">
                     <h3 class="truncate font-display font-medium text-text">${esc(a.label)}</h3>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(a.dir)}</p>
@@ -153,7 +153,7 @@ views.settings = (() => {
         const pending = busy('agy-apply');
         return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
             <header class="flex items-center gap-3">
-                ${ui.tile('orbit', 'neutral')}
+                ${ui.tile('antigravity', 'neutral')}
                 <hgroup class="min-w-0 flex-1">
                     <h3 class="truncate font-display font-medium text-text">Antigravity</h3>
                     <p class="truncate font-mono text-xs text-overlay1">${esc(g.dir)}</p>
@@ -177,7 +177,7 @@ views.settings = (() => {
     };
 
     const usageRow = (r) => `<li class="flex flex-col gap-3 rounded-2xl bg-surface0/50 p-4">
-        <p class="flex min-w-0 items-center gap-2">${icon(r.antigravity ? 'orbit' : 'user-round', 'size-4 text-overlay1')}<span data-tip="${esc(r.label)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} text-sm text-text">${esc(r.label)}</span></p>
+        <p class="flex min-w-0 items-center gap-2">${icon(r.antigravity ? 'antigravity' : 'fa-claude', 'size-4 text-overlay1')}<span data-tip="${esc(r.label)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} text-sm text-text">${esc(r.label)}</span></p>
         ${usageBody(r)}
     </li>`;
 

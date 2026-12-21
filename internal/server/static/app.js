@@ -485,6 +485,35 @@ const fmt = {
     },
 };
 
+ICONS.antigravity = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 180 180"><path fill="currentColor" d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z"/></svg>';
+
+const agent = {
+    agy: (p) => p.agent === 'antigravity',
+    multi: () => (store.state?.accounts.length ?? 0) > 1,
+    account: (p) => store.state?.accounts.find((a) => a.dir === p.account),
+    icon: (p) => (agent.agy(p) ? 'antigravity' : 'fa-claude'),
+    n: (p) => (agent.agy(p) || !agent.multi() ? 0 : agent.account(p)?.n || 0),
+    label(p) {
+        const n = agent.n(p);
+        return agent.agy(p) ? 'Antigravity' : n ? `Account ${n}` : 'Claude';
+    },
+    tip(p) {
+        const n = agent.n(p);
+        return agent.agy(p) ? 'Antigravity' : n ? `Claude account ${n}, ${agent.account(p).label}` : 'Claude';
+    },
+    sizes: {
+        tile: { box: 'size-10 rounded-2xl [&>svg]:size-5', sup: '-top-1 -right-2 text-[11px]' },
+        sm: { box: 'size-8 [&>svg]:size-4', sup: 'top-0.5 right-0 text-[10px]' },
+        xs: { box: 'size-4 [&>svg]:size-4', sup: '-top-1.5 -right-2 text-[10px]' },
+    },
+    mark(p, { size = 'xs', tone = 'mauve', cls = '' } = {}) {
+        const n = agent.n(p);
+        const s = agent.sizes[size];
+        const num = n ? `<span class="absolute ${s.sup} font-semibold leading-none text-mauve tabular-nums">${n}</span>` : '';
+        return `<span data-tip="${ui.esc(agent.tip(p))}" class="relative inline-flex ${s.box} ${size === 'tile' ? ui.tone.chip(tone) : ''} shrink-0 items-center justify-center ${cls}"><i data-icon="${agent.icon(p)}"></i>${num}</span>`;
+    },
+};
+
 const LIST_CAP = 50;
 
 const moreRow = (rows) => (rows.length > LIST_CAP ? `<li class="px-3 py-3 text-center text-xs text-overlay1">${rows.length - LIST_CAP} more. Type to narrow the list.</li>` : '');
