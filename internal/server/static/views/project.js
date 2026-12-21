@@ -216,9 +216,9 @@
         const agy = p.agent === 'antigravity';
         const act = (key, icon, label, action, { tip = label, toggle = false, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
             ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', pressed, spin: !!key && S.busy === key, disabled })
-            : busyButton(key, label, { icon, action, size: kind === 'side' ? 'sm' : 'md', variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
+            : busyButton(key, label, { icon, action, variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
         return [
-            kind === 'rail' ? railActions(p) : primary(p, kind === 'side' ? 'sm' : 'md'),
+            kind === 'rail' ? railActions(p) : primary(p, 'md'),
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
@@ -228,7 +228,7 @@
         ].join('');
     };
 
-    const detailsHtml = (p) => {
+    const detailsHtml = (p, { actions = false } = {}) => {
         const acc = agent.account(p);
         const agy = agent.agy(p);
         const busy = !!S.busy;
@@ -240,18 +240,17 @@
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
         const state = views.chat.state(p.name);
-        const rows = [
+        const rows = actions ? [
             store.state.presets.length ? actionRow('presets', 'layers', 'Apply presets', 'project-presets') : '',
             p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : '',
-        ].join('');
+        ].join('') : '';
         return `
             <section>
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 px-2 pt-1 text-sm">
                     ${row('activity', 'Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
                     ${row('clock', 'Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
                     ${row('history', 'Last active', ui.timeAgo(p.lastActive))}
-                    ${term(agy ? 'Agent' : 'Account', agent.mark(p))}<dd class="min-w-0 text-subtext1">${agy ? 'Antigravity' : acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account)}</dd>
-                    ${row('folder', 'Path', `<span class="block break-all font-mono text-xs">${ui.esc(p.dir)}</span>`)}
+                    ${term(agy ? 'Agent' : 'Account', agent.mark(p, { tip: '' }))}<dd class="min-w-0 text-subtext1">${agy ? 'Antigravity' : acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account)}</dd>
                 </dl>
             </section>
             <div data-p-live class="flex flex-col gap-6 empty:hidden"></div>
@@ -266,9 +265,7 @@
             el.innerHTML = html;
             ui.icons(el);
         };
-        const shut = S.panels.details?.collapsed;
-        if (!shut) paint($('[data-p-strip]'), actionStrip(p, 'side'));
-        paint($('[data-p-rail-agent]'), agent.mark(p, { size: 'sm' }));
+        paint($('[data-p-rail-agent]'), agent.mark(p, { size: 'sm', tip: '' }));
         paint($('[data-p-rail-actions]'), actionStrip(p, 'rail'));
         paint($('[data-p-bar]'), `
             ${ui.iconButton('folder-tree', { tip: 'Files', action: 'project-toggle-tree' })}
@@ -277,8 +274,8 @@
                 <span data-tip="${p.active ? 'Active' : 'Inactive'}" class="size-2 shrink-0 rounded-full ${p.active ? 'bg-green' : 'bg-overlay0'}"></span>
             </div>`);
         paint($('[data-p-bar-actions]'), ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' }));
-        if (!shut) paint($('[data-p-details-body]'), detailsHtml(p));
-        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p)}`);
+        if (S.pop?.isConnected) paint(S.pop.querySelector('[data-p-pop]'), detailsHtml(p));
+        if (S.sheet?.el.isConnected) paint(S.sheet.el.querySelector('[data-p-sheet]'), `<div class="text-center leading-none text-balance *:m-0.5 *:align-middle">${actionStrip(p, 'sheet')}</div>${detailsHtml(p, { actions: true })}`);
         views.chat.paintLive();
         ui.cursor.resolveAt();
     };
@@ -930,7 +927,7 @@
         ];
         S.el.querySelectorAll('[data-p-pane-switch]').forEach((host) => {
             const kind = host.dataset.pPaneSwitch;
-            host.innerHTML = ui.segmented({ name: 'project-pane', value: S.pane, full: kind === 'side', vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options });
+            host.innerHTML = ui.segmented({ name: 'project-pane', value: S.pane, vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options });
             ui.icons(host);
         });
     };
@@ -991,20 +988,9 @@
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
                         <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
                     </aside>
-                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-14 data-rail-right:mr-14">${centerHtml()}</section>
+                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-14">${centerHtml()}</section>
                     ${mobile ? '' : `
-                    <aside data-p-details aria-label="Session details" class="ml-4 flex flex-col rounded-3xl bg-mantle">
-                        <header class="flex h-14 min-w-64 shrink-0 items-center gap-1 pr-2 pl-3 md:h-16">
-                            <div data-p-pane-switch="side" class="min-w-0 flex-1"></div>
-                            ${panelBtn('panel-right-close', 'Hide session details', 'project-toggle-details')}
-                        </header>
-                        <div data-p-strip class="min-w-64 shrink-0 pr-11 pb-3 pl-3 text-center leading-none text-balance *:m-0.5 *:align-middle"></div>
-                        <section data-scroll="lane" class="min-h-0 min-w-64 flex-1 overflow-y-auto px-3 pb-5"><div data-p-details-body class="flex flex-col gap-6"></div></section>
-                        <footer class="min-w-64 shrink-0 px-3 pb-3">
-                            <button type="button" data-action="app-shortcuts" class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 hover:text-text ${ui.cls.focus}"><i data-icon="command" class="size-4 shrink-0"></i><span class="min-w-0 flex-1">Show shortcuts</span></button>
-                        </footer>
-                    </aside>
-                    ${rail('right', '-ml-10', `${ui.iconButton('panel-right-open', { tip: 'Show session details', action: 'project-toggle-details' })}<div data-p-rail-agent class="grid size-10 place-items-center text-overlay1"></div><div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div><div class="mt-auto pb-2 md:pb-3">${ui.iconButton('command', { tip: 'Keyboard shortcuts', action: 'app-shortcuts' })}</div>`)}`}
+                    ${rail('right', 'ml-4', `<button type="button" data-p-rail-agent data-action="project-toggle-details" aria-label="Session details" data-tip="Session details" aria-haspopup="dialog" aria-expanded="false" class="grid size-10 place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface0 hover:text-text aria-expanded:bg-surface0 aria-expanded:text-text ${ui.cls.focus}"></button><div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div><div class="mt-auto pb-2 md:pb-3">${ui.iconButton('command', { tip: 'Keyboard shortcuts', action: 'app-shortcuts' })}</div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
                 <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/10 pb-10 [animation:fade-in_.12s_ease-out]">
@@ -1041,7 +1027,6 @@
                 center.toggleAttribute(`data-rail-${side}`, collapsed);
             };
             const tree = $('[data-p-tree]');
-            const details = $('[data-p-details]');
             S.panels.tree = ui.sidebar(tree, { key: `project.tree.${S.tier}`, min: 200, max: 560, initial: S.tier === 'wide' ? 340 : 280 });
             S.panels.tree.onToggle = (c) => {
                 rail('left', tree, c);
@@ -1054,12 +1039,6 @@
                 loadGit(true);
             };
             rail('left', tree, S.panels.tree.collapsed);
-            S.panels.details = ui.sidebar(details, { key: `project.details.${S.tier}`, min: 280, max: 560, initial: S.tier === 'wide' ? 400 : 330, side: 'right', collapsed: S.tier === 'laptop' });
-            S.panels.details.onToggle = (c) => {
-                rail('right', details, c);
-                if (!c) renderSession();
-            };
-            rail('right', details, S.panels.details.collapsed);
         }
         $('[data-p-file-input]').addEventListener('change', (e) => {
             const files = [...e.target.files];
@@ -1564,15 +1543,24 @@
         $(S.panels.tree.collapsed ? '[data-p-rail="left"] button' : '[data-p-tree] header button')?.focus({ preventScroll: true });
     });
     ui.on('project-drawer-close', () => setDrawer(false));
-    ui.on('project-toggle-details', () => {
+    ui.on('project-toggle-details', (button) => {
+        const p = project();
         if (S.tier === 'mobile') {
-            const p = project();
             S.sheet = ui.modal.open({ title: p.name, icon: 'info', body: '<div data-p-sheet class="flex flex-col gap-6 pb-2"></div>', onClose: () => { if (S) S.sheet = null; } });
             renderSession();
             return;
         }
-        S.panels.details.toggle();
-        $(S.panels.details.collapsed ? '[data-p-rail="right"] button' : '[data-p-details] [data-action="project-toggle-details"]')?.focus({ preventScroll: true });
+        if (S.pop?.isConnected) return ui.popover.close();
+        button.setAttribute('aria-expanded', 'true');
+        S.pop = ui.popover.open(button, '<div data-p-pop class="flex flex-col gap-6 px-2 pt-3 pb-2"></div>', {
+            align: 'end',
+            width: 320,
+            onClose: () => {
+                button.setAttribute('aria-expanded', 'false');
+                if (S) S.pop = null;
+            },
+        });
+        renderSession();
     });
     ui.on('project-tree', (el) => {
         const path = el.dataset.path;

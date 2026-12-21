@@ -29,6 +29,7 @@ type usageGroup struct {
 
 type usageRow struct {
 	Label       string       `json:"label"`
+	Dir         string       `json:"dir,omitempty"`
 	Antigravity bool         `json:"antigravity,omitzero"`
 	Groups      []usageGroup `json:"groups"`
 	Error       string       `json:"error,omitzero"`
@@ -63,6 +64,7 @@ func (s *Server) handleUsage(r *http.Request) (any, error) {
 		wg.Go(func() {
 			defer logPanic()
 			rows[i] = claudeUsage(ctx, a.Label, accounts.Env(a.path, s.defaultAccount), dir)
+			rows[i].Dir = a.Dir
 		})
 	}
 	if n > len(accts) {

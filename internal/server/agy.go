@@ -47,7 +47,11 @@ func (s *Server) handleAgyModels(r *http.Request) (any, error) {
 func (s *Server) agySettings(st *state.State) (agySettings, error) {
 	dir := agy.DataDir(s.cfg.Home)
 	_, missing := exec.LookPath(agy.Binary)
-	report := accounts.Audit(dir, agy.Defaults(), nil)
+	defaults, err := s.agyDefaults().load()
+	if err != nil {
+		return agySettings{}, err
+	}
+	report := accounts.Audit(dir, defaults, nil)
 	count := 0
 	for _, p := range st.Projects {
 		if p.Antigravity() {
@@ -88,8 +92,16 @@ func (s *Server) handleAgyApplyDefaults(r *http.Request) (any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := accounts.Configure(dir, agy.Defaults()); err != nil {
+	t := s.agyDefaults()
+	defaults, err := t.load()
+	if err != nil {
+		return nil, err
+	}
+	if err := accounts.Configure(dir, defaults); err != nil {
 		return nil, fail(http.StatusConflict, "%v", err)
+	}
+	if err := defaults.Save(t.file); err != nil {
+		return nil, err
 	}
 	return map[string]string{"dir": s.abbrev(dir)}, nil
 }

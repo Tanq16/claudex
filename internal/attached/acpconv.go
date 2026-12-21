@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"uuid"
 )
@@ -227,23 +226,6 @@ func (s *Session) acpNewToolLocked(u acpUpdate) *acpTool {
 		t.hidden, t.question = true, true
 	case "update_steps":
 		t.hidden = true
-		var steps struct {
-			Steps []struct {
-				Title  string `json:"title"`
-				Status string `json:"status"`
-			} `json:"steps"`
-		}
-		json.Unmarshal(u.RawInput, &steps, lenient)
-		todos := make([]Todo, 0, len(steps.Steps))
-		for i, st := range steps.Steps {
-			status := st.Status
-			if status == "done" {
-				status = "completed"
-			}
-			todos = append(todos, Todo{ID: strconv.Itoa(i + 1), Subject: st.Title, Status: status})
-		}
-		s.r.snap.Todos = todos
-		s.changedLocked()
 	case "invoke_subagent":
 		t.name, t.agent = "Agent", true
 		t.input = map[string]any{"description": in["Role"], "subagent_type": in["TypeName"], "prompt": in["Prompt"]}

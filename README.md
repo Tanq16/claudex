@@ -17,7 +17,7 @@ ClaudeX is an opinionated companion for Claude Code. It runs chats across your C
 claudex has its own sign-in. A signed-in browser gets a login shell as the user running claudex and can drive every session.
 
 - **First start** logs a one-time setup token. The first visit asks for it, a username, and a password.
-- **Two-factor** with an authenticator app is optional, under Settings > Security.
+- **Two-factor** with an authenticator app is optional, under Settings > General.
 - **The session cookie** is `Secure`, so a browser signs in on `http://localhost`, `http://127.0.0.1`, or HTTPS, and not on a plain-HTTP LAN address.
 - **Remote access** goes through an HTTPS reverse proxy such as Caddy, since claudex binds to `127.0.0.1` by default.
 

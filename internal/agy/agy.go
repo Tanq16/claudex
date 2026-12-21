@@ -11,8 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/tanq16/claudex/internal/accounts"
 )
 
 const (
@@ -107,9 +105,4 @@ func DataDir(home string) string {
 	return filepath.Join(home, ".gemini", "antigravity-cli")
 }
 
-func Defaults() *accounts.Defaults {
-	return &accounts.Defaults{
-		Settings: map[string]any{"allowNonWorkspaceAccess": true},
-		Written:  map[string][]string{},
-	}
-}
+var Builtin = map[string]any{"allowNonWorkspaceAccess": true}

@@ -16,8 +16,7 @@ views.chat = (() => {
         Monitor: ['activity', (i) => i.description || i.command],
     };
     const PATH_TOOLS = new Set(['Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
-    const HIDDEN = new Set(['TaskList', 'TaskGet', 'AskUserQuestion', 'ExitPlanMode']);
-    const TODO_TOOLS = new Set(['TaskCreate', 'TaskUpdate']);
+    const HIDDEN = new Set(['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'TodoWrite', 'AskUserQuestion', 'ExitPlanMode']);
     const AGENT_TOOLS = new Set(['Agent', 'Task']);
     const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash']);
     const CONTEXT_TONES = { system_prompt: 'blue', system_tools: 'sapphire', mcp_tools: 'teal', custom_agents: 'pink', memory_files: 'peach', skills: 'yellow', messages: 'mauve', compact_buffer: 'overlay0' };
@@ -160,7 +159,6 @@ views.chat = (() => {
         tasks: new Map(),
         approvals: new Map(),
         group: null,
-        todos: { items: [], calls: new Map(), card: null },
         older: [],
         turn: { start: 0, tools: 0, interrupted: false },
         turnState: '',
@@ -181,6 +179,7 @@ views.chat = (() => {
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
+                    <div data-chat-task-info class="empty:hidden"></div>
                     <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
                     <div class="@container flex items-center gap-1.5 pt-2">
                         <span data-chat-model class="min-w-0"></span>
@@ -849,10 +848,6 @@ views.chat = (() => {
         C.turn.tools += 1;
         if (AGENT_TOOLS.has(block.name)) return agentStart(m, block);
         if (block.name === 'Workflow') return workflowStart(m, block);
-        if (TODO_TOOLS.has(block.name)) {
-            C.todos.calls.set(block.id, block);
-            return;
-        }
         if (HIDDEN.has(block.name)) return;
         if (!C.group) {
             C.group = append(`<li class="${rise()}">
@@ -904,7 +899,6 @@ views.chat = (() => {
     };
 
     const toolResult = (m, c) => {
-        if (C.todos.calls.has(c.tool_use_id)) return todoResult(m, c);
         const agent = C.agents.get(c.tool_use_id);
         if (agent) return agentResult(agent, m, c);
         const row = C.rows.get(c.tool_use_id);
@@ -1153,60 +1147,6 @@ views.chat = (() => {
         C.log.querySelectorAll(':scope > [data-bg][data-live-task]').forEach((card) => tail(card));
     };
 
-    const todoResult = (m, c) => {
-        const block = C.todos.calls.get(c.tool_use_id);
-        C.todos.calls.delete(c.tool_use_id);
-        if (c.is_error) return;
-        const r = m.tool_use_result && typeof m.tool_use_result === 'object' ? m.tool_use_result : {};
-        const items = C.todos.items;
-        const input = block.input || {};
-        if (block.name === 'TaskCreate') {
-            if (!r.task?.id) return;
-            items.push({ id: r.task.id, subject: r.task.subject || input.subject, activeForm: input.activeForm, status: 'pending' });
-            return renderTodos(false);
-        }
-        if (!r.success) return;
-        const i = items.findIndex((t) => t.id === (r.taskId || input.taskId));
-        if (i < 0) return;
-        if (input.status === 'deleted') items.splice(i, 1);
-        else Object.assign(items[i], { status: input.status || items[i].status, subject: input.subject || items[i].subject, activeForm: input.activeForm || items[i].activeForm });
-        renderTodos(true);
-    };
-
-    const todoRow = (t) => {
-        const icon = { completed: 'circle-check', in_progress: 'circle-dot' }[t.status] || 'circle';
-        const tone = { completed: 'text-green', in_progress: 'text-mauve' }[t.status] || 'text-overlay0';
-        const label = t.status === 'in_progress' && t.activeForm ? t.activeForm : t.subject;
-        return `<li class="flex items-center gap-3 px-1 py-1 text-sm"><i data-icon="${icon}" class="size-4 shrink-0 ${tone}"></i><span class="min-w-0 ${ui.cls.rowText} ${t.status === 'completed' ? 'text-overlay0 line-through' : t.status === 'in_progress' ? 'text-text' : 'text-subtext0'}">${ui.esc(label)}</span></li>`;
-    };
-
-    const todoCard = (items) => {
-        const done = items.filter((t) => t.status === 'completed').length;
-        return `<section class="rounded-3xl bg-surface0/50 p-4">
-            <header class="mb-2 flex items-center gap-3"><i data-icon="list-todo" class="size-4 text-overlay1"></i><span class="flex-1">${ui.meter(items.length ? (done / items.length) * 100 : 0, done === items.length ? 'green' : 'mauve', 'h-1.5')}</span><span class="text-xs text-overlay1 tabular-nums">${done}/${items.length}</span></header>
-            <ul class="flex flex-col gap-0.5">${items.map(todoRow).join('')}</ul>
-        </section>`;
-    };
-
-    const renderTodos = (progress) => {
-        const t = C.todos;
-        if (!t.items.length) return;
-        if (t.card && inLog(t.card)) {
-            paint(t.card, todoCard(t.items));
-            if (progress && C.log.lastElementChild !== t.card) {
-                const now = t.items.find((x) => x.status === 'in_progress');
-                const done = t.items.filter((x) => x.status === 'completed').length;
-                closeGroup();
-                append(`<li class="flex items-center gap-2.5 px-2 text-sm ${rise()}"><i data-icon="${now ? 'circle-dot' : 'circle-check'}" class="size-3.5 shrink-0 ${now ? 'text-mauve' : 'text-green'}"></i><span class="min-w-0 ${ui.cls.rowText} ${now ? 'text-subtext1' : 'text-overlay1'}">${ui.esc(now ? now.activeForm || now.subject : done === t.items.length ? 'All to-dos done' : 'To-dos updated')}</span><span class="shrink-0 text-xs text-overlay0 tabular-nums">${done}/${t.items.length}</span></li>`);
-            }
-            return;
-        }
-        closeGroup();
-        t.card = append(`<li class="${rise()}"></li>`);
-        paint(t.card, todoCard(t.items));
-        keepDown();
-    };
-
     const commandTile = (body) => {
         if (!body.trim()) return;
         closeGroup();
@@ -1265,7 +1205,6 @@ views.chat = (() => {
         const keep = [...C.older, ...C.log.children].filter((li) => li.hasAttribute('data-live-task'));
         C.older = [];
         C.log.innerHTML = '';
-        C.todos = { items: [], calls: new Map(), card: null };
         notice('eraser', 'New conversation');
         keep.forEach((li) => C.log.appendChild(li));
     };
@@ -1954,7 +1893,9 @@ views.chat = (() => {
         const ok = isLive() && !locked;
         const busy = BUSY.has(snap?.state);
         C.input.disabled = C.loaded && !ok;
-        C.input.placeholder = locked ? 'Scheduled task is working. Stop it to send messages.' : ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
+        C.input.hidden = locked;
+        paint('[data-chat-task-info]', views.schedule.statusHtml(snap?.schedule, snap?.turn));
+        C.input.placeholder = ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
         const sending = boxOf(C.name).sending;
         const send = ui.iconButton(sending ? 'loader-circle' : 'arrow-up', { tip: snap?.turn ? 'Queue' : 'Send', variant: 'primary', size: 'sm', spin: sending, action: 'chat-send', disabled: !ok });
         paint('[data-chat-send]', busy ? `<span class="flex items-center gap-1.5">${ui.iconButton('square', { tip: 'Stop', variant: 'danger', size: 'sm', action: 'chat-interrupt' })}${send}</span>` : send);
@@ -2063,10 +2004,7 @@ views.chat = (() => {
         const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-red"><i data-icon="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
         const failed = s.limits?.error ? `<p class="flex items-start gap-2 px-2 text-xs text-overlay1"><i data-icon="circle-alert" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere">Couldn't read usage: ${ui.esc(s.limits.error)}</span></p>` : '';
         const limits = w.five_hour || w.seven_day || out || failed ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${failed}${limitBar('5-hour', w.five_hour, fmt.time, 'px-2')}${limitBar('Weekly', w.seven_day, fmt.day, 'px-2')}</div>`) : '';
-        const todos = s.todos || [];
-        const task = views.schedule.statusHtml(s.schedule, s.turn);
-        const todoList = todos.length ? ui.section('To-dos', `<ul class="flex flex-col px-1">${todos.map(todoRow).join('')}</ul>`, `<span class="text-xs text-overlay1 tabular-nums">${todos.filter((t) => t.status === 'completed').length}/${todos.length}</span>`) : '';
-        return `${task}${context}${limits}${todoList}`;
+        return `${context}${limits}`;
     };
 
     const LIMITS = [['five_hour', '5-hour', '5h', fmt.time], ['seven_day', 'Weekly', 'W', fmt.day]];

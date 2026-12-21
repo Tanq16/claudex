@@ -14,7 +14,7 @@ import (
 	"github.com/tanq16/claudex/internal/fsutil"
 )
 
-var builtin = map[string]any{
+var Builtin = map[string]any{
 	"attribution.commit":                "",
 	"attribution.pr":                    "",
 	"effortLevel":                       "xhigh",
@@ -44,7 +44,7 @@ type Defaults struct {
 	Written  map[string][]string `json:"written,omitempty"`
 }
 
-func LoadDefaults(path string) (*Defaults, error) {
+func LoadDefaults(path string, builtin map[string]any) (*Defaults, error) {
 	d := &Defaults{}
 	data, err := os.ReadFile(path)
 	switch {
@@ -109,27 +109,6 @@ func (d *Defaults) Manages(key string) bool {
 		}
 	}
 	return false
-}
-
-func (d *Defaults) Document() map[string]any {
-	doc := map[string]any{}
-	for key, value := range d.Settings {
-		setPath(doc, key, value)
-	}
-	return doc
-}
-
-func (d *Defaults) Flatten(doc map[string]any, schemaKeys []string) (map[string]any, error) {
-	flat := map[string]any{}
-	var errs []error
-	walk(doc, "", d.splitter(schemaKeys), func(key string, value any) {
-		if value == nil {
-			errs = append(errs, fmt.Errorf("%s needs a value", key))
-			return
-		}
-		flat[key] = value
-	})
-	return flat, errors.Join(errs...)
 }
 
 func (d *Defaults) splitter(schemaKeys []string) func(string) bool {
