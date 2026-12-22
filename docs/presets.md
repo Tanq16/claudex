@@ -48,8 +48,8 @@ Apply presets on a project page opens a dialog. Nothing is ticked, because nothi
 
 The dialog lists which paths apply writes already exist and whether the claudex block is in `.git/info/exclude`. When any path exists, it offers a choice:
 
+- **Discard**, the default, deletes them, then replaces them.
 - **Preserve** zips the existing paths into `.agents/old-ai-files-<time>.zip`, then replaces them.
-- **Discard** deletes them, then replaces them.
 
 Neither follows a symlink out of the project: Preserve stores a symlink in the zip as a link, and Discard removes it as a link. A running chat loads the new files after a restart, which the dialog offers once the apply succeeds.
 

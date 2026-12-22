@@ -1455,9 +1455,9 @@
                         ? `<ul class="${ui.cls.well} flex flex-col gap-1 px-4 py-3 font-mono text-xs text-subtext1">${existing.map((e) => `<li class="flex min-w-0 items-center gap-1.5 wrap-anywhere">${ui.esc(e.path)}${e.target ? `<i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i><span class="text-overlay1">${ui.esc(e.target)}</span>` : ''}</li>`).join('')}</ul>`
                         : `<p class="px-1 text-sm text-overlay1">None of the paths presets write exist yet.</p>`}
                     <p class="flex items-center gap-2 px-1 text-sm text-subtext0"><i data-icon="${exclude[0]}" class="size-4 shrink-0 text-overlay1"></i><span class="min-w-0">${exclude[1]}</span></p>
-                    ${existing.length ? ui.choices({ name: 'apply-existing', value: 'preserve', columns: 2, options: [
-                        { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files-<time>.zip' },
+                    ${existing.length ? ui.choices({ name: 'apply-existing', value: 'discard', columns: 2, options: [
                         { value: 'discard', label: 'Discard', icon: 'trash-2', hint: 'Delete them' },
+                        { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files-<time>.zip' },
                     ] }) : ''}
                 </section>
                 <section class="flex flex-col gap-1">
