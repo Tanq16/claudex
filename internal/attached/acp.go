@@ -646,6 +646,7 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	a.prompting = false
 	if a.plan != nil && subtype == "success" {
 		s.acpPlanCardLocked(a.plan)
+		s.sequenceHoldLocked()
 	}
 	a.plan = nil
 	s.acpSettleLocked()

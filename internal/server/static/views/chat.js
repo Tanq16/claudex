@@ -1811,7 +1811,7 @@ views.chat = (() => {
                 <span class="shrink-0 text-xs text-overlay1 tabular-nums">${waiting ? fmt.plural(total, 'prompt') : `${q.sent} of ${total}`}</span>
                 ${state}
                 <span class="ml-auto flex shrink-0">
-                    ${q.held && ok ? ui.iconButton('play', { tip: next ? `Resume with prompt ${q.sent + 1}` : 'Resume', size: 'sm', action: 'chat-sequence-resume', attrs: `data-id="${ui.esc(q.id)}"` }) : ''}
+                    ${q.held && ok && !turnOf(C.name) ? ui.iconButton('play', { tip: next ? `Resume with prompt ${q.sent + 1}` : 'Resume', size: 'sm', action: 'chat-sequence-resume', attrs: `data-id="${ui.esc(q.id)}"` }) : ''}
                     ${ui.iconButton('x', { tip: next ? 'Drop the remaining prompts' : 'Remove', size: 'sm', action: 'chat-sequence-remove', attrs: `data-id="${ui.esc(q.id)}"` })}
                 </span>
             </div>

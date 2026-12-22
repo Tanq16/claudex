@@ -51,7 +51,12 @@ func (s *Session) ResumeSequence(id string, save Save) error {
 
 func (s *Session) RemoveSequence(id string, save Save) error {
 	return s.sequenceEdit(id, save, func(list []schedule.Sequence, i int) []schedule.Sequence {
-		return slices.Delete(list, i, i+1)
+		held := list[i].Held
+		list = slices.Delete(list, i, i+1)
+		if held && i < len(list) {
+			list[i].Held = true
+		}
+		return list
 	})
 }
 

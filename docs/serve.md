@@ -59,10 +59,10 @@ The snippets button beside the schedule button, or ⌥+L (Alt+L) on a project pa
 
 claudex sends a sequence itself, so closing the browser does not stop it. Its progress shows above the composer in every tab.
 
-- **Pausing:** stopping a turn pauses the sequence, and so does a turn that fails or stops at a usage limit. Resume continues with the next prompt.
+- **Pausing:** stopping a turn pauses the sequence, and so does a turn that fails or stops at a usage limit. An Antigravity turn that ends with a plan to approve pauses it too. Resume appears once the turn has ended, and continues with the next prompt.
 - **Restarts:** a sequence cut off by a stop or a restart comes back paused.
 - **Other messages:** a message typed while a sequence runs waits until it ends. A timed message that comes due sends between two prompts.
-- **Several at once:** a second sequence waits for the first to finish.
+- **Several at once:** a second sequence waits for the first to finish. Removing a paused sequence leaves the next one paused.
 - **Scheduled tasks:** a repeating task and a sequence cannot run in the same session together.
 
 ## Scheduling
