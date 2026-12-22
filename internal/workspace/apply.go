@@ -1,10 +1,8 @@
 package workspace
 
 import (
-	"encoding/json/jsontext"
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,7 +20,6 @@ type ApplyConfig struct {
 	Root       string
 	PresetsDir string
 	Presets    []string
-	Variables  map[string]string
 	Existing   string
 }
 
@@ -46,7 +43,6 @@ type skillCopy struct {
 type plan struct {
 	agents  []byte
 	skills  []skillCopy
-	mcp     []byte
 	renamed []RenamedSkill
 }
 
@@ -100,8 +96,6 @@ func planApply(cfg ApplyConfig) (*plan, error) {
 	p := &plan{renamed: []RenamedSkill{}}
 	var partials []string
 	skillOwners := map[string]string{}
-	servers := map[string]jsontext.Value{}
-	serverOwners := map[string]string{}
 	for _, pr := range presets {
 		if text := pr.Partial(); text != "" {
 			partials = append(partials, text)
@@ -126,23 +120,9 @@ func planApply(cfg ApplyConfig) (*plan, error) {
 			skillOwners[c.name] = pr.Ref
 			p.skills = append(p.skills, c)
 		}
-		ps, err := pr.MCPServers()
-		if err != nil {
-			return nil, stop("preset %s: %v", pr.Ref, err)
-		}
-		for _, name := range slices.Sorted(maps.Keys(ps)) {
-			if first, dup := serverOwners[name]; dup {
-				return nil, stop("MCP server %s is defined in both %s and %s", name, first, pr.Ref)
-			}
-			serverOwners[name] = pr.Ref
-			servers[name] = ps[name]
-		}
 	}
 	if len(partials) > 0 {
 		p.agents = []byte(strings.Join(partials, "\n\n") + "\n")
-	}
-	if p.mcp, err = mcpDocument(servers, cfg.Variables); err != nil {
-		return nil, err
 	}
 	return p, nil
 }
@@ -209,8 +189,5 @@ func (p *plan) write(root string) error {
 			}
 		}
 	}
-	if err := copyTree(os.DirFS(agentsSkills), ".", claudeSkills, projectModes); err != nil {
-		return err
-	}
-	return writeFileAtomic(filepath.Join(root, MCPFile), p.mcp, configModes.file)
+	return copyTree(os.DirFS(agentsSkills), ".", claudeSkills, projectModes)
 }

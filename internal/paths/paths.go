@@ -89,10 +89,6 @@ func LockFile(config string) string {
 	return filepath.Join(config, "claudex.lock")
 }
 
-func VariablesFile(config string) string {
-	return filepath.Join(config, "variables.json")
-}
-
 func SnippetsFile(config string) string {
 	return filepath.Join(config, "snippets.json")
 }

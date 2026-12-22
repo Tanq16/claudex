@@ -8,7 +8,7 @@ claudex -root ~/code -listen 127.0.0.1:9000
 claudex -config ~/claudex-work           # state, settings, presets, and projects under ~/claudex-work
 ```
 
-`-config` names the directory holding claudex's state, settings, presets, variables, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it.
+`-config` names the directory holding claudex's state, settings, presets, and images, and defaults to `~/.config/claudex`. Every `~/.config/claudex/` path in these docs is relative to it.
 
 `-debug` logs at debug level. Logs go to stderr, as text on a terminal and as JSON otherwise.
 
@@ -44,7 +44,7 @@ A project page browses and renders the project's files, takes new files and uplo
 
 ## Chat
 
-A project page centers on the chat, which shows replies, tool calls, subagents, background commands, and workflows as they happen. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, up to 32 MiB per message, and other files go in through the file tree's Upload button, up to 1 GiB per upload. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, preset repositories, and the variables that fill preset MCP servers, kept in `~/.config/claudex/variables.json`. Its General tab opens on each Claude account's login state and 5-hour and weekly usage, and every Antigravity quota group. claudex reads usage when the tab opens and reuses it for 5 minutes, and the refresh button reads it again. A login chip turns peach during the last week before that account's login ends.
+A project page centers on the chat, which shows replies, tool calls, subagents, background commands, and workflows as they happen. Approval cards answer tool permissions, questions, plans, and MCP prompts. The composer switches the model, effort, and permission mode, suggests slash commands, and Esc stops the turn. Pasted and dropped images reach the model inside the message, up to 32 MiB per message, and other files go in through the file tree's Upload button, up to 1 GiB per upload. A message sent mid-turn queues until the turn ends, and each queued message can be removed or sent at once. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link. Settings covers each account's compliance with the defaults, the defaults themselves, and preset repositories. Its General tab opens on each Claude account's login state and 5-hour and weekly usage, and every Antigravity quota group. claudex reads usage when the tab opens and reuses it for 5 minutes, and the refresh button reads it again. A login chip turns peach during the last week before that account's login ends.
 
 The session rail's agent mark opens the session details: status, start time, last activity, the account, context use, and limits. Claude reports context by category, and Antigravity reports only the total.
 

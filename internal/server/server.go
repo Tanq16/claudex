@@ -228,8 +228,6 @@ func (s *Server) Setup() error {
 	s.route("POST /api/presets/remote", auth.Account, s.api(s.handleAddRemotePreset))
 	s.route("POST /api/presets/remote/update", auth.Account, s.api(s.handleUpdateRemotePreset))
 	s.route("POST /api/presets/remote/remove", auth.Account, s.api(s.handleRemoveRemotePreset))
-	s.route("PUT /api/variables", auth.Account, s.api(s.handleSaveVariable))
-	s.route("DELETE /api/variables/{name}", auth.Account, s.api(s.handleDeleteVariable))
 	s.route("GET /api/snippets", auth.Account, s.api(s.handleSnippets))
 	s.route("POST /api/snippets", auth.Account, s.api(s.handleAddSnippet))
 	s.route("PUT /api/snippets/{id}", auth.Account, s.api(s.handleUpdateSnippet))

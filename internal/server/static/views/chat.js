@@ -34,6 +34,7 @@ views.chat = (() => {
     const BUSY = new Set(['running', 'requires_action']);
     const CATCH_UP_MAX = 300;
     const OLDER_BATCH = 20;
+    const PARK_CAP = 7;
     const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
     const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
     const TASK_KINDS = {
@@ -363,7 +364,7 @@ views.chat = (() => {
     };
 
     const park = (c) => {
-        if (!c.ready || !app.strip().some((p) => p.name === c.name)) {
+        if (!c.ready || !keepable().has(c.name)) {
             c.pane.remove();
             return;
         }
@@ -378,10 +379,12 @@ views.chat = (() => {
         prune();
     };
 
+    const keepable = () => new Set(app.strip().slice(0, PARK_CAP).map((p) => p.name));
+
     const prune = () => {
-        const shown = new Set(app.strip().map((p) => p.name));
+        const keep = keepable();
         for (const [name, c] of parked) {
-            if (shown.has(name)) continue;
+            if (keep.has(name)) continue;
             c.pane.remove();
             parked.delete(name);
         }

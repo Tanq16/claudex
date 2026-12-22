@@ -175,8 +175,10 @@
             <img src="/static/icons/logo.svg" alt="" draggable="false" class="size-10 sm:size-11">
             <span class="max-sm:hidden">claudex</span>
         </a>
-        <nav id="nav-sessions" aria-label="Active sessions" class="ml-6 flex min-w-0 items-center max-lg:hidden"></nav>
-        <span id="nav-status" class="text-overlay1 empty:hidden max-sm:absolute max-sm:top-9 max-sm:left-9 max-sm:rounded-full max-sm:bg-crust max-sm:p-0.5 [&>svg]:block"></span>
+        <div class="flex h-9 min-w-0 flex-1 items-center gap-3 md:ml-6">
+            <nav id="nav-sessions" aria-label="Active sessions" class="flex items-center max-md:hidden"></nav>
+            <span id="nav-status" class="text-overlay1 empty:hidden max-sm:absolute max-sm:top-9 max-sm:left-9 max-sm:rounded-full max-sm:bg-crust max-sm:p-0.5 [&>svg]:block"></span>
+        </div>
         <nav id="nav-links" class="ml-auto flex gap-1 rounded-full bg-mantle p-1"></nav>
     </header>
 

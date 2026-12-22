@@ -19,13 +19,12 @@ const (
 	AgentsDir  = ".agents"
 	ClaudeDir  = ".claude"
 	SkillsDir  = "skills"
-	MCPFile    = ".mcp.json"
 
 	excludeBegin = "# claudex:begin"
 	excludeEnd   = "# claudex:end"
 )
 
-var written = []string{AgentsFile, ClaudeFile, AgentsDir + "/" + SkillsDir, ClaudeDir + "/" + SkillsDir, MCPFile}
+var written = []string{AgentsFile, ClaudeFile, AgentsDir + "/" + SkillsDir, ClaudeDir + "/" + SkillsDir}
 
 type StopError struct{ msg string }
 
@@ -131,7 +130,6 @@ func WriteGitExclude(root string) error {
 		prefix + ClaudeFile,
 		prefix + AgentsDir + "/",
 		prefix + ClaudeDir + "/" + SkillsDir,
-		prefix + MCPFile,
 	}, "\n") + "\n" + excludeEnd + "\n"
 
 	body := stripExcludeBlock(readFile(path), prefix)
