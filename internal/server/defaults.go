@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/tanq16/claudex/internal/accounts"
@@ -28,10 +29,12 @@ type defaultRow struct {
 }
 
 type defaultsTarget struct {
-	file    string
-	builtin map[string]any
-	schema  bool
-	claim   string
+	file        string
+	builtin     map[string]any
+	claim       string
+	schemaURL   string
+	schemaFile  string
+	schemaTried *atomic.Bool
 }
 
 func (t defaultsTarget) load() (*accounts.Defaults, error) {
@@ -47,11 +50,24 @@ func (t defaultsTarget) load() (*accounts.Defaults, error) {
 }
 
 func (s *Server) claudeDefaults() defaultsTarget {
-	return defaultsTarget{file: paths.DefaultsFile(s.config), builtin: accounts.Builtin, schema: true}
+	return defaultsTarget{
+		file:        paths.DefaultsFile(s.config),
+		builtin:     accounts.Builtin,
+		schemaURL:   schema.ClaudeURL,
+		schemaFile:  paths.SettingsSchemaFile(s.config),
+		schemaTried: &s.schemaTried,
+	}
 }
 
 func (s *Server) agyDefaults() defaultsTarget {
-	return defaultsTarget{file: paths.AgyDefaultsFile(s.config), builtin: agy.Builtin, claim: agy.DataDir(s.cfg.Home)}
+	return defaultsTarget{
+		file:        paths.AgyDefaultsFile(s.config),
+		builtin:     agy.Builtin,
+		claim:       agy.DataDir(s.cfg.Home),
+		schemaURL:   schema.AntigravityURL,
+		schemaFile:  paths.AgySettingsSchemaFile(s.config),
+		schemaTried: &s.agySchemaTried,
+	}
 }
 
 func (s *Server) defaultsFor(r *http.Request) defaultsTarget {
@@ -65,11 +81,8 @@ func (s *Server) loadDefaults() (*accounts.Defaults, error) {
 	return s.claudeDefaults().load()
 }
 
-func (s *Server) checkDefault(t defaultsTarget, key string, value any) error {
-	if !t.schema {
-		return nil
-	}
-	c, err := schema.Load(paths.SettingsSchemaFile(s.config))
+func (t defaultsTarget) check(key string, value any) error {
+	c, err := schema.Load(t.schemaFile)
 	if err != nil {
 		return nil
 	}
@@ -79,14 +92,13 @@ func (s *Server) checkDefault(t defaultsTarget, key string, value any) error {
 	return nil
 }
 
-func (s *Server) catalog(ctx context.Context) (schema.Catalog, error) {
-	path := paths.SettingsSchemaFile(s.config)
-	c, err := schema.Load(path)
-	if errors.Is(err, fs.ErrNotExist) && s.schemaTried.CompareAndSwap(false, true) {
+func (t defaultsTarget) catalog(ctx context.Context) (schema.Catalog, error) {
+	c, err := schema.Load(t.schemaFile)
+	if errors.Is(err, fs.ErrNotExist) && t.schemaTried.CompareAndSwap(false, true) {
 		ctx, cancel := context.WithTimeout(ctx, schemaTimeout)
 		defer cancel()
-		if c, err = schema.Refresh(ctx, path); err != nil {
-			slog.Warn("could not fetch the Claude Code settings schema", "err", err)
+		if c, err = schema.Refresh(ctx, t.schemaURL, t.schemaFile); err != nil {
+			slog.Warn("could not fetch a settings schema", "url", t.schemaURL, "err", err)
 		}
 	}
 	return c, err
@@ -118,15 +130,7 @@ func (s *Server) handleDefaults(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !t.schema {
-		rows := []defaultRow{}
-		for _, key := range slices.Sorted(maps.Keys(d.Settings)) {
-			v := d.Settings[key]
-			rows = append(rows, defaultRow{Key: key, Kind: valueKind(v), Active: true, Value: v})
-		}
-		return map[string]any{"rows": rows}, nil
-	}
-	c, schemaErr := s.catalog(r.Context())
+	c, schemaErr := t.catalog(r.Context())
 
 	rows := []defaultRow{}
 	for _, e := range c.Entries {
@@ -141,7 +145,7 @@ func (s *Server) handleDefaults(r *http.Request) (any, error) {
 	}
 	slices.SortFunc(rows, func(a, b defaultRow) int { return strings.Compare(a.Key, b.Key) })
 
-	status := map[string]any{"url": schema.URL, "fetchedAt": millis(c.FetchedAt), "keys": len(c.Entries)}
+	status := map[string]any{"url": t.schemaURL, "fetchedAt": millis(c.FetchedAt), "keys": len(c.Entries)}
 	if schemaErr != nil {
 		msg := schemaErr.Error()
 		if errors.Is(schemaErr, fs.ErrNotExist) {
@@ -225,7 +229,7 @@ func (s *Server) handleSetDefault(r *http.Request) (any, error) {
 	}
 	req.Key = strings.TrimSpace(req.Key)
 	t := s.defaultsFor(r)
-	if err := s.checkDefault(t, req.Key, req.Value); err != nil {
+	if err := t.check(req.Key, req.Value); err != nil {
 		return nil, fail(http.StatusBadRequest, "%v", err)
 	}
 
@@ -265,10 +269,11 @@ func (s *Server) handleResetDefault(r *http.Request) (any, error) {
 func (s *Server) handleRefreshSchema(r *http.Request) (any, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), schemaTimeout)
 	defer cancel()
-	c, err := schema.Refresh(ctx, paths.SettingsSchemaFile(s.config))
+	t := s.defaultsFor(r)
+	c, err := schema.Refresh(ctx, t.schemaURL, t.schemaFile)
 	if err != nil {
 		return nil, fail(http.StatusBadGateway, "fetching the settings schema failed: %v", err)
 	}
-	s.schemaTried.Store(true)
+	t.schemaTried.Store(true)
 	return map[string]any{"fetchedAt": millis(c.FetchedAt), "keys": len(c.Entries)}, nil
 }

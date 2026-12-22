@@ -137,7 +137,7 @@ views.dashboard = {
     renderActive() {
         const list = this.root.querySelector('[data-list="active"]');
         const sched = this.root.querySelector('[data-sched]');
-        const running = store.state.projects.filter((p) => p.active).sort((a, b) => b.startedAt - a.startedAt);
+        const running = store.state.projects.filter((p) => p.active).sort((a, b) => a.name.localeCompare(b.name));
         const scheduled = running.filter((p) => live.summary[p.name]?.scheduled);
         const active = running.filter((p) => !scheduled.includes(p));
         sched.hidden = !scheduled.length;
@@ -193,10 +193,10 @@ views.dashboard = {
 
     renderInactive() {
         const list = this.root.querySelector('[data-list="inactive"]');
-        const inactive = store.state.projects.filter((p) => !p.active);
+        const inactive = store.state.projects.filter((p) => !p.active).sort((a, b) => a.name.localeCompare(b.name));
         const q = this.local.filter.trim();
         const rows = q
-            ? inactive.map((p) => ({ p, s: ui.fuzzy(q, `${p.name} ${p.dir}`) })).filter((m) => m.s >= 0).sort((a, b) => b.s - a.s || b.p.lastActive - a.p.lastActive).map((m) => m.p)
+            ? inactive.map((p) => ({ p, s: ui.fuzzy(q, `${p.name} ${p.dir}`) })).filter((m) => m.s >= 0).sort((a, b) => b.s - a.s).map((m) => m.p)
             : inactive;
         list.classList.toggle('h-full', !rows.length);
         if (!inactive.length) {
