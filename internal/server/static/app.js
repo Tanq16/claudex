@@ -1,5 +1,6 @@
 const views = {};
 const CONCEALED = ['pointer-events-none', '[content-visibility:hidden]', '[&_*]:[animation-play-state:paused]!'];
+const STATUS_ROOM = 28;
 
 const store = {
     state: null,
@@ -43,6 +44,8 @@ const app = {
             e.preventDefault();
         }, { passive: false });
         app.renderNav();
+        new ResizeObserver(app.fitSessions).observe(document.getElementById('nav-sessions').parentElement);
+        document.fonts.ready.then(app.fitSessions);
         window.addEventListener('hashchange', () => app.route());
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') app.refresh();
@@ -182,22 +185,33 @@ const app = {
     },
 
     strip() {
-        return (store.state?.projects ?? []).filter((p) => p.active && !live.summary[p.name]?.scheduled).sort((a, b) => b.lastActive - a.lastActive).slice(0, 7);
+        return (store.state?.projects ?? []).filter((p) => p.active && !live.summary[p.name]?.scheduled).sort((a, b) => b.lastActive - a.lastActive);
     },
 
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
         const recent = app.strip();
         app.stripKey = recent.map((p) => p.name).join('\n');
-        const narrow = recent.slice(0, 4);
-        const shown = recent.toSorted((a, b) => a.name.localeCompare(b.name));
-        const first = shown.findIndex((p) => narrow.includes(p));
-        document.getElementById('nav-sessions').innerHTML = shown.map((p, i) => {
+        document.getElementById('nav-sessions').innerHTML = recent.map((p, rank) => ({ p, rank })).sort((a, b) => a.p.name.localeCompare(b.p.name)).map(({ p, rank }) => {
             const on = p.name === here;
-            const wide = narrow.includes(p) ? '' : 'max-xl:hidden';
-            const sep = i ? `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1 ${i === first ? 'max-xl:hidden' : wide}"></span>` : '';
-            return `${sep}<a href="#/project/${ui.esc(encodeURIComponent(p.name))}" draggable="false" data-tip="${ui.esc(p.name)}" data-tip-truncate class="min-w-0 max-w-48 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${wide} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
+            return `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1"></span><a href="#/project/${ui.esc(encodeURIComponent(p.name))}" draggable="false" data-rank="${rank}" data-tip="${ui.esc(p.name)}" data-tip-truncate class="max-w-48 shrink-0 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
         }).join('');
+        app.fitSessions();
+    },
+
+    fitSessions() {
+        const nav = document.getElementById('nav-sessions');
+        const tabs = [...nav.querySelectorAll('a')];
+        for (const n of nav.children) n.hidden = false;
+        let room = nav.parentElement.clientWidth - STATUS_ROOM;
+        const ranked = tabs.map((a) => ({ a, width: a.getBoundingClientRect().width + 1 })).sort((x, y) => x.a.dataset.rank - y.a.dataset.rank);
+        const cut = ranked.findIndex(({ width }) => (room -= width) < 0);
+        const shown = new Set(ranked.slice(0, cut < 0 ? ranked.length : cut).map(({ a }) => a));
+        const first = tabs.find((a) => shown.has(a));
+        for (const a of tabs) {
+            a.hidden = !shown.has(a);
+            a.previousElementSibling.hidden = a.hidden || a === first;
+        }
     },
 };
 
