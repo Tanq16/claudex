@@ -8,12 +8,13 @@ import (
 )
 
 type Snippet struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Text      string `json:"text"`
-	Uses      int    `json:"uses"`
-	UsedAt    int64  `json:"usedAt,omitzero"`
-	CreatedAt int64  `json:"createdAt"`
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Text      string   `json:"text,omitempty"`
+	Prompts   []string `json:"prompts,omitempty"`
+	Uses      int      `json:"uses"`
+	UsedAt    int64    `json:"usedAt,omitzero"`
+	CreatedAt int64    `json:"createdAt"`
 }
 
 func Load(path string) ([]Snippet, error) {

@@ -8,13 +8,14 @@ import (
 const AgentAntigravity = "antigravity"
 
 type Project struct {
-	Account    string           `json:"account"`
-	Connectors bool             `json:"connectors"`
-	LastActive int64            `json:"lastActive,omitzero"`
-	Agent      string           `json:"agent,omitzero"`
-	Attached   *Attached        `json:"attached,omitzero"`
-	Schedule   *schedule.Task   `json:"schedule,omitzero"`
-	Later      []schedule.Later `json:"later,omitempty"`
+	Account    string              `json:"account"`
+	Connectors bool                `json:"connectors"`
+	LastActive int64               `json:"lastActive,omitzero"`
+	Agent      string              `json:"agent,omitzero"`
+	Attached   *Attached           `json:"attached,omitzero"`
+	Schedule   *schedule.Task      `json:"schedule,omitzero"`
+	Later      []schedule.Later    `json:"later,omitempty"`
+	Sequences  []schedule.Sequence `json:"sequences,omitempty"`
 }
 
 type Attached struct {

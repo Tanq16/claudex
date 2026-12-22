@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -18,7 +19,7 @@ func (s *Server) changeAttached(name string, change func(sess *attached.Session,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return change(sess, func(task *schedule.Task, later []schedule.Later) error {
+	return change(sess, func(task *schedule.Task, later []schedule.Later, sequences []schedule.Sequence) error {
 		st, err := s.loadState()
 		if err != nil {
 			return fmt.Errorf("could not load the saved state: %w", err)
@@ -27,7 +28,7 @@ func (s *Server) changeAttached(name string, change func(sess *attached.Session,
 		if err != nil {
 			return err
 		}
-		p.Schedule, p.Later = task, later
+		p.Schedule, p.Later, p.Sequences = task, later, sequences
 		st.Projects[dir] = p
 		if err := s.saveState(st); err != nil {
 			return fmt.Errorf("could not save the change: %w", err)
@@ -85,7 +86,35 @@ func (s *Server) handleAddLater(r *http.Request) (any, error) {
 	return out, err
 }
 
-func (s *Server) handleLater(apply func(*attached.Session, string, attached.Save) error) func(r *http.Request) (any, error) {
+func (s *Server) handleAddSequence(r *http.Request) (any, error) {
+	var req struct {
+		Snippet string `json:"snippet"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	snippet, err := s.snippet(req.Snippet)
+	if err != nil {
+		return nil, err
+	}
+	if len(snippet.Prompts) == 0 {
+		return nil, fail(http.StatusBadRequest, "%s is not a prompt sequence", snippet.Title)
+	}
+	var out schedule.Sequence
+	err = s.changeAttached(r.PathValue("name"), func(sess *attached.Session, save attached.Save) (err error) {
+		out, err = sess.AddSequence(snippet.Title, snippet.Prompts, save)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.useSnippet(snippet.ID); err != nil {
+		slog.Warn("could not count a snippet's use", "err", err)
+	}
+	return out, nil
+}
+
+func (s *Server) handleWaiting(apply func(*attached.Session, string, attached.Save) error) func(r *http.Request) (any, error) {
 	return func(r *http.Request) (any, error) {
 		id := r.PathValue("id")
 		err := s.changeAttached(r.PathValue("name"), func(sess *attached.Session, save attached.Save) error {

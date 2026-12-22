@@ -39,21 +39,22 @@ type Exit struct {
 }
 
 type Snapshot struct {
-	State          string           `json:"state"`
-	Turn           bool             `json:"turn"`
-	Status         string           `json:"status,omitzero"`
-	SessionID      string           `json:"sessionId,omitzero"`
-	Model          string           `json:"model,omitzero"`
-	Effort         string           `json:"effort,omitzero"`
-	AppliedEffort  string           `json:"appliedEffort,omitzero"`
-	PermissionMode string           `json:"permissionMode,omitzero"`
-	Context        *Context         `json:"context,omitzero"`
-	Limits         jsontext.Value   `json:"limits,omitzero"`
-	Tasks          []Task           `json:"tasks"`
-	Pending        []jsontext.Value `json:"pending"`
-	Exit           *Exit            `json:"exit,omitzero"`
-	Schedule       *schedule.Task   `json:"schedule,omitzero"`
-	Later          []schedule.Later `json:"later,omitempty"`
+	State          string              `json:"state"`
+	Turn           bool                `json:"turn"`
+	Status         string              `json:"status,omitzero"`
+	SessionID      string              `json:"sessionId,omitzero"`
+	Model          string              `json:"model,omitzero"`
+	Effort         string              `json:"effort,omitzero"`
+	AppliedEffort  string              `json:"appliedEffort,omitzero"`
+	PermissionMode string              `json:"permissionMode,omitzero"`
+	Context        *Context            `json:"context,omitzero"`
+	Limits         jsontext.Value      `json:"limits,omitzero"`
+	Tasks          []Task              `json:"tasks"`
+	Pending        []jsontext.Value    `json:"pending"`
+	Exit           *Exit               `json:"exit,omitzero"`
+	Schedule       *schedule.Task      `json:"schedule,omitzero"`
+	Later          []schedule.Later    `json:"later,omitempty"`
+	Sequences      []schedule.Sequence `json:"sequences,omitempty"`
 }
 
 type pendingRequest struct {
@@ -240,6 +241,7 @@ func (r *reduced) public() Snapshot {
 	s.Tasks = slices.Clone(r.snap.Tasks)
 	s.Schedule = cloneTask(r.snap.Schedule)
 	s.Later = slices.Clone(r.snap.Later)
+	s.Sequences = slices.Clone(r.snap.Sequences)
 	s.Pending = make([]jsontext.Value, len(r.pending))
 	for i, p := range r.pending {
 		s.Pending[i] = p.raw

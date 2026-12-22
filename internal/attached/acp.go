@@ -290,7 +290,7 @@ func (s *Session) acpStart() {
 	if s.r.snap.State == StateStarting {
 		s.r.snap.State = StateIdle
 	}
-	s.laterKickLocked()
+	s.kickLocked()
 	s.r.snap.Limits = s.host.cachedLimits()
 	s.changedLocked()
 	s.mu.Unlock()

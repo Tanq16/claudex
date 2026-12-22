@@ -37,22 +37,46 @@ func snippetIndex(list []snippets.Snippet, id string) (int, error) {
 	return i, nil
 }
 
-func decodeSnippet(r *http.Request) (title, text string, err error) {
+func (s *Server) snippet(id string) (snippets.Snippet, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list, err := snippets.Load(paths.SnippetsFile(s.config))
+	if err != nil {
+		return snippets.Snippet{}, err
+	}
+	i, err := snippetIndex(list, id)
+	if err != nil {
+		return snippets.Snippet{}, err
+	}
+	return list[i], nil
+}
+
+func decodeSnippet(r *http.Request) (snippets.Snippet, error) {
 	var req struct {
-		Title string `json:"title"`
-		Text  string `json:"text"`
+		Title   string   `json:"title"`
+		Text    string   `json:"text"`
+		Prompts []string `json:"prompts"`
 	}
 	if err := decode(r, &req); err != nil {
-		return "", "", err
+		return snippets.Snippet{}, err
 	}
-	title, text = strings.TrimSpace(req.Title), strings.TrimSpace(req.Text)
-	if title == "" {
-		return "", "", failField(http.StatusBadRequest, "title", "name the snippet")
+	out := snippets.Snippet{Title: strings.TrimSpace(req.Title), Text: strings.TrimSpace(req.Text)}
+	for _, p := range req.Prompts {
+		if p = strings.TrimSpace(p); p != "" {
+			out.Prompts = append(out.Prompts, p)
+		}
 	}
-	if text == "" {
-		return "", "", failField(http.StatusBadRequest, "text", "write the snippet's text")
+	switch {
+	case out.Title == "":
+		return snippets.Snippet{}, failField(http.StatusBadRequest, "title", "name the snippet")
+	case req.Prompts != nil && len(out.Prompts) == 0:
+		return snippets.Snippet{}, failField(http.StatusBadRequest, "prompts", "write at least one prompt")
+	case len(out.Prompts) > 0 && out.Text != "":
+		return snippets.Snippet{}, failField(http.StatusBadRequest, "text", "a snippet holds either text or prompts, not both")
+	case len(out.Prompts) == 0 && out.Text == "":
+		return snippets.Snippet{}, failField(http.StatusBadRequest, "text", "write the snippet's text")
 	}
-	return title, text, nil
+	return out, nil
 }
 
 func (s *Server) handleSnippets(r *http.Request) (any, error) {
@@ -67,17 +91,18 @@ func (s *Server) handleSnippets(r *http.Request) (any, error) {
 }
 
 func (s *Server) handleAddSnippet(r *http.Request) (any, error) {
-	title, text, err := decodeSnippet(r)
+	next, err := decodeSnippet(r)
 	if err != nil {
 		return nil, err
 	}
+	next.ID, next.CreatedAt = uuid.New().String(), time.Now().UnixMilli()
 	return s.changeSnippets(func(list []snippets.Snippet) ([]snippets.Snippet, error) {
-		return append(list, snippets.Snippet{ID: uuid.New().String(), Title: title, Text: text, CreatedAt: time.Now().UnixMilli()}), nil
+		return append(list, next), nil
 	})
 }
 
 func (s *Server) handleUpdateSnippet(r *http.Request) (any, error) {
-	title, text, err := decodeSnippet(r)
+	next, err := decodeSnippet(r)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +111,7 @@ func (s *Server) handleUpdateSnippet(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		list[i].Title, list[i].Text = title, text
+		list[i].Title, list[i].Text, list[i].Prompts = next.Title, next.Text, next.Prompts
 		return list, nil
 	})
 }
@@ -102,8 +127,12 @@ func (s *Server) handleDeleteSnippet(r *http.Request) (any, error) {
 }
 
 func (s *Server) handleUseSnippet(r *http.Request) (any, error) {
+	return s.useSnippet(r.PathValue("id"))
+}
+
+func (s *Server) useSnippet(id string) ([]snippets.Snippet, error) {
 	return s.changeSnippets(func(list []snippets.Snippet) ([]snippets.Snippet, error) {
-		i, err := snippetIndex(list, r.PathValue("id"))
+		i, err := snippetIndex(list, id)
 		if err != nil {
 			return nil, err
 		}

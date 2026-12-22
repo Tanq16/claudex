@@ -197,8 +197,11 @@ func (s *Server) Setup() error {
 	s.route("PUT /api/projects/{name}/schedule", auth.Account, s.api(s.handleSetSchedule))
 	s.route("DELETE /api/projects/{name}/schedule", auth.Account, s.api(s.handleStopSchedule))
 	s.route("POST /api/projects/{name}/later", auth.Account, s.api(s.handleAddLater))
-	s.route("POST /api/projects/{name}/later/{id}/send", auth.Account, s.api(s.handleLater((*attached.Session).SendLaterNow)))
-	s.route("DELETE /api/projects/{name}/later/{id}", auth.Account, s.api(s.handleLater((*attached.Session).RemoveLater)))
+	s.route("POST /api/projects/{name}/later/{id}/send", auth.Account, s.api(s.handleWaiting((*attached.Session).SendLaterNow)))
+	s.route("DELETE /api/projects/{name}/later/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveLater)))
+	s.route("POST /api/projects/{name}/sequences", auth.Account, s.api(s.handleAddSequence))
+	s.route("POST /api/projects/{name}/sequences/{id}/resume", auth.Account, s.api(s.handleWaiting((*attached.Session).ResumeSequence)))
+	s.route("DELETE /api/projects/{name}/sequences/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveSequence)))
 
 	s.route("GET /api/projects/{name}/tree", auth.Account, s.api(s.handleTree))
 	s.route("GET /api/projects/{name}/git", auth.Account, s.api(s.handleGit))
@@ -361,13 +364,13 @@ func statusOf(err error) int {
 	if _, ok := errors.AsType[*workspace.StopError](err); ok {
 		return http.StatusConflict
 	}
-	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing, attached.ErrScheduleRunning} {
+	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing, attached.ErrScheduleRunning, attached.ErrSequencePending} {
 		if errors.Is(err, target) {
 			return http.StatusConflict
 		}
 	}
 	switch {
-	case errors.Is(err, attached.ErrNoRequest), errors.Is(err, attached.ErrNoSchedule), errors.Is(err, attached.ErrNoLater):
+	case errors.Is(err, attached.ErrNoRequest), errors.Is(err, attached.ErrNoSchedule), errors.Is(err, attached.ErrNoLater), errors.Is(err, attached.ErrNoSequence):
 		return http.StatusNotFound
 	case errors.Is(err, attached.ErrBadAnswer), errors.Is(err, attached.ErrUnsupported):
 		return http.StatusBadRequest

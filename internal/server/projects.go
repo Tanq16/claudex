@@ -176,8 +176,9 @@ func launchProject(req startRequest, agent, account string, previous state.Proje
 			Effort:         cmp.Or(strings.TrimSpace(req.Effort), last.Effort),
 			PermissionMode: cmp.Or(strings.TrimSpace(req.PermissionMode), last.PermissionMode),
 		},
-		Schedule: previous.Schedule,
-		Later:    previous.Later,
+		Schedule:  previous.Schedule,
+		Later:     previous.Later,
+		Sequences: previous.Sequences,
 	}
 }
 
@@ -312,7 +313,7 @@ func (s *Server) stopProject(name string) (*state.State, string, state.Project, 
 			next = *p.Attached
 		}
 		next.Model, next.Effort, next.PermissionMode = live.Model, live.Effort, live.PermissionMode
-		p.Attached, p.Schedule, p.Later = &next, live.Schedule, live.Later
+		p.Attached, p.Schedule, p.Later, p.Sequences = &next, live.Schedule, live.Later, live.Sequences
 	}
 	return st, dir, p, s.host.Stop(name)
 }

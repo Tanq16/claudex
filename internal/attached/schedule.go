@@ -14,7 +14,7 @@ import (
 
 var (
 	ErrNoSchedule      = errors.New("the session has no scheduled task")
-	ErrScheduleRunning = errors.New("stop the scheduled task before starting another")
+	ErrScheduleRunning = errors.New("stop the scheduled task first")
 )
 
 var overflowReasons = []string{"blocking_limit", "prompt_too_long"}
@@ -39,7 +39,7 @@ func restored(t *schedule.Task) *schedule.Task {
 	return c
 }
 
-type Save func(task *schedule.Task, later []schedule.Later) error
+type Save func(task *schedule.Task, later []schedule.Later, sequences []schedule.Sequence) error
 
 func (s *Session) SetSchedule(t *schedule.Task, save Save) (*schedule.Task, error) {
 	s.mu.Lock()
@@ -47,9 +47,13 @@ func (s *Session) SetSchedule(t *schedule.Task, save Save) (*schedule.Task, erro
 		s.mu.Unlock()
 		return nil, ErrScheduleRunning
 	}
+	if len(s.r.snap.Sequences) > 0 {
+		s.mu.Unlock()
+		return nil, ErrSequencePending
+	}
 	next := t.Clone()
 	next.Start(time.Now())
-	if err := save(next, s.r.snap.Later); err != nil {
+	if err := save(next, s.r.snap.Later, nil); err != nil {
 		s.mu.Unlock()
 		return nil, err
 	}
@@ -66,7 +70,7 @@ func (s *Session) StopSchedule(save Save) error {
 		s.mu.Unlock()
 		return ErrNoSchedule
 	}
-	if err := save(nil, s.r.snap.Later); err != nil {
+	if err := save(nil, s.r.snap.Later, s.r.snap.Sequences); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -106,18 +110,22 @@ func (s *Session) taskDue(now time.Time) {
 
 func (s *Session) turnEnded(line []byte) {
 	var m struct {
+		Subtype        string `json:"subtype"`
+		IsError        bool   `json:"is_error"`
 		Result         string `json:"result"`
 		TerminalReason string `json:"terminal_reason"`
 	}
 	json.Unmarshal(line, &m, lenient)
 	s.mu.Lock()
+	s.ending--
 	sent := s.awaiting
 	s.awaiting, s.laterTurn = false, false
-	if s.r.snap.Schedule == nil && len(s.r.snap.Later) == 0 {
+	if s.r.snap.Schedule == nil && len(s.r.snap.Later) == 0 && len(s.r.snap.Sequences) == 0 {
 		s.mu.Unlock()
 		return
 	}
-	s.laterKickLocked()
+	s.sequenceTurnEndedLocked(m.Subtype == "success" && !m.IsError && slices.Contains(cleanEndings, m.TerminalReason))
+	s.kickLocked()
 	if s.r.snap.Schedule != nil {
 		s.taskTurnEndedLocked(m.Result, m.TerminalReason, sent)
 	}

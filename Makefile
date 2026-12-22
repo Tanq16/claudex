@@ -30,7 +30,7 @@ ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arro
   file-pen-line file-plus file-search file-text file-warning file-x file-x-2 file-x-corner fold-horizontal folder folder-down \
   folder-git-2 folder-lock folder-open folder-plus folder-root folder-search folder-tree folder-x folders gauge \
   git-branch git-commit-horizontal git-merge git-pull-request git-pull-request-closed git-pull-request-draft globe hash history image-off \
-  import info key-round layers layout-dashboard lightbulb link-2 list list-checks list-todo \
+  import info key-round layers layout-dashboard lightbulb link-2 list list-checks list-ordered list-todo \
   list-tree loader-circle lock log-in log-out maximize-2 message-circle-question message-square message-square-dashed \
   messages-square moon move-horizontal move-vertical notebook-pen octagon-alert octagon-x package package-open palette \
   panel-left-close panel-left-open paperclip pause pencil pencil-line play plug \

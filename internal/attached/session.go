@@ -81,6 +81,7 @@ type Config struct {
 	ClientVersion  string
 	Schedule       *schedule.Task
 	Later          []schedule.Later
+	Sequences      []schedule.Sequence
 }
 
 type Settings struct {
@@ -91,6 +92,7 @@ type Settings struct {
 	StartedAt      time.Time
 	Schedule       *schedule.Task
 	Later          []schedule.Later
+	Sequences      []schedule.Sequence
 }
 
 type reply struct {
@@ -130,6 +132,7 @@ type Session struct {
 	thinkingTimer *time.Timer
 
 	awaiting bool
+	ending   int
 
 	laterTimer   *time.Timer
 	laterGen     uint64
@@ -176,6 +179,7 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 		s.r.snap.Schedule = restored(cfg.Schedule)
 	}
 	s.r.snap.Later = restoredLater(cfg.Later, time.Now())
+	s.r.snap.Sequences = restoredSequences(cfg.Sequences)
 	cmd.Stderr = &s.stderr
 
 	stdin, err := cmd.StdinPipe()
@@ -347,7 +351,7 @@ func (s *Session) initialize() {
 	if s.r.snap.State == StateStarting {
 		s.r.snap.State = StateIdle
 	}
-	s.laterKickLocked()
+	s.kickLocked()
 	s.changedLocked()
 	s.mu.Unlock()
 	s.host.notify()
@@ -418,7 +422,15 @@ func (s *Session) handle(line []byte) {
 
 func (s *Session) ingestLocked(kind string, line []byte) change {
 	s.thinkingLine = nil
+	open := s.r.snap.Turn
 	c := s.r.reduce(kind, line)
+	switch {
+	case kind == "result":
+		s.ending++
+	case open && !s.r.snap.Turn:
+		s.laterTurn = false
+		s.sequenceHoldLocked()
+	}
 	s.publishLocked(s.log.append("message", line, c.anchor))
 	if c.reset {
 		s.resetAt = s.log.last
@@ -647,6 +659,7 @@ func (s *Session) settings() (Settings, bool) {
 		StartedAt:      s.startedAt,
 		Schedule:       cloneTask(s.r.snap.Schedule),
 		Later:          slices.Clone(s.r.snap.Later),
+		Sequences:      slices.Clone(s.r.snap.Sequences),
 	}, true
 }
 
@@ -776,6 +789,7 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 }
 
 func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {
+	s.holdSequence()
 	if s.acp != nil {
 		return s.acpInterrupt(ctx)
 	}
