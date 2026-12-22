@@ -1501,7 +1501,7 @@
             if (archive) parts.push(`old files in ${archive}`);
             if (renamed.length) parts.push(`renamed ${renamed.map((x) => `${x.skill} from ${x.preset} to ${x.as}`).join(', ')}`);
             ui.toast(parts.join('; '), { kind: 'success', timeout: renamed.length || archive ? 9000 : 3500 });
-            offerRestart('The instruction files, skills, and .mcp.json changed.');
+            offerRestart('The instruction files and skills changed.');
         });
     };
 
@@ -1512,7 +1512,7 @@
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
-            message: `Deletes ${['AGENTS.md', 'CLAUDE.md', '.agents/skills/', '.claude/skills/', '.mcp.json'].map(code).join(', ')}, and the claudex block in ${code('.git/info/exclude')}.`,
+            message: `Deletes ${['AGENTS.md', 'CLAUDE.md', '.agents/skills/', '.claude/skills/'].map(code).join(', ')}, and the claudex block in ${code('.git/info/exclude')}.`,
         });
         if (yes) runBusy('clean', 'Clean', () => api.clean(S.name), { success: `Cleaned ${S.name}` });
     };

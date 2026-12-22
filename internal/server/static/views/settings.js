@@ -4,7 +4,6 @@ views.settings = (() => {
         { id: 'general', label: 'General', icon: 'settings' },
         { id: 'config', label: 'Config', icon: 'sliders-horizontal' },
         { id: 'presets', label: 'Presets', icon: 'package' },
-        { id: 'variables', label: 'Variables', icon: 'variable' },
         { id: 'machine', label: 'Machine', icon: 'server' },
     ];
 
@@ -29,11 +28,9 @@ views.settings = (() => {
         open: new Set(),
         loading: Promise.resolve(),
         scroll: {},
-        revealed: new Set(),
         pending: new Set(),
         track: { repo: '', path: '', error: '' },
         presetErrors: {},
-        editor: null,
         listeners: [],
     };
 
@@ -63,7 +60,7 @@ views.settings = (() => {
 
     const attention = () => Boolean(s.data && targets().some((t) => compliance(t.account).tone !== 'green' || t.account.unmanaged?.length));
 
-    const counts = () => (s.data ? { presets: s.data.presets.length, variables: s.data.variables.length } : {});
+    const counts = () => (s.data ? { presets: s.data.presets.length } : {});
 
     const pageHead = () => {
         const c = counts();
@@ -494,42 +491,16 @@ views.settings = (() => {
         </section>`;
     };
 
-    const variableRow = (v) => {
-        const shown = s.revealed.has(v.name);
-        const deleting = busy(`var:${v.name}`);
-        const attrs = `data-name="${esc(v.name)}"`;
-        return `<li class="group flex items-center gap-3 ${ui.cls.row} py-2 pr-2 pl-3">
-            <span class="min-w-0 flex-1">
-                <span class="block font-mono text-sm ${ui.cls.rowText} text-text">${esc(v.name)}</span>
-                <span class="block font-mono text-xs ${shown ? 'break-all text-subtext1' : 'tracking-widest text-overlay0'}">${shown ? (v.value === '' ? '<span class="tracking-normal text-overlay1">empty</span>' : esc(v.value)) : '••••••••••••'}</span>
-            </span>
-            <span class="flex shrink-0 items-center gap-1">
-                ${ui.iconButton(shown ? 'eye-off' : 'eye', { tip: shown ? 'Hide value' : 'Show value', size: 'sm', action: 'settings-var-reveal', attrs })}
-                ${ui.iconButton('pencil', { tip: 'Edit', size: 'sm', action: 'settings-var-edit', disabled: deleting, attrs })}
-                ${ui.iconButton(deleting ? 'loader-circle' : 'trash-2', { tip: 'Delete', variant: 'danger', size: 'sm', action: 'settings-var-delete', spin: deleting, disabled: deleting, attrs })}
-            </span>
-        </li>`;
-    };
-
-    const variablesBody = () => {
-        const list = s.data.variables;
-        if (!list.length) {
-            return ui.empty({ icon: 'variable', title: 'No variables', hint: 'A preset\'s <span class="font-mono text-subtext0">mcp.json</span> reads a variable as <span class="font-mono text-subtext0">${NAME}</span> when presets are applied.', action: ui.button('Add variable', { icon: 'plus', action: 'settings-var-add' }) });
-        }
-        return `<ul class="flex flex-col gap-1">${list.map(variableRow).join('')}</ul>`;
-    };
-
     const body = (id) => {
         if (id === 'machine') return machineBody();
         if (!s.data && s.error) {
             return ui.empty({ icon: 'circle-alert', title: 'Could not load settings', hint: esc(s.error), action: ui.button('Retry', { icon: 'refresh-cw', action: 'settings-retry' }) });
         }
         if (!s.data) return spinner();
-        return { general: generalBody, presets: presetsBody, variables: variablesBody }[id]();
+        return { general: generalBody, presets: presetsBody }[id]();
     };
 
     const panelActions = (id) => {
-        if (id === 'variables' && s.data?.variables.length) return ui.button('Add variable', { icon: 'plus', size: 'sm', action: 'settings-var-add', collapse: true });
         if (id === 'machine') {
             const loading = busy('machine');
             return ui.iconButton(loading ? 'loader-circle' : 'refresh-cw', { tip: 'Refresh', size: 'sm', variant: 'secondary', spin: loading, disabled: loading, action: 'settings-machine-refresh' });
@@ -699,61 +670,6 @@ views.settings = (() => {
         if (res.ok) s.track = { repo: '', path: '', error: '' };
         else s.track.error = res.error.message;
         render();
-    };
-
-    const openVariable = (v) => {
-        let saving = false;
-        const m = ui.modal.open({
-            title: v ? `Edit ${v.name}` : 'Add variable',
-            icon: 'variable',
-            size: 'sm',
-            body: `<form id="settings-var-form" novalidate class="flex flex-col gap-4 pt-1">
-                ${ui.field('Name', ui.input({ name: 'var-name', value: v?.name ?? '', placeholder: 'GITHUB_TOKEN', mono: true }))}
-                ${ui.field('Value', ui.input({ name: 'var-value', value: v?.value ?? '', type: 'password', mono: true }))}
-            </form>`,
-            footer: ' ',
-            onClose: () => {
-                if (s.editor === m) s.editor = null;
-            },
-        });
-        s.editor = m;
-        const form = m.el.querySelector('form');
-        const nameInput = form.querySelector('[data-name="var-name"]');
-        const footer = m.el.querySelector('[data-modal-footer]');
-        const renderFooter = () => {
-            footer.innerHTML = `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}
-                ${ui.button(saving ? 'Saving' : 'Save', { icon: saving ? 'loader-circle' : 'check', spin: saving, disabled: saving, variant: 'primary', type: 'submit', attrs: 'form="settings-var-form"' })}`;
-            ui.icons(footer);
-            ui.cursor.resolveAt();
-        };
-        renderFooter();
-        footer.addEventListener('click', (e) => {
-            if (e.target.closest('[data-close]')) m.close();
-        });
-        form.addEventListener('input', (e) => {
-            if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target);
-        });
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (saving) return;
-            const name = nameInput.value.trim();
-            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return reject(nameInput, 'Use letters, digits, and underscores, starting with a letter or underscore');
-            if (name !== v?.name && s.data.variables.some((x) => x.name === name)) return reject(nameInput, `${name} already exists`);
-            saving = true;
-            renderFooter();
-            m.el.querySelector('[data-form-error]')?.remove();
-            const res = await app.act('Save variable', () => api.saveVariable(name, form.querySelector('[data-name="var-value"]').value, v?.name), { success: `${name} saved; apply presets again to use it`, fail: (err) => ui.formError(m, err) });
-            await s.loading;
-            if (res.ok) {
-                if (v && v.name !== name && s.revealed.delete(v.name)) s.revealed.add(name);
-                m.close();
-                render();
-            } else {
-                saving = false;
-                renderFooter();
-            }
-        });
-        if (!ui.media.mobile()) nameInput.focus();
     };
 
     const valueField = (kind, value, options) => {
@@ -1208,29 +1124,6 @@ views.settings = (() => {
         if (ok) await run(`remove:${name}`, 'Remove preset', () => api.removeRemotePreset(name), `Stopped tracking ${name}`);
     });
 
-    ui.on('settings-var-add', () => openVariable(null));
-    ui.on('settings-var-edit', (el) => openVariable(s.data.variables.find((v) => v.name === el.dataset.name)));
-
-    ui.on('settings-var-reveal', (el) => {
-        const name = el.dataset.name;
-        if (!s.revealed.delete(name)) s.revealed.add(name);
-        render();
-    });
-
-    ui.on('settings-var-delete', async (el) => {
-        const name = el.dataset.name;
-        const ok = await ui.confirm({
-            title: `Delete ${name}?`,
-            icon: 'trash-2',
-            danger: true,
-            confirmLabel: 'Delete',
-            message: `Removes <span class="font-mono text-text">${esc(name)}</span> and its value. A <span class="font-mono text-text">.mcp.json</span> already written keeps the value until presets are applied again.`,
-        });
-        if (!ok) return;
-        const res = await run(`var:${name}`, 'Delete variable', () => api.deleteVariable(name), `${name} deleted`);
-        if (res.ok) s.revealed.delete(name);
-    });
-
     const restartModal = async (tag) => {
         const m = ui.modal.open({ title: `Updating to ${tag}`, icon: 'download', dismissible: false, body: '<div data-update class="text-sm leading-relaxed text-subtext0"></div>', footer: '<span data-update-actions class="flex gap-2"></span>' });
         const say = (html, actions = '') => {
@@ -1464,7 +1357,6 @@ views.settings = (() => {
         unmount() {
             s.listeners.forEach(([type, fn, capture]) => s.el.removeEventListener(type, fn, capture));
             s.listeners = [];
-            s.editor?.close();
             s.machineSeq++;
             s.pending.delete('machine');
             s.el = null;

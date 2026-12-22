@@ -442,15 +442,10 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	vars, err := workspace.LoadVariables(paths.VariablesFile(s.config))
-	if err != nil {
-		return nil, err
-	}
 	res, err := workspace.Apply(workspace.ApplyConfig{
 		Root:       dir,
 		PresetsDir: paths.RemotePresetsDir(s.config),
 		Presets:    req.Presets,
-		Variables:  vars,
 		Existing:   req.Existing,
 	})
 	if err != nil {

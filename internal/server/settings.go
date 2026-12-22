@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json/v2"
 	"fmt"
-	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -43,11 +42,6 @@ type presetView struct {
 	UpdatedAt   *int64 `json:"updatedAt"`
 }
 
-type variableView struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
-
 func (s *Server) accounts() []accountView {
 	var views []accountView
 	for _, dir := range paths.DiscoverAccounts(s.cfg.Home) {
@@ -73,24 +67,8 @@ func (s *Server) presets(st *state.State) []presetView {
 	return views
 }
 
-func (s *Server) variables() ([]variableView, error) {
-	vars, err := workspace.LoadVariables(paths.VariablesFile(s.config))
-	if err != nil {
-		return nil, err
-	}
-	views := []variableView{}
-	for _, name := range slices.Sorted(maps.Keys(vars)) {
-		views = append(views, variableView{Name: name, Value: vars[name]})
-	}
-	return views, nil
-}
-
 func (s *Server) handleSettings(r *http.Request) (any, error) {
 	st, err := s.loadState()
-	if err != nil {
-		return nil, err
-	}
-	vars, err := s.variables()
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +110,6 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 		"accounts":      views,
 		"defaultsCount": len(defaults.Settings),
 		"presets":       s.presets(st),
-		"variables":     vars,
 		"antigravity":   antigravity,
 	}, nil
 }
@@ -337,56 +314,4 @@ func (s *Server) handleRemoveRemotePreset(r *http.Request) (any, error) {
 		return nil, err
 	}
 	return map[string]string{"name": req.Name}, nil
-}
-
-func (s *Server) handleSaveVariable(r *http.Request) (any, error) {
-	var req struct {
-		Name         string `json:"name"`
-		Value        string `json:"value"`
-		PreviousName string `json:"previousName"`
-	}
-	if err := decode(r, &req); err != nil {
-		return nil, err
-	}
-	name := strings.TrimSpace(req.Name)
-	if !workspace.ValidVariableName(name) {
-		return nil, fail(http.StatusBadRequest, "%q is not a valid variable name; use letters, digits, and underscores, starting with a letter or underscore", name)
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	path := paths.VariablesFile(s.config)
-	vars, err := workspace.LoadVariables(path)
-	if err != nil {
-		return nil, err
-	}
-	if prev := req.PreviousName; prev != "" && prev != name {
-		if _, taken := vars[name]; taken {
-			return nil, fail(http.StatusConflict, "%s already exists", name)
-		}
-		delete(vars, prev)
-	}
-	vars[name] = req.Value
-	if err := workspace.SaveVariables(path, vars); err != nil {
-		return nil, err
-	}
-	return map[string]string{"name": name}, nil
-}
-
-func (s *Server) handleDeleteVariable(r *http.Request) (any, error) {
-	name := r.PathValue("name")
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	path := paths.VariablesFile(s.config)
-	vars, err := workspace.LoadVariables(path)
-	if err != nil {
-		return nil, err
-	}
-	if _, ok := vars[name]; !ok {
-		return nil, fail(http.StatusNotFound, "no variable named %s", name)
-	}
-	delete(vars, name)
-	if err := workspace.SaveVariables(path, vars); err != nil {
-		return nil, err
-	}
-	return map[string]string{"name": name}, nil
 }

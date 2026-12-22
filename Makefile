@@ -38,7 +38,7 @@ ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arro
   search-x server settings settings-2 sheet shield shield-alert shield-check shield-off shield-question shield-x \
   shrink sliders-horizontal smartphone sparkles square square-slash square-terminal star sticky-note store \
   swatch-book tags terminal timer-off trash-2 triangle-alert undo-2 unplug \
-  upload user-round user-round-plus users-round variable wand-sparkles workflow wrap-text wrench x \
+  upload user-round user-round-plus users-round wand-sparkles workflow wrap-text wrench x \
   zap zoom-in zoom-out
 FA_ICONS := brands/claude brands/github
 

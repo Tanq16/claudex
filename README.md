@@ -35,10 +35,10 @@ Built to run Claude Code work from one page:
 And kept deliberately small:
 
 - **Instructions and skills only.** `AGENTS.md` and skills drive every chat and subagent.
-- **Presets.** Skills, rules, and MCP servers you own, kept in git and copied into projects.
+- **Presets.** Skills and rules you own, kept in git and copied into projects.
 - **No extras.** No hooks, plugins, custom agents, memory, or global skills.
 - **No auto-compaction.** The account defaults turn it off. Set `autoCompactEnabled` to `true` in Settings to turn it back on.
-- **Project-local.** Applied skills, instructions, and `.mcp.json` stay in the project, hidden from git.
+- **Project-local.** Applied skills and instructions stay in the project, hidden from git.
 
 ## Screenshots
 
@@ -119,7 +119,7 @@ make build
 
 There are two ways to use it:
 
-- **Harness**, the default. claudex never writes `AGENTS.md`, `CLAUDE.md`, skills, `.mcp.json`, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
+- **Harness**, the default. claudex never writes `AGENTS.md`, `CLAUDE.md`, skills, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
 - **Presets**, opt-in per project. Apply presets replaces those files with copies built from presets you keep in git repositories. [docs/presets.md](docs/presets.md) covers the method.
 
 ```bash
@@ -131,7 +131,7 @@ claudex -root ~/code  # http://127.0.0.1:8080
 - **Antigravity chats** run `agy acp`, picked in the new-session dialog.
 - **New session** picks a directory, Claude or Antigravity, an account, the model, and permissions.
 - **Apply presets** and **Clean** sit on the project page.
-- **Settings** manages the account defaults, preset repositories, and variables for preset MCP servers.
+- **Settings** manages the account defaults and preset repositories.
 
 Flags and the rest of the web UI are in [docs/serve.md](docs/serve.md).
 
