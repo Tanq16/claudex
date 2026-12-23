@@ -33,7 +33,7 @@ const (
 )
 
 func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bool) attached.Config {
-	cfg := attached.Config{Name: name, Dir: dir, Continue: continueLast, Schedule: p.Schedule, Later: p.Later}
+	cfg := attached.Config{Name: name, Dir: dir, Continue: continueLast, Schedule: p.Schedule, Later: p.Later, Sequences: p.Sequences}
 	if p.Antigravity() {
 		cfg.Antigravity = true
 		cfg.Env = os.Environ()
@@ -114,17 +114,17 @@ func (s *Server) syncAttached() {
 			continue
 		}
 		var next state.Attached
-		task, later := p.Schedule, p.Later
+		task, later, sequences := p.Schedule, p.Later, p.Sequences
 		if running {
 			next = state.Attached{Model: cur.Model, Effort: cur.Effort, PermissionMode: cur.PermissionMode, PID: cur.PID, StartedAt: cur.StartedAt.UnixMilli()}
-			task, later = cur.Schedule, cur.Later
+			task, later, sequences = cur.Schedule, cur.Later, cur.Sequences
 		} else {
 			next = state.Attached{Model: p.Attached.Model, Effort: p.Attached.Effort, PermissionMode: p.Attached.PermissionMode}
 		}
-		if p.Attached != nil && *p.Attached == next && reflect.DeepEqual(p.Schedule, task) && reflect.DeepEqual(p.Later, later) {
+		if p.Attached != nil && *p.Attached == next && reflect.DeepEqual(p.Schedule, task) && reflect.DeepEqual(p.Later, later) && reflect.DeepEqual(p.Sequences, sequences) {
 			continue
 		}
-		p.Attached, p.Schedule, p.Later = &next, task, later
+		p.Attached, p.Schedule, p.Later, p.Sequences = &next, task, later, sequences
 		st.Projects[dir] = p
 		changed = true
 	}

@@ -105,6 +105,9 @@ const api = (() => {
         sendLater: (name, text, at) => post(`${project(name)}/later`, { text, at }),
         sendLaterNow: (name, id) => post(`${project(name)}/later/${enc(id)}/send`),
         removeLater: (name, id) => del(`${project(name)}/later/${enc(id)}`),
+        sendSequence: (name, snippet) => post(`${project(name)}/sequences`, { snippet }),
+        resumeSequence: (name, id) => post(`${project(name)}/sequences/${enc(id)}/resume`),
+        removeSequence: (name, id) => del(`${project(name)}/sequences/${enc(id)}`),
 
         tree: (name, path = '') => get(`${project(name)}/tree${path ? `?path=${enc(path)}` : ''}`),
         git: (name, latest = false) => get(`${project(name)}/git${latest ? '?latest=1' : ''}`),
@@ -140,8 +143,8 @@ const api = (() => {
         updateRemotePreset: (name) => post('/api/presets/remote/update', { name }),
         removeRemotePreset: (name) => post('/api/presets/remote/remove', { name }),
         snippets: () => get('/api/snippets'),
-        addSnippet: (title, text) => post('/api/snippets', { title, text }),
-        updateSnippet: (id, title, text) => put(`/api/snippets/${enc(id)}`, { title, text }),
+        addSnippet: (snippet) => post('/api/snippets', snippet),
+        updateSnippet: (id, snippet) => put(`/api/snippets/${enc(id)}`, snippet),
         deleteSnippet: (id) => del(`/api/snippets/${enc(id)}`),
         useSnippet: (id) => post(`/api/snippets/${enc(id)}/use`),
     };

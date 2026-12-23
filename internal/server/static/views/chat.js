@@ -1726,6 +1726,10 @@ views.chat = (() => {
     const stateOf = (name) => (C?.name === name && C.loaded ? C.snap?.state : live.summary[name]?.state);
     const turnOf = (name) => !!(C?.name === name && C.loaded ? C.snap?.turn : live.summary[name]?.turn);
     const scheduledOf = (name) => (C?.name === name && C.loaded ? !!C.snap?.schedule : !!live.summary[name]?.scheduled);
+    const sequencingOf = (name) => {
+        const head = C?.name === name && C.loaded && C.snap?.sequences?.[0];
+        return C?.name === name && C.loaded ? Boolean(head && !head.held) : Boolean(live.summary[name]?.sequencing);
+    };
 
     const saveBox = (name) => {
         const b = boxOf(name);
@@ -1748,7 +1752,7 @@ views.chat = (() => {
 
     const flush = (name) => {
         const b = boxOf(name);
-        if (!b.items.length || b.held || !b.armed || b.waiting || !LIVE.has(stateOf(name)) || turnOf(name) || scheduledOf(name)) return;
+        if (!b.items.length || b.held || !b.armed || b.waiting || !LIVE.has(stateOf(name)) || turnOf(name) || scheduledOf(name) || (sequencingOf(name) && !b.next)) return;
         const next = b.items.findIndex((x) => x.id === b.next);
         const i = next >= 0 ? next : b.items.findIndex((x) => x.tab === TAB);
         if (i < 0) return;
@@ -1793,6 +1797,29 @@ views.chat = (() => {
         flush(C.name);
     };
 
+    const sequenceHtml = (q, i, ok) => {
+        const total = q.prompts.length;
+        const next = q.prompts[q.sent];
+        const working = !q.held && q.sent > 0;
+        const waiting = i > 0 && !q.held;
+        const state = q.held ? ui.chip('Paused', { tone: 'peach' }) : waiting || !q.sent ? ui.chip('Queued') : '';
+        const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve' : 'bg-mauve'}"></span>`).join('');
+        return `<li class="flex flex-col gap-1.5 rounded-2xl bg-surface0/50 pr-1 pl-3 text-sm ${waiting ? 'py-0.5' : 'pt-1 pb-2.5'}">
+            <div class="flex min-h-8 items-center gap-2">
+                <i data-icon="list-ordered" class="size-3.5 shrink-0 text-overlay1"></i>
+                <span class="min-w-0 ${ui.cls.rowText} text-text">${ui.esc(q.title)}</span>
+                <span class="shrink-0 text-xs text-overlay1 tabular-nums">${waiting ? fmt.plural(total, 'prompt') : `${q.sent} of ${total}`}</span>
+                ${state}
+                <span class="ml-auto flex shrink-0">
+                    ${q.held && ok && !turnOf(C.name) ? ui.iconButton('play', { tip: next ? `Resume with prompt ${q.sent + 1}` : 'Resume', size: 'sm', action: 'chat-sequence-resume', attrs: `data-id="${ui.esc(q.id)}"` }) : ''}
+                    ${ui.iconButton('x', { tip: next ? 'Drop the remaining prompts' : 'Remove', size: 'sm', action: 'chat-sequence-remove', attrs: `data-id="${ui.esc(q.id)}"` })}
+                </span>
+            </div>
+            ${waiting ? '' : `<div class="flex gap-1 pr-2">${bars}</div>`}
+            ${next && !waiting ? `<p class="truncate pr-2 text-xs text-overlay1">Next: <span class="text-subtext0">${ui.esc(next.replace(/\s+/g, ' '))}</span></p>` : ''}
+        </li>`;
+    };
+
     const renderOutbox = () => {
         if (!C) return;
         const b = boxOf(C.name);
@@ -1806,14 +1833,16 @@ views.chat = (() => {
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-later-send', attrs: `data-id="${ui.esc(m.id)}"` }) : ''}
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-later-remove', attrs: `data-id="${ui.esc(m.id)}"` })}
         </li>`).join('');
-        const el = paint('[data-chat-outbox]', b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
-            <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : 'Sends when the current turn ends'}" class="flex shrink-0"><i data-icon="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
+        const sequences = C.snap?.sequences || [];
+        const waits = sequencingOf(C.name) ? 'Sends when the prompt sequence ends' : 'Sends when the current turn ends';
+        const el = paint('[data-chat-outbox]', sequences.map((q, i) => sequenceHtml(q, i, ok)).join('') + b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
+            <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : waits}" class="flex shrink-0"><i data-icon="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
             ${x.files.length ? `<span class="flex shrink-0 items-center gap-1 text-xs text-overlay1 tabular-nums"><i data-icon="paperclip" class="size-3"></i>${x.files.length}</span>` : ''}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-outbox-send', attrs: `data-id="${ui.esc(x.id)}"` }) : ''}
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-outbox-remove', attrs: `data-id="${ui.esc(x.id)}"` })}
         </li>`).join('') + timed);
-        el.hidden = !b.items.length && !later.length;
+        el.hidden = !b.items.length && !later.length && !sequences.length;
         tick();
     };
 
@@ -1832,14 +1861,19 @@ views.chat = (() => {
     const openSnippets = () => {
         if (!C || C.input.disabled) return;
         const name = C.name;
-        views.snippets.open((text) => {
-            if (C?.name !== name || C.input.disabled) return;
-            const t = C.input;
-            const { selectionStart: a, selectionEnd: b, value: v } = t;
-            const word = (c) => Boolean(c) && !/\s/.test(c);
-            t.focus();
-            t.setSelectionRange(a, b);
-            document.execCommand('insertText', false, `${word(v[a - 1]) ? ' ' : ''}${text}${word(v[b]) ? ' ' : ''}`);
+        views.snippets.open({
+            insert(text) {
+                if (C?.name !== name || C.input.disabled) return;
+                const t = C.input;
+                const { selectionStart: a, selectionEnd: b, value: v } = t;
+                const word = (c) => Boolean(c) && !/\s/.test(c);
+                t.focus();
+                t.setSelectionRange(a, b);
+                document.execCommand('insertText', false, `${word(v[a - 1]) ? ' ' : ''}${text}${word(v[b]) ? ' ' : ''}`);
+            },
+            run(snippet) {
+                api.sendSequence(name, snippet.id).catch((err) => ui.toast(`Sending ${snippet.title} failed: ${err.message}`, { kind: 'error' }));
+            },
         });
     };
 
@@ -2266,6 +2300,14 @@ views.chat = (() => {
     ui.on('chat-later-remove', (b) => {
         if (!C) return;
         api.removeLater(C.name, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { kind: 'error' }));
+    });
+    ui.on('chat-sequence-resume', (b) => {
+        if (!C) return;
+        api.resumeSequence(C.name, b.dataset.id).catch((err) => ui.toast(`Resume failed: ${err.message}`, { kind: 'error' }));
+    });
+    ui.on('chat-sequence-remove', (b) => {
+        if (!C) return;
+        api.removeSequence(C.name, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-outbox-remove', (b) => {
         if (!C) return;

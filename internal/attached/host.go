@@ -23,14 +23,15 @@ var ErrClosing = errors.New("claudex is shutting down")
 var noSession = []byte(`{"session":null,"init":null,"events":[]}`)
 
 type Summary struct {
-	State     string `json:"state"`
-	Turn      bool   `json:"turn"`
-	Pending   int    `json:"pending"`
-	Epoch     string `json:"epoch"`
-	Scheduled bool   `json:"scheduled,omitzero"`
-	Every     int    `json:"every,omitzero"`
-	Hours     int    `json:"hours,omitzero"`
-	NextAt    int64  `json:"nextAt,omitzero"`
+	State      string `json:"state"`
+	Turn       bool   `json:"turn"`
+	Pending    int    `json:"pending"`
+	Epoch      string `json:"epoch"`
+	Scheduled  bool   `json:"scheduled,omitzero"`
+	Every      int    `json:"every,omitzero"`
+	Hours      int    `json:"hours,omitzero"`
+	NextAt     int64  `json:"nextAt,omitzero"`
+	Sequencing bool   `json:"sequencing,omitzero"`
 }
 
 type Anchor struct {
@@ -213,7 +214,7 @@ func (h *Host) Summary() map[string]Summary {
 	out := map[string]Summary{}
 	for name, s := range h.list() {
 		s.mu.Lock()
-		sum := Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch}
+		sum := Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Sequencing: s.sequencingLocked()}
 		if t := s.r.snap.Schedule; t != nil {
 			sum.Scheduled, sum.Every, sum.Hours, sum.NextAt = true, t.Every, t.Hours, t.NextAt
 		}

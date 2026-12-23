@@ -290,7 +290,7 @@ func (s *Session) acpStart() {
 	if s.r.snap.State == StateStarting {
 		s.r.snap.State = StateIdle
 	}
-	s.laterKickLocked()
+	s.kickLocked()
 	s.r.snap.Limits = s.host.cachedLimits()
 	s.changedLocked()
 	s.mu.Unlock()
@@ -646,6 +646,7 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	a.prompting = false
 	if a.plan != nil && subtype == "success" {
 		s.acpPlanCardLocked(a.plan)
+		s.sequenceHoldLocked()
 	}
 	a.plan = nil
 	s.acpSettleLocked()

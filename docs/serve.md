@@ -50,11 +50,20 @@ The session rail's agent mark opens the session details: status, start time, las
 
 ## Snippets
 
-The snippets button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists saved prompts, most used first. Search matches a snippet's title, then its text.
+The snippets button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists saved snippets, most used first, beside a preview of the highlighted one. A snippet is either text or a sequence of prompts, and the list filters by kind. Search matches a snippet's title, then its content.
 
-- **Inserting:** picking a snippet puts its text at the composer's caret, with a space where it would touch a word.
-- **Managing:** the plus button adds a snippet, and each row has Edit and Delete.
+- **Text:** picking one puts it at the composer's caret, with a space where it would touch a word.
+- **Sequence:** picking one sends its first prompt, and each later prompt when the turn before it ends. Picked mid-turn, it starts when that turn ends.
+- **Managing:** the plus button adds a snippet, and each row's menu has Edit and Delete.
 - **Storage:** snippets live in `~/.config/claudex/snippets.json`, shared by every project and every device.
+
+claudex sends a sequence itself, so closing the browser does not stop it. Its progress shows above the composer in every tab.
+
+- **Pausing:** stopping a turn pauses the sequence, and so does a turn that fails or stops at a usage limit. An Antigravity turn that ends with a plan to approve pauses it too. Resume appears once the turn has ended, and continues with the next prompt.
+- **Restarts:** a sequence cut off by a stop or a restart comes back paused.
+- **Other messages:** a message typed while a sequence runs waits until it ends. A timed message that comes due sends between two prompts.
+- **Several at once:** a second sequence waits for the first to finish. Removing a paused sequence leaves the next one paused.
+- **Scheduled tasks:** a repeating task and a sequence cannot run in the same session together.
 
 ## Scheduling
 

@@ -26,7 +26,7 @@ func (s *Session) AddLater(text string, at time.Time, save Save) (schedule.Later
 	m := schedule.Later{ID: uuid.New().String(), Text: text, At: at.UnixMilli()}
 	s.mu.Lock()
 	next := append(slices.Clone(s.r.snap.Later), m)
-	if err := save(s.r.snap.Schedule, next); err != nil {
+	if err := save(s.r.snap.Schedule, next, s.r.snap.Sequences); err != nil {
 		s.mu.Unlock()
 		return schedule.Later{}, err
 	}
@@ -57,7 +57,7 @@ func (s *Session) laterEdit(id string, save Save, stage func(list []schedule.Lat
 		return ErrNoLater
 	}
 	next := stage(slices.Clone(s.r.snap.Later), i)
-	if err := save(s.r.snap.Schedule, next); err != nil {
+	if err := save(s.r.snap.Schedule, next, s.r.snap.Sequences); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -70,12 +70,12 @@ func (s *Session) laterEdit(id string, save Save, stage func(list []schedule.Lat
 	return nil
 }
 
-func (s *Session) laterReadyLocked() bool {
-	return s.running() && s.r.snap.State != StateStarting && !s.r.snap.Turn && !s.awaiting && !s.laterTurn && (s.acp == nil || !s.acp.prompting)
+func (s *Session) readyLocked() bool {
+	return s.running() && s.r.snap.State != StateStarting && !s.r.snap.Turn && s.ending == 0 && !s.awaiting && !s.laterTurn && (s.acp == nil || !s.acp.prompting)
 }
 
 func (s *Session) laterKickLocked() {
-	if s.laterSending != "" || !s.laterReadyLocked() {
+	if s.laterSending != "" || !s.readyLocked() {
 		return
 	}
 	now := time.Now().UnixMilli()
