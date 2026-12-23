@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -549,13 +550,43 @@ func saveUpload(root *os.Root, rel string, fh *multipart.FileHeader) error {
 		return err
 	}
 	defer src.Close()
-	dst, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	mode, exists := os.FileMode(0o644), false
+	old, err := root.OpenFile(rel, os.O_WRONLY, 0)
+	if err == nil {
+		info, err := old.Stat()
+		old.Close()
+		if err != nil {
+			return err
+		}
+		mode, exists = info.Mode().Perm(), true
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fail(http.StatusBadRequest, "%v", err)
+	}
+	for {
+		link, err := root.Readlink(rel)
+		if err != nil {
+			break
+		}
+		rel = filepath.Join(filepath.Dir(rel), link)
+	}
+	tmp := filepath.Join(filepath.Dir(rel), ".claudex-upload-"+rand.Text())
+	dst, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return fail(http.StatusBadRequest, "%v", err)
 	}
-	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
+	defer root.Remove(tmp)
+	_, err = io.Copy(dst, src)
+	if err == nil && exists {
+		err = dst.Chmod(mode)
+	}
+	if err == nil {
+		err = dst.Sync()
+	}
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return err
 	}
-	return dst.Close()
+	return root.Rename(tmp, rel)
 }
