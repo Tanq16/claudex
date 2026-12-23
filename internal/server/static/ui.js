@@ -194,13 +194,13 @@ const ui = {
 
     button(label, { icon, iconRight, variant = 'secondary', size = 'md', action, attrs = '', disabled = false, collapse = false, spin = false, type = 'button', tip = '', pressed } = {}) {
         const variants = {
-            primary: 'bg-mauve text-crust hover:bg-mauve/85',
+            primary: 'bg-mauve text-crust hover:bg-mauve/85 in-[.light]:bg-mauve/75 in-[.light]:hover:bg-mauve/65',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
             toggle: 'bg-surface0 text-text hover:bg-surface1 aria-pressed:bg-mauve/15 aria-pressed:text-mauve aria-pressed:hover:bg-mauve/25',
             ghost: 'text-subtext0 hover:bg-surface0 hover:text-text',
             danger: 'bg-red/15 text-red hover:bg-red/25',
             success: 'bg-green/15 text-green hover:bg-green/25',
-            'danger-solid': 'bg-red text-crust hover:bg-red/85',
+            'danger-solid': 'bg-red text-crust hover:bg-red/85 in-[.light]:bg-red/75 in-[.light]:hover:bg-red/65',
         };
         const sizes = { sm: 'h-8 px-3 text-xs gap-1.5', md: 'h-10 px-4 text-sm gap-2', lg: 'h-12 px-6 text-sm gap-2' };
         const iconSize = size === 'sm' ? 'size-3.5' : 'size-4';
@@ -218,7 +218,7 @@ const ui = {
             inset: 'text-overlay1 hover:bg-surface1 hover:text-text aria-pressed:bg-surface1 aria-pressed:text-text',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
             toggle: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-mauve/15 aria-pressed:text-mauve aria-pressed:hover:bg-mauve/25',
-            primary: 'bg-mauve text-crust hover:bg-mauve/85',
+            primary: 'bg-mauve text-crust hover:bg-mauve/85 in-[.light]:bg-mauve/75 in-[.light]:hover:bg-mauve/65',
             danger: 'text-red hover:bg-red/15',
         };
         const sizes = { sm: 'size-8', md: 'size-10' };
@@ -260,7 +260,7 @@ const ui = {
     },
 
     meter(pct, tone = 'mauve', h = 'h-2') {
-        return `<span class="block ${h} overflow-hidden rounded-full bg-surface0"><span class="block h-full rounded-full bg-${tone} transition-[width] duration-300" style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
+        return `<span class="block ${h} overflow-hidden rounded-full bg-surface0"><span class="block h-full rounded-full bg-${tone} transition-[width] duration-300 in-[.light]:opacity-75" style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
     },
 
     level: (left) => (left <= 0.1 ? 'out' : left <= 0.25 ? 'low' : 'ok'),
@@ -697,6 +697,17 @@ const ui = {
 
     layer() {
         return document.fullscreenElement || document.querySelector('body > #layer-root');
+    },
+
+    theme: {
+        light: () => document.documentElement.classList.contains('light'),
+
+        set(light) {
+            document.documentElement.classList.toggle('light', light);
+            document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--ctp-crust').trim();
+            try { localStorage.setItem('claudex.theme', light ? 'light' : 'dark'); } catch {}
+            window.dispatchEvent(new CustomEvent('themechange', { detail: { light } }));
+        },
     },
 
     scheme(el) {
