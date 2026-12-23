@@ -165,6 +165,7 @@ views.settings = (() => {
 
     const browserSection = () => `<section class="flex flex-col gap-2">
         ${groupHeader('This browser')}
+        ${ui.switch({ name: 'light-mode', label: 'Light mode', checked: ui.theme.light() })}
         ${ui.switch({ name: 'drawn-pointer', label: 'Custom cursor and caret', checked: ui.cursor.drawn })}
     </section>`;
 
@@ -1344,6 +1345,7 @@ views.settings = (() => {
                 ['ui-change', (e) => {
                     if (e.detail.name?.startsWith('dv:')) saveValue(e.detail.name.slice(3), e.detail.value);
                     if (e.detail.name === 'drawn-pointer') ui.cursor.set(e.detail.value);
+                    if (e.detail.name === 'light-mode') ui.theme.set(e.detail.value);
                 }],
             ];
             s.listeners.forEach(([type, fn, capture]) => el.addEventListener(type, fn, capture));

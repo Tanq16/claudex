@@ -685,6 +685,7 @@ const md = {
 };
 ui.on('md-copy', (b) => ui.copy(b.closest('.group').querySelector('code').textContent, b));
 ui.on('md-retry', (b) => md.mermaid(b.closest('.markdown-body')));
+window.addEventListener('themechange', () => md.mermaid(document.body));
 
 const mermaidConfig = () => {
     const css = getComputedStyle(document.documentElement);

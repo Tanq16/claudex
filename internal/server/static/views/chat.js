@@ -175,7 +175,7 @@ views.chat = (() => {
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
                 <div data-chat-status class="peer pointer-events-none absolute inset-x-0 bottom-full z-10 mb-2 flex items-center gap-2 text-xs *:pointer-events-auto"></div>
-                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]">${ui.button('Latest', { icon: 'arrow-down', variant: 'primary', size: 'sm', action: 'chat-jump' })}</span>
+                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 rounded-full bg-mantle peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]">${ui.button('Latest', { icon: 'arrow-down', variant: 'primary', size: 'sm', action: 'chat-jump' })}</span>
                 <div data-chat-banner class="mb-2 empty:hidden"></div>
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
@@ -1803,7 +1803,7 @@ views.chat = (() => {
         const working = !q.held && q.sent > 0;
         const waiting = i > 0 && !q.held;
         const state = q.held ? ui.chip('Paused', { tone: 'peach' }) : waiting || !q.sent ? ui.chip('Queued') : '';
-        const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve' : 'bg-mauve'}"></span>`).join('');
+        const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve in-[.light]:bg-mauve/75' : 'bg-mauve in-[.light]:bg-mauve/75'}"></span>`).join('');
         return `<li class="flex flex-col gap-1.5 rounded-2xl bg-surface0/50 pr-1 pl-3 text-sm ${waiting ? 'py-0.5' : 'pt-1 pb-2.5'}">
             <div class="flex min-h-8 items-center gap-2">
                 <i data-icon="list-ordered" class="size-3.5 shrink-0 text-overlay1"></i>
