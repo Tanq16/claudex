@@ -20,7 +20,6 @@ views.settings = (() => {
         usageError: '',
         log: null,
         logError: '',
-        logOpen: false,
         machine: null,
         machineError: '',
         release: null,
@@ -129,66 +128,72 @@ views.settings = (() => {
         </li>`;
     };
 
-    const accountsSection = () => {
+    const panel = (title, body, { cls = '', aside = '' } = {}) => `<section class="flex min-w-0 flex-col gap-3 rounded-3xl bg-mantle p-4 md:p-5 ${cls}">
+        <header class="flex min-h-8 shrink-0 items-center gap-2 px-1"><h2 class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${title}</h2>${aside}</header>
+        ${body}
+    </section>`;
+
+    const accountsPanel = () => {
         const loading = busy('usage');
-        return `<section class="flex flex-col gap-2">
-            ${groupHeader('Accounts', undefined, `${s.usage ? `<span class="text-xs text-overlay1">${ui.timeAgo(s.usage.fetchedAt)}</span>` : ''}${ui.iconButton('refresh-cw', { tip: 'Refresh usage', size: 'sm', action: 'settings-usage-refresh', spin: loading, disabled: loading })}`)}
-            ${s.usageError ? `<p role="alert" class="px-1 text-sm wrap-anywhere text-red">${esc(s.usageError)}</p>` : ''}
-            <ul class="grid gap-3 xl:grid-cols-2">${targets().map(usageCard).join('')}</ul>
-        </section>`;
+        return panel('Accounts', `${s.usageError ? `<p role="alert" class="px-1 text-sm wrap-anywhere text-red">${esc(s.usageError)}</p>` : ''}
+            <ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">${targets().map(usageCard).join('')}</ul>`, {
+            cls: 'sm:col-span-2 lg:col-span-1',
+            aside: `${s.usage ? `<span class="text-xs text-overlay1">${ui.timeAgo(s.usage.fetchedAt)}</span>` : ''}${ui.iconButton('refresh-cw', { tip: 'Refresh usage', size: 'sm', action: 'settings-usage-refresh', spin: loading, disabled: loading })}`,
+        });
     };
 
     const offered = () => (s.release?.latest && s.release.latest !== s.release.version ? s.release.latest : '');
 
-    const releaseSection = () => {
+    const releasePanel = () => {
         const r = s.release;
-        if (!r) return '';
-        const action = offered()
+        if (!r && !busy('machine')) return '';
+        const action = !r ? '' : offered()
             ? ui.button(`Update to ${r.latest}`, { icon: 'download', size: 'sm', variant: 'primary', action: 'settings-update' })
             : r.error ? `<span data-tip="${esc(r.error)}">${ui.status('Check failed', 'peach')}</span>` : '';
-        return `<section class="flex flex-col gap-2">
-            ${groupHeader('claudex')}
-            <ul class="flex flex-col gap-1">${accountRow('package', 'Version', `<span class="font-mono">${esc(r.version)}</span>`, action)}</ul>
-        </section>`;
+        return panel('claudex', `<ul class="-mx-2 flex flex-col">${accountRow('package', 'Version', r ? `<span class="font-mono">${esc(r.version)}</span>` : ui.skeleton('mt-1 h-3 w-24'), action)}</ul>`);
     };
 
-    const securitySection = () => {
+    const securityPanel = () => {
         const me = app.me;
         if (!me) return '';
-        return `<section class="flex flex-col gap-2">
-            ${groupHeader('Security')}
-            <ul class="flex flex-col gap-1">
-                ${accountRow('key-round', 'Password', `Signed in as <span class="font-mono text-subtext0">${esc(me.username)}</span>`, ui.button('Change', { icon: 'pencil', size: 'sm', action: 'auth-password' }))}
-                ${accountRow('smartphone', 'Two-factor', me.mfa ? 'On' : 'Off', me.mfa ? ui.button('Remove', { icon: 'shield-off', size: 'sm', variant: 'danger', action: 'auth-mfa-remove' }) : ui.button('Set up', { icon: 'shield-check', size: 'sm', action: 'auth-mfa-setup' }))}
-            </ul>
-        </section>`;
+        return panel('Security', `<ul class="-mx-2 flex flex-col gap-1">
+            ${accountRow('key-round', 'Password', `Signed in as <span class="font-mono text-subtext0">${esc(me.username)}</span>`, ui.button('Change', { icon: 'pencil', size: 'sm', action: 'auth-password' }))}
+            ${accountRow('smartphone', 'Two-factor', me.mfa ? 'On' : 'Off', me.mfa ? ui.button('Remove', { icon: 'shield-off', size: 'sm', variant: 'danger', action: 'auth-mfa-remove' }) : ui.button('Set up', { icon: 'shield-check', size: 'sm', action: 'auth-mfa-setup' }))}
+        </ul>`);
     };
 
-    const browserSection = () => `<section class="flex flex-col gap-2">
-        ${groupHeader('This browser')}
+    const browserPanel = () => panel('This browser', `<span class="-mx-2 flex flex-col">
         ${ui.switch({ name: 'light-mode', label: 'Light mode', checked: ui.theme.light() })}
         ${ui.switch({ name: 'drawn-pointer', label: 'Custom cursor and caret', checked: ui.cursor.drawn })}
-    </section>`;
+    </span>`);
 
     const logTone = (event) => (event.endsWith('.failure') ? 'red' : /\.(success|completed)$/.test(event) ? 'green' : 'neutral');
 
-    const logRow = (e) => `<li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-3 py-2 hover:bg-surface0/50">
-        ${ui.chip(e.event, { tone: logTone(e.event), mono: true })}
-        <span class="font-mono text-xs text-subtext0">${esc(e.clientIp)}</span>
-        ${e.detail ? `<span class="min-w-0 text-xs text-overlay1 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">${esc(e.detail)}</span>` : ''}
-        <span class="ml-auto shrink-0 text-xs text-overlay1 tabular-nums">${esc(fmt.when(Date.parse(e.time)))}</span>
-    </li>`;
+    const th = 'px-3 pb-2 text-left text-[11px] font-medium uppercase tracking-wider whitespace-nowrap text-overlay1';
 
-    const activitySection = () => {
+    const logRow = (e) => `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+        <td class="w-px py-1.5 pr-6 pl-3 sm:whitespace-nowrap">${ui.chip(e.event, { tone: logTone(e.event), mono: true })}${e.detail ? `<span class="mt-1 block text-xs wrap-anywhere text-overlay1 sm:hidden">${esc(e.detail)}</span>` : ''}</td>
+        <td class="w-px py-1.5 pr-6 pl-3 font-mono text-xs text-subtext0 sm:whitespace-nowrap">${esc(e.clientIp)}</td>
+        <td class="px-3 py-1.5 text-xs wrap-anywhere text-overlay1 max-sm:hidden">${esc(e.detail || '')}</td>
+        <td class="px-3 py-1.5 text-right text-xs whitespace-nowrap text-overlay1 tabular-nums">${esc(fmt.when(Date.parse(e.time)))}</td>
+    </tr>`;
+
+    const activityPanel = () => {
         const log = s.log === null
-            ? (s.logError ? `<p class="px-3 text-sm text-red">${esc(s.logError)}</p>` : `<div class="flex flex-col gap-2 px-3">${ui.skeleton('h-8 w-full')}${ui.skeleton('h-8 w-2/3')}</div>`)
-            : s.log.length ? `<ul class="flex flex-col gap-0.5">${s.log.map(logRow).join('')}</ul>` : ui.empty({ icon: 'history', title: 'No sign-in activity yet', fill: false });
-        return ui.disclosure(`<span class="min-w-0 flex-1 text-sm text-text">Sign-in activity</span>${s.log?.length ? ui.count(s.log.length) : ''}`, `<div class="pt-1">${log}</div>`, { open: s.logOpen, attrs: 'data-log' });
+            ? (s.logError ? `<p class="px-1 text-sm text-red">${esc(s.logError)}</p>` : `<div class="flex flex-col gap-2 px-1">${ui.skeleton('h-8 w-full')}${ui.skeleton('h-8 w-2/3')}</div>`)
+            : s.log.length ? `<div data-scroll="lane" data-scroll-key="log" class="-mr-2 min-h-0 flex-1 overflow-y-auto max-lg:max-h-96"><table class="w-full border-separate border-spacing-0 text-sm">
+                <thead class="sticky top-0 z-10 bg-mantle"><tr><th class="${th}">Event</th><th class="${th}">Address</th><th class="${th} max-sm:hidden">Detail</th><th class="${th} text-right">Time</th></tr></thead>
+                <tbody>${s.log.map(logRow).join('')}</tbody>
+            </table></div>` : ui.empty({ icon: 'history', title: 'No sign-in activity yet', fill: false });
+        return `<div class="min-w-0 sm:col-span-2 lg:relative lg:col-span-1 lg:col-start-1 lg:row-start-2">${panel('Sign-in activity', log, { cls: 'lg:absolute lg:inset-0', aside: s.log?.length ? ui.count(s.log.length) : '' })}</div>`;
     };
 
-    const generalBody = () => `<div class="grid items-start gap-6 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        ${accountsSection()}
-        <div class="flex flex-col gap-6">${releaseSection()}${securitySection()}${browserSection()}${activitySection()}</div>
+    const generalBody = () => `<div data-scroll="lane" data-scroll-key="general" class="-mr-3 min-h-0 flex-1 overflow-y-auto sm:-mr-3.5">
+        <div class="grid gap-4 sm:grid-cols-2 lg:min-h-full lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_minmax(18rem,1fr)] 3xl:grid-cols-[minmax(0,1fr)_28rem]">
+            ${accountsPanel()}
+            <div class="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">${releasePanel()}${browserPanel()}${securityPanel()}</div>
+            ${activityPanel()}
+        </div>
     </div>`;
 
     const agentRow = (tile, label, a) => {
@@ -198,8 +203,6 @@ views.settings = (() => {
             <div class="min-w-0 flex-1"><p class="text-sm text-text">${label}</p><p class="truncate font-mono text-xs text-overlay1">${meta}</p></div>
         </li>`;
     };
-
-    const th = 'px-3 pb-2 text-left text-[11px] font-medium uppercase tracking-wider whitespace-nowrap text-overlay1';
 
     const portsTable = (ports) => `<table class="w-full border-separate border-spacing-0 text-sm">
         <thead class="sticky top-0 z-10 bg-mantle"><tr><th class="${th}">Process</th><th class="${th}">Port</th><th class="${th}">PID</th><th class="${th} max-sm:hidden">Addresses</th></tr></thead>
@@ -500,7 +503,7 @@ views.settings = (() => {
             return ui.empty({ icon: 'circle-alert', title: 'Could not load settings', hint: esc(s.error), action: ui.button('Retry', { icon: 'refresh-cw', action: 'settings-retry' }) });
         }
         if (!s.data) return spinner();
-        return { general: generalBody, presets: presetsBody }[id]();
+        return presetsBody();
     };
 
     const panelActions = (id) => {
@@ -515,16 +518,17 @@ views.settings = (() => {
     const view = () => {
         const x = sections.find((y) => y.id === s.section);
         const config = x.id === 'config' && s.data;
+        const general = x.id === 'general' && s.data;
         return `<section aria-label="Settings" class="flex h-full flex-col gap-4">
             ${pageHead()}
-            <section aria-labelledby="settings-${x.id}" class="flex min-h-0 flex-1 flex-col rounded-3xl bg-mantle">
+            ${general ? generalBody() : `<section aria-labelledby="settings-${x.id}" class="flex min-h-0 flex-1 flex-col rounded-3xl bg-mantle">
                 <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-4 md:px-6 md:pt-6">
                     <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-text">${icon(x.icon)}</span>
                     <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
                     ${panelActions(x.id)}
                 </header>
                 ${config ? configBody() : `<div data-scroll${x.id === 'machine' ? '="lane"' : ''} data-scroll-key="${x.id}" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-5 md:px-6 md:pb-6">${body(x.id)}</div>`}
-            </section>
+            </section>`}
         </section>`;
     };
 
@@ -1344,16 +1348,13 @@ views.settings = (() => {
                     e.preventDefault();
                     track();
                 }],
-                ['toggle', (e) => {
-                    if (e.target.matches?.('[data-log]')) s.logOpen = e.target.open;
-                }, true],
                 ['ui-change', (e) => {
                     if (e.detail.name?.startsWith('dv:')) saveValue(e.detail.name.slice(3), e.detail.value);
                     if (e.detail.name === 'drawn-pointer') ui.cursor.set(e.detail.value);
                     if (e.detail.name === 'light-mode') ui.theme.set(e.detail.value);
                 }],
             ];
-            s.listeners.forEach(([type, fn, capture]) => el.addEventListener(type, fn, capture));
+            s.listeners.forEach(([type, fn]) => el.addEventListener(type, fn));
             render();
             update();
             views.mcp.load();
@@ -1363,7 +1364,7 @@ views.settings = (() => {
         update,
 
         unmount() {
-            s.listeners.forEach(([type, fn, capture]) => s.el.removeEventListener(type, fn, capture));
+            s.listeners.forEach(([type, fn]) => s.el.removeEventListener(type, fn));
             s.listeners = [];
             s.machineSeq++;
             s.pending.delete('machine');
