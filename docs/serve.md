@@ -48,6 +48,23 @@ A project page centers on the chat, which shows replies, tool calls, subagents, 
 
 The session rail's agent mark opens the session details: status, start time, last activity, the account, context use, and limits. Claude reports context by category, and Antigravity reports only the total.
 
+## MCP servers
+
+Settings > MCP lists the MCP servers claudex manages. The MCP button on a project page picks which of them that project uses. Saving the pick restarts a running session and continues its conversation. Claude and Antigravity both get the picked servers, beside the project's own `.mcp.json`. When both name the same server, Antigravity gets claudex's.
+
+- **Local command:** the agent starts the command itself, so there is no sign-in.
+- **Remote:** claudex signs in, keeps the token, and forwards the agent's requests. The agent gets a claudex address, `http://127.0.0.1:8080/mcp/<name>`, and a key that stops working when its session ends. It never sees the token.
+- **API key:** a server that takes a key instead of a sign-in gets it from the Headers field.
+- **Transports:** remote servers must speak streamable HTTP. The legacy `sse` transport is refused when adding one.
+- **Storage:** servers and their tokens live in `~/.config/claudex/mcp-servers.json`. Each session's server list is in `~/.config/claudex/mcp-sessions/<project>.json`.
+
+Sign in opens the service's page and returns to claudex at `/mcp-callback`, on the address the page was opened at. That page asks for the claudex login first when the browser is signed out.
+
+- **Refused address:** some services only accept a `localhost` return address. claudex then asks you to paste the address the browser ends on. If the service shows the refusal on its own page, go back and pick Sign in by pasting the address from the server's menu.
+- **No self-registration:** a service that does not let claudex register itself needs an OAuth client you create there. Its ID and secret go under OAuth client.
+- **Expiry:** claudex refreshes tokens on its own. A server whose sign-in can no longer be refreshed shows Signed out, and the agent's requests to it fail with a message to sign in.
+- **Sign out** deletes claudex's copy of the token and does not revoke it at the service.
+
 ## Snippets
 
 The snippets button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists saved snippets, most used first, beside a preview of the highlighted one. A snippet is either text or a sequence of prompts, and the list filters by kind. Search matches a snippet's title, then its content.
@@ -108,7 +125,7 @@ The new-session dialog picks Claude or Antigravity for a project, and a director
 - **History:** a stopped Antigravity project shows no chat until Continue replays the conversation.
 - **`/clear`:** a message that is exactly `/clear` closes the conversation and starts a new one in the same process.
 - **Plans:** a plan `agy` writes in Plan mode becomes the plan card. Approving it returns to the previous mode and tells `agy` to proceed.
-- **MCP servers:** the project's `.mcp.json` servers go to `agy` with each session, and `agy` reads no other project MCP file.
+- **MCP servers:** the project's `.mcp.json` servers and the ones picked for it go to `agy` with each session, and `agy` reads no other project MCP file.
 - **MCP transports:** `agy` takes stdio and `http` servers, so claudex leaves out any other `.mcp.json` entry, including the legacy `sse`.
 - **Images:** pasted and dropped images go inline.
 - **Usage limits:** the session rail shows the Gemini 5-hour and weekly limits from `agy usage --json`. claudex reads them when a session starts and after a turn ends, at most once every 10 minutes. A turn that ends on a refusal or a `QUOTA_EXHAUSTED` error marks the quota exhausted at once.

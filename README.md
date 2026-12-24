@@ -19,6 +19,7 @@ claudex has its own sign-in. A signed-in browser gets a login shell as the user 
 - **First start** logs a one-time setup token. The first visit asks for it, a username, and a password.
 - **Two-factor** with an authenticator app is optional, under Settings > General.
 - **The session cookie** is `Secure`, so a browser signs in on `http://localhost`, `http://127.0.0.1`, or HTTPS, and not on a plain-HTTP LAN address.
+- **MCP sign-ins** are stored unencrypted in `~/.config/claudex/mcp-servers.json`, readable only by your user.
 - **Remote access** goes through an HTTPS reverse proxy such as Caddy, since claudex binds to `127.0.0.1` by default.
 
 ## Features
@@ -30,6 +31,7 @@ Built to run Claude Code work from one page:
 - One set of settings defaults across accounts
 - Rendered chats beside the project's files
 - Antigravity chats through `agy acp`, beside Claude
+- MCP servers added and signed in to from the browser, shared by Claude and Antigravity
 - Every folder under the root as a project, with restarts that continue the conversation
 
 And kept deliberately small:
@@ -131,7 +133,7 @@ claudex -root ~/code  # http://127.0.0.1:8080
 - **Antigravity chats** run `agy acp`, picked in the new-session dialog.
 - **New session** picks a directory, Claude or Antigravity, an account, the model, and permissions.
 - **Apply presets** and **Clean** sit on the project page.
-- **Settings** manages the account defaults and preset repositories.
+- **Settings** manages the account defaults, preset repositories, and MCP servers.
 
 Flags and the rest of the web UI are in [docs/serve.md](docs/serve.md).
 
