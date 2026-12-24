@@ -15,11 +15,14 @@ views.dashboard = {
         });
         this.onLive = () => this.paint();
         document.addEventListener('live-summary', this.onLive);
+        this.resized = new ResizeObserver(() => this.fitTables());
+        document.fonts.ready.then(() => this.fitTables());
         this.update();
     },
 
     unmount() {
         document.removeEventListener('live-summary', this.onLive);
+        this.resized.disconnect();
         this.root = null;
     },
 
@@ -83,19 +86,20 @@ views.dashboard = {
             });
             return;
         }
-        const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 3xl:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))]';
         body.className = 'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_20rem] lg:grid-cols-[minmax(0,1fr)_24rem] 3xl:grid-cols-[minmax(0,1fr)_40rem]';
         body.innerHTML = `
             <section data-region="active" class="flex min-h-0 flex-col">
-                <header class="flex items-center gap-3 pb-3 pl-1">
-                    <h2 class="flex-1 font-display text-[16px] font-medium text-text">Active sessions</h2>
-                    ${ui.button('New session', { icon: 'plus', variant: 'primary', size: 'sm', action: 'new-session' })}
-                </header>
-                <div data-scroll="lane" class="-mr-3.5 min-h-0 flex-1 overflow-y-auto rounded-3xl md:mr-0">
-                    <ul data-list="active" class="${grid}"></ul>
-                    <section data-sched hidden>
-                        <h2 class="pt-6 pb-3 pl-1 font-display text-[16px] font-medium text-text">Schedules</h2>
-                        <ul data-list="scheduled" class="${grid}"></ul>
+                <div data-scroll="lane" class="-mr-3 flex min-h-0 sm:-mr-3.5 flex-1 flex-col gap-4 overflow-y-auto">
+                    <section data-panel="active" class="flex shrink-0 flex-col rounded-3xl bg-mantle p-3 md:p-4">
+                        <header class="flex items-center gap-3 px-1 pb-3">
+                            <h2 class="flex-1 font-display text-[16px] font-medium text-text">Active sessions</h2>
+                            ${ui.button('New session', { icon: 'plus', variant: 'primary', size: 'sm', action: 'new-session' })}
+                        </header>
+                        <div data-list="active" class="min-w-0 flex-1 overflow-x-clip"></div>
+                    </section>
+                    <section data-panel="scheduled" hidden class="shrink-0 rounded-3xl bg-mantle p-3 md:p-4">
+                        <h2 class="px-1 pb-3 font-display text-[16px] font-medium text-text">Schedules</h2>
+                        <div data-list="scheduled" class="min-w-0 overflow-x-clip"></div>
                     </section>
                 </div>
             </section>
@@ -118,6 +122,8 @@ views.dashboard = {
             ui.icons(body.querySelector('[data-list="inactive"]'));
         });
         this.applyTab();
+        this.resized.disconnect();
+        this.resized.observe(body.querySelector('[data-region="active"]'));
     },
 
     setTab(tab) {
@@ -126,6 +132,7 @@ views.dashboard = {
         this.local.tab = tab;
         this.applyTab();
         regions.forEach((r) => { if (r.offsetParent) r.scrollTop = Number(r.closest('[data-region]').dataset.top || 0); });
+        this.fitTables();
     },
 
     applyTab() {
@@ -135,60 +142,106 @@ views.dashboard = {
     },
 
     renderActive() {
-        const list = this.root.querySelector('[data-list="active"]');
-        const sched = this.root.querySelector('[data-sched]');
         const running = store.state.projects.filter((p) => p.active).sort((a, b) => a.name.localeCompare(b.name));
         const scheduled = running.filter((p) => live.summary[p.name]?.scheduled);
         const active = running.filter((p) => !scheduled.includes(p));
-        sched.hidden = !scheduled.length;
-        sched.querySelector('ul').innerHTML = scheduled.map((p) => this.card(p)).join('');
         const alone = !running.length;
-        list.classList.toggle('h-full', alone);
-        if (!active.length) {
-            const idle = store.state.projects.length - running.length;
-            list.innerHTML = `<li class="col-span-full ${alone ? 'h-full' : ''} rounded-3xl bg-mantle">${ui.empty({
-                icon: 'moon',
-                title: 'No active sessions',
-                hint: idle ? `${fmt.plural(idle, 'project')} ${idle === 1 ? 'is' : 'are'} idle. Start a session from Inactive, or start something new.` : 'Start something new.',
-                action: ui.button('New session', { icon: 'plus', action: 'new-session' }),
-                fill: alone,
-            })}</li>`;
-            return;
-        }
-        list.innerHTML = active.map((p) => this.card(p)).join('');
+        const idle = store.state.projects.length - running.length;
+        const panel = this.root.querySelector('[data-panel="active"]');
+        panel.classList.toggle('flex-1', alone);
+        this.root.querySelector('[data-panel="scheduled"]').hidden = !scheduled.length;
+        this.draw('active', active.length ? this.table(active) : ui.empty({
+            icon: 'moon',
+            title: 'No active sessions',
+            hint: idle ? `${fmt.plural(idle, 'project')} ${idle === 1 ? 'is' : 'are'} idle. Start a session from Inactive, or start something new.` : 'Start something new.',
+            fill: alone,
+        }));
+        this.draw('scheduled', scheduled.length ? this.table(scheduled, true) : '');
     },
 
-    card(p) {
+    draw(name, html) {
+        const host = this.root.querySelector(`[data-list="${name}"]`);
+        if (host._html === html) return;
+        host._html = html;
+        host.innerHTML = html;
+        ui.icons(host);
+        this.fitTables();
+    },
+
+    table(rows, scheduled = false) {
+        const mcp = rows.some((p) => p.mcp.length);
+        const th = 'px-3 pb-2 text-left text-[11px] font-medium uppercase tracking-wider whitespace-nowrap text-overlay1';
+        const head = (label, cls = '') => `<th class="${th} group-data-stack/t:hidden ${cls}">${label}</th>`;
+        return `<table class="group/t w-full border-separate border-spacing-0 text-sm">
+            <thead class="group-data-stack/t:sr-only"><tr>
+                <th class="${th}">Project</th>
+                ${head('Status')}
+                ${scheduled ? `${head('Schedule')}${head('Next run')}` : ''}
+                ${mcp ? head('MCP servers') : ''}
+                ${head('Path', 'group-data-pathless/t:hidden')}
+                <th class="w-px"><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody>${rows.map((p) => this.tableRow(p, { scheduled, mcp })).join('')}</tbody>
+        </table>`;
+    },
+
+    tableRow(p, { scheduled, mcp }) {
         const busy = this.local.busy.get(p.name);
         const name = ui.esc(p.name);
         const run = live.summary[p.name];
-        const meta = [
-            run?.scheduled && { icon: run.hours ? 'clock' : 'repeat', label: 'Schedule', value: ui.esc(views.schedule.cadence(run)) },
-            run?.scheduled && { icon: 'calendar-clock', label: 'Next run', value: run.nextAt ? ui.esc(fmt.when(run.nextAt)) : 'Now' },
-            p.mcp.length && { icon: 'plug', label: 'MCP servers', value: `${p.mcp.length} <span class="text-overlay1">${ui.esc(p.mcp.join(', '))}</span>` },
-        ].filter(Boolean);
-        return `<li>
-            <article data-action="dash-open" data-name="${name}" class="flex h-full cursor-pointer flex-col gap-3 rounded-3xl bg-mantle p-4 transition-colors hover:bg-base ${busy ? 'opacity-70' : ''}">
-                <header class="flex items-center gap-3">
-                    ${agent.mark(p, { size: 'tile' })}
-                    <div class="min-w-0 flex-1">
-                        <h3 class="font-display leading-snug font-medium wrap-anywhere text-text"><a href="#/project/${encodeURIComponent(p.name)}" class="${ui.cls.focus}">${name}</a></h3>
-                        <p class="truncate font-mono text-xs text-overlay1" data-tip="${ui.esc(p.dir)}" data-tip-truncate>${ui.esc(p.dir)}</p>
-                    </div>
-                    ${run ? `<span class="flex shrink-0 flex-col items-end gap-1">${live.stateChip(run.state)}${run.pending ? ui.chip(`${run.pending} pending`, { tone: 'yellow', icon: 'shield-question' }) : ''}</span>` : ''}
-                </header>
-                ${meta.length ? `<dl class="grid grid-cols-2 gap-x-4 gap-y-3">
-                    ${meta.map((m) => `<div class="min-w-0">
-                        <dt class="flex items-center gap-1.5 text-xs text-overlay1"><i data-icon="${m.icon}" class="size-3.5"></i>${m.label}</dt>
-                        <dd class="mt-0.5 truncate text-sm text-subtext1">${m.value}</dd>
-                    </div>`).join('')}
-                </dl>` : ''}
-                <footer class="mt-auto flex items-center gap-2">
-                    ${ui.button(busy === 'restart' ? 'Restarting' : 'Restart', { icon: busy === 'restart' ? 'loader-circle' : 'rotate-cw', spin: busy === 'restart', size: 'sm', action: 'dash-restart', disabled: !!busy, attrs: `data-name="${name}"` })}
-                    ${ui.button(busy === 'stop' ? 'Stopping' : 'Stop', { icon: busy === 'stop' ? 'loader-circle' : 'square', spin: busy === 'stop', size: 'sm', variant: 'danger', action: 'dash-stop', disabled: !!busy, attrs: `data-name="${name}"` })}
-                </footer>
-            </article>
-        </li>`;
+        const cadence = scheduled ? ui.esc(views.schedule.cadence(run)) : '';
+        const next = scheduled ? (run.nextAt ? ui.esc(fmt.when(run.nextAt)) : 'Now') : '';
+        const servers = ui.esc(p.mcp.join(', '));
+        const status = `${run ? live.stateChip(run.state) : ''}${run?.pending ? `<span data-tip="${fmt.plural(run.pending, 'approval')} pending" class="flex">${ui.count(run.pending, 'yellow')}</span>` : ''}`;
+        const cell = (html, cls = '') => `<td class="px-3 py-1.5 whitespace-nowrap group-data-stack/t:hidden ${cls}">${html}</td>`;
+        const line = (icon, text) => `<span class="mt-0.5 hidden items-start gap-1.5 text-xs wrap-anywhere text-overlay1 group-data-stack/t:flex"><i data-icon="${icon}" class="mt-0.5 size-3 shrink-0"></i>${text}</span>`;
+        const act = (kind, label, doing, icon, variant) => ui.button(busy === kind ? doing : label, { icon: busy === kind ? 'loader-circle' : icon, spin: busy === kind, size: 'sm', variant, collapse: true, action: `dash-${kind}`, disabled: !!busy, attrs: `data-name="${name}" aria-label="${label} ${name}"` });
+        return `<tr data-action="dash-open" data-name="${name}" class="cursor-pointer transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl ${busy ? 'opacity-70' : ''}">
+            <td class="py-1.5 pr-3 pl-1"><span class="flex items-center gap-2">
+                ${agent.mark(p, { size: 'sm', cls: 'text-overlay1' })}
+                <span class="min-w-0">
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><a href="#/project/${encodeURIComponent(p.name)}" class="rounded-lg font-medium whitespace-nowrap text-text group-data-stack/t:whitespace-normal group-data-stack/t:wrap-anywhere ${ui.cls.focus}">${name}</a><span class="hidden items-center gap-1.5 whitespace-nowrap group-data-stack/t:flex">${status}</span></span>
+                    ${scheduled ? line(run.hours ? 'clock' : 'repeat', `${cadence} · ${next}`) : ''}
+                    ${servers ? line('plug', servers) : ''}
+                </span>
+            </span></td>
+            ${cell(`<span class="flex items-center gap-1.5">${status}</span>`)}
+            ${scheduled ? `${cell(cadence, 'text-subtext0')}${cell(next, 'text-subtext0 tabular-nums')}` : ''}
+            ${mcp ? cell(`<span data-mcp="${servers}">${servers}</span>`, 'text-subtext0') : ''}
+            ${cell(`<span data-tip="${ui.esc(p.dir)}" data-tip-truncate class="block max-w-96 truncate">${ui.esc(p.dir)}</span>`, 'font-mono text-xs text-overlay1 group-data-pathless/t:hidden')}
+            <td class="w-px py-1.5 pr-2 pl-3 group-data-stack/t:pl-1"><span class="flex justify-end gap-2 group-data-tight/t:gap-1">${act('restart', 'Restart', 'Restarting', 'rotate-cw')}${act('stop', 'Stop', 'Stopping', 'square', 'danger')}</span></td>
+        </tr>`;
+    },
+
+    fitTables() {
+        this.root?.querySelectorAll('[data-list] > table').forEach((table) => {
+            if (table.checkVisibility()) this.fit(table);
+        });
+    },
+
+    fit(table) {
+        const over = () => table.offsetWidth > table.parentElement.clientWidth;
+        const lists = [...table.querySelectorAll('[data-mcp]')].map((el) => {
+            const names = el.dataset.mcp.split(', ');
+            return { el, names, shown: names.length };
+        });
+        const show = (x, n) => {
+            x.shown = n;
+            const more = x.names.length - n;
+            x.el.textContent = `${x.names.slice(0, n).join(', ')}${more ? ` +${more}` : ''}`;
+            if (more) x.el.dataset.tip = x.names.join(', ');
+            else delete x.el.dataset.tip;
+        };
+        const steps = ['pathless', 'tight'];
+        [...steps, 'stack'].forEach((k) => delete table.dataset[k]);
+        lists.forEach((x) => show(x, x.names.length));
+        for (const k of steps) if (over()) table.dataset[k] = '';
+        while (over()) {
+            const widest = lists.filter((x) => x.shown > 1).sort((a, b) => b.el.offsetWidth - a.el.offsetWidth)[0];
+            if (!widest) break;
+            show(widest, widest.shown - 1);
+        }
+        if (over()) table.dataset.stack = '';
     },
 
     renderInactive() {

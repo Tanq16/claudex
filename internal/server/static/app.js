@@ -528,7 +528,7 @@ const agent = {
     mark(p, { size = 'xs', tone = 'mauve', cls = '', tip = agent.tip(p) } = {}) {
         const n = agent.n(p);
         const s = agent.sizes[size];
-        const num = n ? `<span class="absolute ${s.sup} font-semibold leading-none text-mauve tabular-nums">${n}</span>` : '';
+        const num = n ? `<span class="absolute ${s.sup} font-semibold leading-none tabular-nums">${n}</span>` : '';
         return `<span ${tip ? `data-tip="${ui.esc(tip)}"` : ''} class="relative inline-flex ${s.box} ${size === 'tile' ? ui.tone.chip(tone) : ''} shrink-0 items-center justify-center ${cls}"><i data-icon="${agent.icon(p)}"></i>${num}</span>`;
     },
 };
