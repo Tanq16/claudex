@@ -109,9 +109,11 @@ A repeating task resends one prompt, which can be text, a slash command, or a sk
 
 The Auto-compaction button on a project page compacts the conversation when a turn ends with the context at or above a limit, from 10% to 95%. It is off by default and is saved per project. claudex sends the compaction itself, so it needs no open browser.
 
-- **What it sends:** `/compact`, or a snippet. A text snippet can hold `/compact` with your own instructions, and a sequence sends each of its prompts in turn. A deleted snippet falls back to `/compact`.
+- **What it sends:** a command, `/compact` unless you edit it. You can add your own instructions after it, such as `/compact keep the decisions`.
+- **Snippets:** a snippet you pick is sent in place of the command. A sequence sends each of its prompts in turn. A deleted snippet falls back to `/compact`.
 - **Order:** it runs before queued messages, timed messages, and the next prompt of a running sequence.
 - **Skipped:** a turn that was stopped, failed, or left an approval waiting does not start one. The next turn that ends cleanly does.
+- **Stopped:** a compaction you stop, one that fails, and one cut off by a restart are dropped. A new one starts at the next turn that ends cleanly above the limit.
 - **Still full:** when compacting leaves the context at or above the limit, the chat says so. It does not run again until the context has dropped below the limit and filled back up.
 - **Long turns:** the check happens only when a turn ends, so one long turn can still fill the context.
 - **Scheduled tasks:** a repeating task uses its own context reset instead.

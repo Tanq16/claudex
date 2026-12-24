@@ -16,7 +16,7 @@ func (s *Server) compaction(c *schedule.Compact) *attached.Compaction {
 	}
 	return &attached.Compaction{Threshold: c.Threshold, Prompts: func() []string {
 		if c.Snippet == "" {
-			return []string{schedule.DefaultReset}
+			return []string{c.Command}
 		}
 		list, err := snippets.Load(paths.SnippetsFile(s.config))
 		if err != nil {

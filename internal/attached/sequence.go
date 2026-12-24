@@ -17,7 +17,7 @@ var (
 var cleanEndings = []string{"", "completed", "background_requested"}
 
 func restoredSequences(list []schedule.Sequence) []schedule.Sequence {
-	out := slices.DeleteFunc(slices.Clone(list), schedule.Sequence.Done)
+	out := slices.DeleteFunc(slices.Clone(list), func(q schedule.Sequence) bool { return q.Compact || q.Done() })
 	if len(out) > 0 {
 		out[0].Held = true
 	}
@@ -102,7 +102,10 @@ func (s *Session) sequenceKickLocked() {
 	if q.Done() {
 		return
 	}
-	id, text := q.ID, q.Prompts[q.Sent]
+	id, text, failed := q.ID, q.Prompts[q.Sent], "The prompt sequence paused: "
+	if q.Compact {
+		failed = "Auto-compaction stopped: "
+	}
 	q.Sent++
 	s.laterTurn = true
 	s.background(func() {
@@ -116,10 +119,10 @@ func (s *Session) sequenceKickLocked() {
 		s.laterTurn = false
 		if i := slices.IndexFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.ID == id }); i >= 0 {
 			s.r.snap.Sequences[i].Sent--
-			s.r.snap.Sequences[i].Held = true
+			s.sequenceHoldLocked()
 		}
 		if !errors.Is(err, ErrNotRunning) {
-			s.noticeLocked("warning", "The prompt sequence paused: "+err.Error())
+			s.noticeLocked("warning", failed+err.Error())
 		}
 		s.taskChangedLocked()
 	})
@@ -133,9 +136,12 @@ func (s *Session) sequenceTurnEndedLocked(clean bool) {
 }
 
 func (s *Session) sequenceHoldLocked() bool {
+	total := len(s.r.snap.Sequences)
+	s.r.snap.Sequences = slices.DeleteFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.Compact && !q.Done() })
+	dropped := len(s.r.snap.Sequences) < total
 	i := slices.IndexFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return !q.Done() })
 	if i < 0 || s.r.snap.Sequences[i].Held {
-		return false
+		return dropped
 	}
 	s.r.snap.Sequences[i].Held = true
 	return true

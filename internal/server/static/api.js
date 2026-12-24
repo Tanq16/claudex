@@ -102,7 +102,7 @@ const api = (() => {
         setPermissionMode: (name, mode) => put(`${project(name)}/permission-mode`, { mode }),
         setSchedule: (name, task) => put(`${project(name)}/schedule`, task),
         stopSchedule: (name) => del(`${project(name)}/schedule`),
-        setCompaction: (name, threshold, snippet) => put(`${project(name)}/compaction`, { threshold, snippet }),
+        setCompaction: (name, compaction) => put(`${project(name)}/compaction`, compaction),
         stopCompaction: (name) => del(`${project(name)}/compaction`),
         sendLater: (name, text, at) => post(`${project(name)}/later`, { text, at }),
         sendLaterNow: (name, id) => post(`${project(name)}/later/${enc(id)}/send`),
