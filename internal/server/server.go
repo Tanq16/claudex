@@ -27,6 +27,7 @@ import (
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/images"
+	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/respond"
 	"github.com/tanq16/claudex/internal/state"
@@ -60,11 +61,13 @@ type Server struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	lock           *os.File
+	ln             net.Listener
 	config         string
 	root           string
 	defaultAccount string
 	host           *attached.Host
 	images         *images.Store
+	mcp            *mcp.Gateway
 	assets         map[string]func() (*asset, error)
 	mu             sync.Mutex
 	mux            *http.ServeMux
@@ -132,6 +135,12 @@ func (s *Server) Setup() error {
 
 	if s.images, err = images.New(paths.ImagesDir(s.config), "/api/images/"); err != nil {
 		return fmt.Errorf("creating the image store: %w", err)
+	}
+	if s.mcp, err = mcp.NewGateway(paths.MCPServersFile(s.config), s.cfg.Version); err != nil {
+		return err
+	}
+	if s.ln, err = net.Listen("tcp", s.cfg.Listen); err != nil {
+		return err
 	}
 	s.host = attached.NewHost(s.ctx, s.images, logAttached)
 	if err := s.resumeAttached(); err != nil {
@@ -231,6 +240,14 @@ func (s *Server) Setup() error {
 	s.route("POST /api/presets/remote", auth.Account, s.api(s.handleAddRemotePreset))
 	s.route("POST /api/presets/remote/update", auth.Account, s.api(s.handleUpdateRemotePreset))
 	s.route("POST /api/presets/remote/remove", auth.Account, s.api(s.handleRemoveRemotePreset))
+	s.route("/mcp/{name}", auth.Public, s.handleMCPRelay)
+	s.route("GET /api/mcp/servers", auth.Account, s.api(s.handleMCPServers))
+	s.route("POST /api/mcp/servers", auth.Account, s.api(s.handleAddMCPServer))
+	s.route("PUT /api/mcp/servers/{name}", auth.Account, s.api(s.handleUpdateMCPServer))
+	s.route("DELETE /api/mcp/servers/{name}", auth.Account, s.api(s.handleRemoveMCPServer))
+	s.route("POST /api/mcp/servers/{name}/sign-in", auth.Account, s.api(s.handleStartMCPSignIn))
+	s.route("POST /api/mcp/servers/{name}/sign-out", auth.Account, s.api(s.handleMCPSignOut))
+	s.route("POST /api/mcp/sign-in", auth.Account, s.api(s.handleFinishMCPSignIn))
 	s.route("GET /api/snippets", auth.Account, s.api(s.handleSnippets))
 	s.route("POST /api/snippets", auth.Account, s.api(s.handleAddSnippet))
 	s.route("PUT /api/snippets/{id}", auth.Account, s.api(s.handleUpdateSnippet))
@@ -261,19 +278,14 @@ func (s *Server) lockConfig() error {
 }
 
 func (s *Server) Run() (string, error) {
-	ln, err := net.Listen("tcp", s.cfg.Listen)
-	if err != nil {
-		s.shutdown()
-		return "", err
-	}
-	slog.Info("listening", "addr", ln.Addr().String(), "root", s.root)
+	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
 	srv := &http.Server{
 		Handler:           withHeaders(http.NewCrossOriginProtection().Handler(s.mux)),
 		BaseContext:       func(net.Listener) context.Context { return s.ctx },
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
+	go func() { errc <- srv.Serve(s.ln) }()
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)

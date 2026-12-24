@@ -37,11 +37,12 @@ func ProjectNames(dir string) []string {
 	return slices.Sorted(maps.Keys(servers))
 }
 
-func ACPServers(dir string) ([]any, error) {
+func ACPServers(dir string, picked map[string]jsontext.Value) ([]any, error) {
 	servers, err := ProjectServers(dir)
 	if err != nil {
 		return nil, err
 	}
+	maps.Copy(servers, picked)
 	out := []any{}
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		var c struct {

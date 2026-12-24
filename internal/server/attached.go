@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/convo"
+	"github.com/tanq16/claudex/internal/fsutil"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/respond"
@@ -46,6 +48,9 @@ func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bo
 		}
 		cfg.Env = accounts.Env(p.Account, s.defaultAccount)
 		cfg.Args = session.SharedArgs(p.Connectors)
+		if slices.ContainsFunc(p.MCP, s.mcp.Has) {
+			cfg.Args = append(cfg.Args, "--mcp-config", paths.MCPSessionFile(s.config, name))
+		}
 	}
 	if p.Attached != nil {
 		cfg.Model, cfg.Effort, cfg.PermissionMode = p.Attached.Model, p.Attached.Effort, p.Attached.PermissionMode
@@ -56,8 +61,20 @@ func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bo
 
 func (s *Server) startAttached(name, dir string, p state.Project, continueLast bool) error {
 	cfg := s.launchConfig(name, dir, p, continueLast)
+	picked, err := s.mcp.Grant(name, s.localURL(), p.MCP)
+	if err != nil {
+		return err
+	}
+	sessionFile := paths.MCPSessionFile(s.config, name)
+	if !cfg.Antigravity && len(picked) > 0 {
+		if err := fsutil.WriteJSON(sessionFile, map[string]any{"mcpServers": picked}); err != nil {
+			return err
+		}
+	} else if err := os.Remove(sessionFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	if cfg.Antigravity {
-		servers, err := mcp.ACPServers(dir)
+		servers, err := mcp.ACPServers(dir, picked)
 		if err != nil {
 			return fail(http.StatusConflict, "%v", err)
 		}
