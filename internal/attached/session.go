@@ -82,6 +82,7 @@ type Config struct {
 	Schedule       *schedule.Task
 	Later          []schedule.Later
 	Sequences      []schedule.Sequence
+	Compaction     *Compaction
 }
 
 type Settings struct {
@@ -138,6 +139,9 @@ type Session struct {
 	laterGen     uint64
 	laterSending string
 	laterTurn    bool
+
+	compact      *Compaction
+	compactStuck bool
 }
 
 func spawn(h *Host, cfg Config) (*Session, error) {
@@ -161,6 +165,7 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 		version:   1,
 		subs:      map[*Subscription]struct{}{},
 		waiting:   map[string]chan reply{},
+		compact:   cfg.Compaction,
 	}
 	s.r = reduced{
 		snap: Snapshot{
@@ -427,6 +432,9 @@ func (s *Session) ingestLocked(kind string, line []byte) change {
 	switch {
 	case kind == "result":
 		s.ending++
+		if s.compact != nil {
+			s.r.snap.Settling, c.snapshot = true, true
+		}
 	case open && !s.r.snap.Turn:
 		s.laterTurn = false
 		s.sequenceHoldLocked()

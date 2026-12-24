@@ -214,7 +214,7 @@ func (h *Host) Summary() map[string]Summary {
 	out := map[string]Summary{}
 	for name, s := range h.list() {
 		s.mu.Lock()
-		sum := Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Sequencing: s.sequencingLocked()}
+		sum := Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Sequencing: s.sequencingLocked() || s.r.snap.Settling}
 		if t := s.r.snap.Schedule; t != nil {
 			sum.Scheduled, sum.Every, sum.Hours, sum.NextAt = true, t.Every, t.Hours, t.NextAt
 		}

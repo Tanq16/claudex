@@ -22,7 +22,7 @@ FONTTOOLS_VERSION   := 4.69.1
 BROTLI_VERSION      := 1.2.1
 
 ICONS := activity alarm-clock alarm-clock-off archive arrow-down arrow-left arrow-right arrow-up arrow-up-right \
-  bell bell-ring book-marked book-open bot braces brain brush-cleaning cable calendar calendar-clock \
+  bell bell-ring book-marked book-open bot braces brain brush-cleaning cable calendar calendar-clock carets-to-axis-horizontal \
   check check-check chevron-down chevron-left chevron-right chevron-up chevrons-down-up chevrons-up-down circle \
   circle-alert circle-check circle-dashed circle-dot circle-help circle-minus circle-stop circle-x clipboard-check clipboard-copy \
   clock cloud-download cloud-off cloud-upload code command copy corner-down-right download ellipsis eraser \

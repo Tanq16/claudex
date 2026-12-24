@@ -41,6 +41,7 @@ type Exit struct {
 type Snapshot struct {
 	State          string              `json:"state"`
 	Turn           bool                `json:"turn"`
+	Settling       bool                `json:"settling,omitzero"`
 	Status         string              `json:"status,omitzero"`
 	SessionID      string              `json:"sessionId,omitzero"`
 	Model          string              `json:"model,omitzero"`

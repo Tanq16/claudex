@@ -569,7 +569,7 @@ func (s *Session) acpTurn(text string, blocks []any) {
 	s.acpWithdrawPlanLocked()
 	s.acpBeginLocked()
 	compactFrom := int64(-1)
-	if strings.TrimSpace(text) == compactCommand && s.r.snap.Context != nil {
+	if words := strings.Fields(text); len(words) > 0 && words[0] == compactCommand && s.r.snap.Context != nil {
 		compactFrom = s.r.snap.Context.TotalTokens
 	}
 	sid := a.sessionID

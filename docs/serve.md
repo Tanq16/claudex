@@ -36,7 +36,7 @@ A project shows as active while its session runs, and a restart continues the co
 
 Every folder under the root that does not start with a dot is a project. `state.json` keeps each project's launch settings from its first launch on.
 
-The new-session dialog starts from an existing directory under the root, a new empty one, or a clone from `gh`. A new empty directory starts as a git repository on `main` unless its Initialize git switch is off. It picks Claude or Antigravity, the account, the model, effort, and permission mode, and whether to continue the last conversation, then launches. Launching never touches the project's AI files.
+The new-session dialog starts from an existing directory under the root, a new empty one, or a clone from `gh`. A new empty directory starts as a git repository on `main` unless its Initialize git switch is off. It picks Claude or Antigravity, the account, the model, effort, and permission mode, the MCP servers, and whether to continue the last conversation, then launches. Launching never touches the project's AI files.
 
 A project's account is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
 
@@ -50,7 +50,7 @@ The session rail's agent mark opens the session details: status, start time, las
 
 ## MCP servers
 
-Settings > MCP lists the MCP servers claudex manages. The Connectors button on a project page picks which of them that project uses, and turns claude.ai connectors on or off for a Claude project. Saving restarts a running session and continues its conversation. Claude and Antigravity both get the picked servers, beside the project's own `.mcp.json`. When both name the same server, Antigravity gets claudex's.
+Settings > MCP lists the MCP servers claudex manages. The new-session dialog picks which of them the project uses, starting from its last picks. The Connectors button on a project page changes the picks later, and turns claude.ai connectors on or off for a Claude project. Saving there restarts a running session and continues its conversation. Claude and Antigravity both get the picked servers, beside the project's own `.mcp.json`. When both name the same server, Antigravity gets claudex's.
 
 - **Local command:** the agent starts the command itself, so there is no sign-in.
 - **Remote:** claudex signs in, keeps the token, and forwards the agent's requests. The agent gets a claudex address, `http://127.0.0.1:8080/mcp/<name>`, and a key that stops working when its session ends. It never sees the token.
@@ -104,6 +104,19 @@ A repeating task resends one prompt, which can be text, a slash command, or a sk
 - **Interrupting:** Stop on a turn ends only that turn, and the task sends again at its next run.
 - **Restarts:** a task survives a session restart and a claudex restart. A Repeat task sends again one interval after the session is back, and an Every N hours task at its next hour.
 - **Ending:** a Repeat task ends at its run cap. Any task ends on Stop scheduled task, and when a turn ends because the context is full or a send fails. An Antigravity task also ends when its quota runs out and when one prompt is larger than the model's context window. The chat says why it ended.
+
+## Auto-compaction
+
+The Auto-compaction button on a project page compacts the conversation when a turn ends with the context at or above a limit, from 10% to 95%. It is off by default. Its settings are saved per project and kept while it is off. claudex sends the compaction itself, so it needs no open browser.
+
+- **What it sends:** a command, `/compact` unless you edit it. You can add your own instructions after it, such as `/compact keep the decisions`.
+- **Snippets:** a snippet you pick is sent in place of the command. A sequence sends each of its prompts in turn. A deleted snippet falls back to `/compact`.
+- **Order:** it runs before queued messages, timed messages, and the next prompt of a running sequence.
+- **Skipped:** a turn that was stopped, failed, or left an approval waiting does not start one. The next turn that ends cleanly does.
+- **Stopped:** a compaction you stop, one that fails, and one cut off by a restart are dropped. A new one starts at the next turn that ends cleanly above the limit.
+- **Still full:** when compacting leaves the context at or above the limit, the chat says so. It does not run again until the context has dropped below the limit and filled back up.
+- **Long turns:** the check happens only when a turn ends, so one long turn can still fill the context.
+- **Scheduled tasks:** a repeating task uses its own context reset instead.
 
 ## Terminal
 

@@ -205,6 +205,8 @@ func (s *Server) Setup() error {
 	s.route("PUT /api/projects/{name}/permission-mode", auth.Account, s.api(s.handlePermissionMode))
 	s.route("PUT /api/projects/{name}/schedule", auth.Account, s.api(s.handleSetSchedule))
 	s.route("DELETE /api/projects/{name}/schedule", auth.Account, s.api(s.handleStopSchedule))
+	s.route("PUT /api/projects/{name}/compaction", auth.Account, s.api(s.handleSetCompact))
+	s.route("DELETE /api/projects/{name}/compaction", auth.Account, s.api(s.handleStopCompact))
 	s.route("POST /api/projects/{name}/later", auth.Account, s.api(s.handleAddLater))
 	s.route("POST /api/projects/{name}/later/{id}/send", auth.Account, s.api(s.handleWaiting((*attached.Session).SendLaterNow)))
 	s.route("DELETE /api/projects/{name}/later/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveLater)))

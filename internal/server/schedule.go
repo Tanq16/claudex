@@ -37,16 +37,20 @@ func (s *Server) changeAttached(name string, change func(sess *attached.Session,
 	})
 }
 
+func invalidTask(err error) error {
+	if fe, ok := errors.AsType[*schedule.FieldError](err); ok {
+		return failField(http.StatusBadRequest, fe.Field, "%v", err)
+	}
+	return fail(http.StatusBadRequest, "%v", err)
+}
+
 func (s *Server) handleSetSchedule(r *http.Request) (any, error) {
 	var t schedule.Task
 	if err := decode(r, &t); err != nil {
 		return nil, err
 	}
 	if err := t.Normalize(); err != nil {
-		if fe, ok := errors.AsType[*schedule.FieldError](err); ok {
-			return nil, failField(http.StatusBadRequest, fe.Field, "%v", err)
-		}
-		return nil, fail(http.StatusBadRequest, "%v", err)
+		return nil, invalidTask(err)
 	}
 	var out *schedule.Task
 	err := s.changeAttached(r.PathValue("name"), func(sess *attached.Session, save attached.Save) (err error) {

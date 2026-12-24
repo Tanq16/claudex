@@ -70,7 +70,12 @@ func (t *Task) Normalize() error {
 		return invalid("every", errors.New("the interval must be at least 1 minute"))
 	case t.Hours == 0 && (t.MaxRuns < 1 || t.MaxRuns > maxRunsCap):
 		return invalid("maxRuns", fmt.Errorf("the run cap must be between 1 and %d", maxRunsCap))
-	case t.Threshold < 10 || t.Threshold > 95:
+	}
+	return checkThreshold(t.Threshold)
+}
+
+func checkThreshold(n int) error {
+	if n < 10 || n > 95 {
 		return invalid("threshold", errors.New("the context threshold must be between 10% and 95%"))
 	}
 	return nil

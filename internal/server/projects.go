@@ -18,6 +18,7 @@ import (
 	"github.com/tanq16/claudex/internal/convo"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
+	"github.com/tanq16/claudex/internal/schedule"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
 )
@@ -28,17 +29,18 @@ var (
 )
 
 type projectView struct {
-	Dir        string   `json:"dir"`
-	Name       string   `json:"name"`
-	Agent      string   `json:"agent"`
-	Account    string   `json:"account"`
-	Active     bool     `json:"active"`
-	StartedAt  *int64   `json:"startedAt"`
-	LastActive *int64   `json:"lastActive"`
-	MCP        []string `json:"mcp"`
-	MCPPicked  []string `json:"mcpPicked"`
-	Connectors bool     `json:"connectors"`
-	Cleanable  bool     `json:"cleanable"`
+	Dir        string            `json:"dir"`
+	Name       string            `json:"name"`
+	Agent      string            `json:"agent"`
+	Account    string            `json:"account"`
+	Active     bool              `json:"active"`
+	StartedAt  *int64            `json:"startedAt"`
+	LastActive *int64            `json:"lastActive"`
+	MCP        []string          `json:"mcp"`
+	MCPPicked  []string          `json:"mcpPicked"`
+	Connectors bool              `json:"connectors"`
+	Cleanable  bool              `json:"cleanable"`
+	Compact    *schedule.Compact `json:"compact"`
 }
 
 func millis(t time.Time) *int64 {
@@ -94,6 +96,7 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 			MCPPicked:  picked,
 			Connectors: p.Connectors,
 			Cleanable:  workspace.Applied(dir),
+			Compact:    p.Compact,
 		}
 		if active {
 			v.StartedAt = millis(run.StartedAt)
@@ -136,17 +139,18 @@ func fileExists(path string) bool {
 }
 
 type startRequest struct {
-	Name           string `json:"name"`
-	Agent          string `json:"agent"`
-	Source         string `json:"source"`
-	Continue       bool   `json:"continue"`
-	Model          string `json:"model"`
-	Effort         string `json:"effort"`
-	PermissionMode string `json:"permissionMode"`
-	Account        string `json:"account"`
-	Connectors     bool   `json:"connectors"`
-	Repo           string `json:"repo"`
-	InitGit        bool   `json:"initGit"`
+	Name           string   `json:"name"`
+	Agent          string   `json:"agent"`
+	Source         string   `json:"source"`
+	Continue       bool     `json:"continue"`
+	Model          string   `json:"model"`
+	Effort         string   `json:"effort"`
+	PermissionMode string   `json:"permissionMode"`
+	Account        string   `json:"account"`
+	Connectors     bool     `json:"connectors"`
+	Servers        []string `json:"servers"`
+	Repo           string   `json:"repo"`
+	InitGit        bool     `json:"initGit"`
 }
 
 func (s *Server) readStart(r *http.Request) (req startRequest, agent, dir, account string, err error) {
@@ -158,6 +162,9 @@ func (s *Server) readStart(r *http.Request) (req startRequest, agent, dir, accou
 	}
 	if agent == state.AgentAntigravity {
 		req.Connectors = false
+	}
+	if req.Servers, err = s.pickedServers(req.Servers); err != nil {
+		return
 	}
 	if dir, err = s.dirOf(req.Name); err != nil {
 		return
@@ -171,10 +178,14 @@ func launchProject(req startRequest, agent, account string, previous state.Proje
 	if previous.Attached != nil && previous.Agent == agent {
 		last = *previous.Attached
 	}
+	servers := previous.MCP
+	if req.Servers != nil {
+		servers = req.Servers
+	}
 	return state.Project{
 		Account:    account,
 		Connectors: req.Connectors,
-		MCP:        previous.MCP,
+		MCP:        servers,
 		LastActive: time.Now().UnixMilli(),
 		Agent:      agent,
 		Attached: &state.Attached{
@@ -185,6 +196,7 @@ func launchProject(req startRequest, agent, account string, previous state.Proje
 		Schedule:  previous.Schedule,
 		Later:     previous.Later,
 		Sequences: previous.Sequences,
+		Compact:   previous.Compact,
 	}
 }
 
@@ -369,6 +381,16 @@ func (s *Server) restartProject(name string, change func(*state.Project)) error 
 	return s.startAttached(name, dir, p, true)
 }
 
+func (s *Server) pickedServers(names []string) ([]string, error) {
+	for _, name := range names {
+		if !s.mcp.Has(name) {
+			return nil, fail(http.StatusBadRequest, "no MCP server named %s", name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names), nil
+}
+
 func (s *Server) handleSetConnectors(r *http.Request) (any, error) {
 	var req struct {
 		Connectors bool     `json:"connectors"`
@@ -377,15 +399,12 @@ func (s *Server) handleSetConnectors(r *http.Request) (any, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	for _, server := range req.Servers {
-		if !s.mcp.Has(server) {
-			return nil, fail(http.StatusBadRequest, "no MCP server named %s", server)
-		}
+	servers, err := s.pickedServers(req.Servers)
+	if err != nil {
+		return nil, err
 	}
-	slices.Sort(req.Servers)
-	req.Servers = slices.Compact(req.Servers)
 	name := r.PathValue("name")
-	running, err := s.storeConnectors(name, req.Connectors, req.Servers)
+	running, err := s.storeConnectors(name, req.Connectors, servers)
 	if err != nil {
 		return nil, err
 	}
