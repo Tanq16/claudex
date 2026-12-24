@@ -406,7 +406,7 @@ func (g *Gateway) Send(ctx context.Context, name, method string, header http.Hea
 		return nil, &RefusedError{name + " refused the Authorization header set for it in claudex under Settings > MCP"}
 	case resp.StatusCode == http.StatusUnauthorized:
 		resp.Body.Close()
-		g.markOAuth(name)
+		g.markSignedOut(name, access)
 		return nil, signInNeeded(name)
 	case resp.StatusCode/100 == 3:
 		resp.Body.Close()
@@ -419,13 +419,15 @@ func signInNeeded(name string) error {
 	return &RefusedError{fmt.Sprintf("sign in to %s in claudex under Settings > MCP, then try again", name)}
 }
 
-func (g *Gateway) markOAuth(name string) {
+func (g *Gateway) markSignedOut(name, rejected string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if r, ok := g.servers[name]; ok && !r.OAuth {
-		r.OAuth = true
-		g.keepLocked(name, r)
+	r, ok := g.servers[name]
+	if !ok || r.Token == nil && r.OAuth || r.Token != nil && r.Token.Access != rejected {
+		return
 	}
+	r.OAuth, r.Token = true, nil
+	g.keepLocked(name, r)
 }
 
 func (g *Gateway) keepLocked(name string, r record) {

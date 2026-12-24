@@ -33,6 +33,7 @@ var (
 	metadataParam = regexp.MustCompile(`(?i)\bresource_metadata="?([^",\s]+)`)
 	scopeParam    = regexp.MustCompile(`(?i)\bscope="([^"]+)"`)
 	errorCode     = regexp.MustCompile(`^[a-z_]{1,64}$`)
+	deadSignIn    = []string{"invalid_grant", "invalid_client", "unauthorized_client"}
 )
 
 type client struct {
@@ -485,7 +486,7 @@ func (g *Gateway) access(ctx context.Context, name, rejected string) (string, er
 	if old.Refresh != "" {
 		var err error
 		next, err = g.requestToken(context.WithoutCancel(ctx), name, old.client, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old.Refresh}})
-		if refusal, refused := errors.AsType[*oauthError](err); err != nil && !(refused && refusal.code == "invalid_grant") {
+		if refusal, refused := errors.AsType[*oauthError](err); err != nil && !(refused && slices.Contains(deadSignIn, refusal.code)) {
 			if usable {
 				return old.Access, nil
 			}
