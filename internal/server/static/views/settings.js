@@ -473,8 +473,7 @@ views.settings = (() => {
                 ${err ? `<span role="alert" class="mt-1 flex items-start gap-1.5 text-xs text-red">${icon('circle-alert', 'size-3.5 mt-px')}<span class="min-w-0 wrap-anywhere">${esc(err)}</span></span>` : ''}
             </td>
             <td class="px-3 py-1.5 font-mono text-xs text-overlay1 max-lg:hidden"><span class="block min-w-56 wrap-anywhere">${esc(source)}</span></td>
-            <td class="px-3 py-1.5 font-mono text-xs text-subtext0 tabular-nums max-md:hidden">${p.skills}</td>
-            <td class="px-3 py-1.5 max-md:hidden">${p.rules ? `<span data-tip="Has AGENTS.partial.md" class="-ml-0.5 inline-flex align-middle text-green">${icon('check', 'size-4')}</span>` : ''}</td>
+            <td class="px-3 py-1.5 text-xs whitespace-nowrap text-subtext0 max-md:hidden">${fmt.holds(p)}</td>
             <td class="px-3 py-1.5 text-xs whitespace-nowrap text-overlay1 max-md:hidden">${updated}</td>
             <td class="w-px py-1.5 pr-2"><span class="flex justify-end gap-1">
                 ${ui.iconButton(updating ? 'loader-circle' : 'refresh-cw', { tip: 'Update', size: 'sm', action: 'settings-preset-update', spin: updating, disabled: held, attrs })}
@@ -492,8 +491,7 @@ views.settings = (() => {
                 <th><span class="sr-only">Pinned</span></th>
                 <th class="${th}">Preset</th>
                 <th class="${th} max-lg:hidden">Source</th>
-                <th class="${th} max-md:hidden">Skills</th>
-                <th class="${th} max-md:hidden">Rules</th>
+                <th class="${th} max-md:hidden">Artifacts</th>
                 <th class="${th} max-md:hidden">Updated</th>
                 <th><span class="sr-only">Actions</span></th>
             </tr></thead>
