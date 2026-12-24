@@ -26,7 +26,8 @@ views.mcp = (() => {
 
     const load = async () => {
         try {
-            take(await api.mcpServers());
+            const next = await api.mcpServers();
+            if (JSON.stringify(next) !== JSON.stringify(list)) take(next);
         } catch (err) {
             if (err.status === 401) return;
             if (list) return ui.toast(`Refreshing the MCP servers failed: ${err.message}`, { kind: 'error' });
@@ -162,7 +163,7 @@ views.mcp = (() => {
         try {
             const r = await api.startMcpSignIn(name, byPaste);
             if (r.paste) paste(name, r.url, !byPaste);
-            else location.assign(r.url);
+            else window.open(r.url, '_blank', 'noopener');
         } catch (err) {
             if (err.status !== 401) ui.toast(`Sign-in to ${name} failed: ${err.message}`, { kind: 'error' });
         }
@@ -240,6 +241,8 @@ views.mcp = (() => {
             }
         });
     };
+
+    window.addEventListener('focus', () => { if (app.current === 'settings') load(); });
 
     ui.on('mcp-add', () => edit());
     ui.on('mcp-retry', load);
