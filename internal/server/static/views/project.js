@@ -1265,7 +1265,6 @@
     };
 
     const upload = async (folder, files) => {
-        const cur = S;
         const name = S.name;
         const job = uploadJob(files, folder);
         const release = hold(ui.cursor.progress);
@@ -1288,7 +1287,6 @@
             release();
         }
         await app.refresh();
-        if (S === cur) openFile(folder ? `${folder}/${files[0].name}` : files[0].name);
     };
 
     const runBusy = async (key, label, fn, opts) => {
