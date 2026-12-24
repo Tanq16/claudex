@@ -371,37 +371,49 @@ func (s *Server) restartProject(name string, change func(*state.Project)) error 
 
 func (s *Server) handleSetConnectors(r *http.Request) (any, error) {
 	var req struct {
-		Connectors bool `json:"connectors"`
+		Connectors bool     `json:"connectors"`
+		Servers    []string `json:"servers"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	if err := s.storeConnectors(r.PathValue("name"), req.Connectors); err != nil {
+	for _, server := range req.Servers {
+		if !s.mcp.Has(server) {
+			return nil, fail(http.StatusBadRequest, "no MCP server named %s", server)
+		}
+	}
+	slices.Sort(req.Servers)
+	req.Servers = slices.Compact(req.Servers)
+	name := r.PathValue("name")
+	running, err := s.storeConnectors(name, req.Connectors, req.Servers)
+	if err != nil {
 		return nil, err
 	}
-	return s.handleRestart(r)
+	if running {
+		if err := s.restartProject(name, nil); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{"name": name, "restarted": running}, nil
 }
 
-func (s *Server) storeConnectors(name string, on bool) error {
+func (s *Server) storeConnectors(name string, on bool, servers []string) (running bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
 	if err != nil {
-		return err
+		return false, err
 	}
 	dir, p, err := s.project(st, name)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if p.Antigravity() {
-		return fail(http.StatusBadRequest, "%s runs Antigravity, which has no claude.ai connectors", name)
+	if on && p.Antigravity() {
+		return false, fail(http.StatusBadRequest, "%s runs Antigravity, which has no claude.ai connectors", name)
 	}
-	if !s.host.Live(name) {
-		return fail(http.StatusConflict, "%s is not running", name)
-	}
-	p.Connectors = on
+	p.Connectors, p.MCP = on, servers
 	st.Projects[dir] = p
-	return s.saveState(st)
+	return s.host.Live(name), s.saveState(st)
 }
 
 func (s *Server) handleClean(r *http.Request) (any, error) {

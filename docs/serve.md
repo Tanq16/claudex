@@ -50,7 +50,7 @@ The session rail's agent mark opens the session details: status, start time, las
 
 ## MCP servers
 
-Settings > MCP lists the MCP servers claudex manages. The MCP button on a project page picks which of them that project uses. Saving the pick restarts a running session and continues its conversation. Claude and Antigravity both get the picked servers, beside the project's own `.mcp.json`. When both name the same server, Antigravity gets claudex's.
+Settings > MCP lists the MCP servers claudex manages. The Connectors button on a project page picks which of them that project uses, and turns claude.ai connectors on or off for a Claude project. Saving restarts a running session and continues its conversation. Claude and Antigravity both get the picked servers, beside the project's own `.mcp.json`. When both name the same server, Antigravity gets claudex's.
 
 - **Local command:** the agent starts the command itself, so there is no sign-in.
 - **Remote:** claudex signs in, keeps the token, and forwards the agent's requests. The agent gets a claudex address, `http://127.0.0.1:8080/mcp/<name>`, and a key that stops working when its session ends. It never sees the token.

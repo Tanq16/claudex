@@ -79,9 +79,7 @@ const api = (() => {
         command: (req) => post('/api/sessions/command', req),
         stop: (name) => post(`${project(name)}/stop`),
         restart: (name) => post(`${project(name)}/restart`),
-        setConnectors: (name, connectors) => put(`${project(name)}/connectors`, { connectors }),
-
-        setMcp: (name, servers) => put(`${project(name)}/mcp`, { servers }),
+        setConnectors: (name, connectors, servers) => put(`${project(name)}/connectors`, { connectors, servers }),
 
         clean: (name) => post(`${project(name)}/clean`),
         presetStatus: (name) => get(`${project(name)}/presets`),

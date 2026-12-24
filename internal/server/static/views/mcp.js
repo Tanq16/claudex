@@ -55,7 +55,7 @@ views.mcp = (() => {
     const body = () => {
         if (!list && failed) return ui.empty({ icon: 'circle-alert', title: 'Could not load the MCP servers', hint: esc(failed), action: ui.button('Retry', { icon: 'refresh-cw', action: 'mcp-retry' }) });
         if (!list) return `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${ui.spinner('size-5')}</p>`;
-        if (!list.length) return ui.empty({ icon: 'plug', title: 'No MCP servers yet', hint: 'Add one here, then pick it with the MCP button on a project page.', action: ui.button('Add server', { icon: 'plus', variant: 'primary', action: 'mcp-add' }) });
+        if (!list.length) return ui.empty({ icon: 'plug', title: 'No MCP servers yet', hint: 'Add one here, then pick it with the Connectors button on a project page.', action: ui.button('Add server', { icon: 'plus', variant: 'primary', action: 'mcp-add' }) });
         return `<ul class="grid gap-3 xl:grid-cols-2">${list.map(row).join('')}</ul>`;
     };
 
@@ -196,25 +196,32 @@ views.mcp = (() => {
     const pick = async (p, save) => {
         await load();
         if (!list) return ui.toast(`Loading the MCP servers failed: ${failed}`, { kind: 'error' });
+        const agy = agent.agy(p);
         const chosen = new Set(p.mcpPicked);
+        const before = Boolean(p.connectors) && !agy;
+        let connectors = before;
+        const servers = list.length
+            ? list.map((x) => ui.checkbox({ name: `mcp:${x.name}`, label: x.name, hint: x.status === 'signedOut' ? 'Signed out. Sign in under Settings > MCP.' : target(x), checked: chosen.has(x.name) })).join('')
+            : '<p class="px-3 py-2 text-sm text-overlay1">None yet. Add one under Settings > MCP.</p>';
         const m = ui.modal.open({
-            title: 'MCP servers',
-            icon: 'plug',
+            title: agy ? 'MCP servers' : 'Connectors',
+            icon: 'cable',
             subtitle: esc(p.name),
             size: 'sm',
-            body: list.length
-                ? `<div class="-mx-3 flex flex-col gap-1">${list.map((x) => ui.checkbox({ name: `mcp:${x.name}`, label: x.name, hint: x.status === 'signedOut' ? 'Signed out. Sign in under Settings > MCP.' : target(x), checked: chosen.has(x.name) })).join('')}</div>
-                    ${p.active ? '<p class="pt-3 text-sm text-subtext0">Saving restarts the session with --continue.</p>' : ''}`
-                : ui.empty({ icon: 'plug', title: 'No MCP servers yet', hint: 'Add one in Settings first.', fill: false }),
-            footer: `${ui.button('Manage', { icon: 'settings-2', variant: 'ghost', attrs: 'data-manage' })}${list.length ? ui.button(p.active ? 'Save and restart' : 'Save', { icon: 'check', variant: 'primary', disabled: true, attrs: 'data-save' }) : ''}`,
+            body: `<div class="-mx-3 flex flex-col gap-4">
+                ${agy ? '' : ui.switch({ name: 'claude-connectors', label: 'claude.ai connectors', hint: 'The ones set up in your claude.ai account', checked: before })}
+                <section class="flex flex-col gap-1">${agy ? '' : `<h3 class="${ui.cls.label} px-3">MCP servers</h3>`}${servers}</section>
+                ${p.active ? '<p class="px-3 text-sm text-subtext0">Saving restarts the session with --continue.</p>' : ''}
+            </div>`,
+            footer: `${ui.button('Manage servers', { icon: 'settings-2', variant: 'ghost', attrs: 'data-manage' })}${ui.button(p.active ? 'Save and restart' : 'Save', { icon: 'check', variant: 'primary', disabled: true, attrs: 'data-save' })}`,
         });
         const go = m.el.querySelector('[data-save]');
         m.el.addEventListener('ui-change', (e) => {
             const name = e.detail.name?.match(/^mcp:(.+)$/)?.[1];
-            if (!name) return;
-            if (e.detail.value) chosen.add(name);
-            else chosen.delete(name);
-            go.disabled = chosen.size === p.mcpPicked.length && p.mcpPicked.every((x) => chosen.has(x));
+            if (e.detail.name === 'claude-connectors') connectors = e.detail.value;
+            else if (name && e.detail.value) chosen.add(name);
+            else if (name) chosen.delete(name);
+            go.disabled = connectors === before && chosen.size === p.mcpPicked.length && p.mcpPicked.every((x) => chosen.has(x));
         });
         m.el.addEventListener('click', (e) => {
             if (e.target.closest('[data-manage]')) {
@@ -222,7 +229,7 @@ views.mcp = (() => {
                 app.go('#/settings/mcp');
             } else if (e.target.closest('[data-save]') && !go.disabled) {
                 m.close();
-                save([...chosen]);
+                save(connectors, [...chosen]);
             }
         });
     };

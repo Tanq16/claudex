@@ -187,7 +187,6 @@ func (s *Server) Setup() error {
 	s.route("POST /api/projects/{name}/restart", auth.Account, s.api(s.handleRestart))
 	s.route("PUT /api/projects/{name}/connectors", auth.Account, s.api(s.handleSetConnectors))
 
-	s.route("PUT /api/projects/{name}/mcp", auth.Account, s.api(s.handlePickMCPServers))
 	s.route("POST /api/projects/{name}/clean", auth.Account, s.api(s.handleClean))
 	s.route("GET /api/projects/{name}/presets", auth.Account, s.api(s.handlePresetStatus))
 	s.route("PUT /api/projects/{name}/presets", auth.Account, s.api(s.handleApplyPresets))

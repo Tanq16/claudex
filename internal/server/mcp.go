@@ -12,7 +12,6 @@ import (
 	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/respond"
-	"github.com/tanq16/claudex/internal/state"
 )
 
 func (s *Server) localURL() string {
@@ -123,48 +122,6 @@ func (s *Server) handleFinishMCPSignIn(r *http.Request) (any, error) {
 
 func (s *Server) handleMCPSignOut(r *http.Request) (any, error) {
 	return s.mcpServers(s.mcp.SignOut(r.PathValue("name")))
-}
-
-func (s *Server) handlePickMCPServers(r *http.Request) (any, error) {
-	var req struct {
-		Servers []string `json:"servers"`
-	}
-	if err := decode(r, &req); err != nil {
-		return nil, err
-	}
-	for _, server := range req.Servers {
-		if !s.mcp.Has(server) {
-			return nil, fail(http.StatusBadRequest, "no MCP server named %s", server)
-		}
-	}
-	slices.Sort(req.Servers)
-	picked := slices.Compact(req.Servers)
-	name := r.PathValue("name")
-	restarted := s.host.Live(name)
-	err := s.pickMCPServers(name, picked, restarted)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"name": name, "servers": picked, "restarted": restarted}, nil
-}
-
-func (s *Server) pickMCPServers(name string, picked []string, restart bool) error {
-	if restart {
-		return s.restartProject(name, func(p *state.Project) { p.MCP = picked })
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, err := s.loadState()
-	if err != nil {
-		return err
-	}
-	dir, p, err := s.project(st, name)
-	if err != nil {
-		return err
-	}
-	p.MCP = picked
-	st.Projects[dir] = p
-	return s.saveState(st)
 }
 
 func (s *Server) handleMCPRelay(w http.ResponseWriter, r *http.Request, _ auth.Access) {
