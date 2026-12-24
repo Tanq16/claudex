@@ -8,10 +8,11 @@ import (
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/schedule"
 	"github.com/tanq16/claudex/internal/snippets"
+	"github.com/tanq16/claudex/internal/state"
 )
 
 func (s *Server) compaction(c *schedule.Compact) *attached.Compaction {
-	if c == nil {
+	if c == nil || c.Off {
 		return nil
 	}
 	return &attached.Compaction{Threshold: c.Threshold, Prompts: func() []string {
@@ -33,7 +34,7 @@ func (s *Server) compaction(c *schedule.Compact) *attached.Compaction {
 	}}
 }
 
-func (s *Server) storeCompact(name string, c *schedule.Compact) error {
+func (s *Server) storeCompact(name string, change func(p *state.Project)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
@@ -44,13 +45,13 @@ func (s *Server) storeCompact(name string, c *schedule.Compact) error {
 	if err != nil {
 		return err
 	}
-	p.Compact = c
+	change(&p)
 	st.Projects[dir] = p
 	if err := s.saveState(st); err != nil {
 		return err
 	}
 	if sess, err := s.host.Session(name); err == nil {
-		sess.SetCompaction(s.compaction(c))
+		sess.SetCompaction(s.compaction(p.Compact))
 	}
 	return nil
 }
@@ -68,10 +69,14 @@ func (s *Server) handleSetCompact(r *http.Request) (any, error) {
 			return nil, failField(http.StatusBadRequest, "snippet", "%v", err)
 		}
 	}
-	return c, s.storeCompact(r.PathValue("name"), &c)
+	return c, s.storeCompact(r.PathValue("name"), func(p *state.Project) { p.Compact = &c })
 }
 
 func (s *Server) handleStopCompact(r *http.Request) (any, error) {
 	name := r.PathValue("name")
-	return map[string]string{"project": name}, s.storeCompact(name, nil)
+	return map[string]string{"project": name}, s.storeCompact(name, func(p *state.Project) {
+		if p.Compact != nil {
+			p.Compact.Off = true
+		}
+	})
 }

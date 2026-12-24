@@ -214,6 +214,7 @@
 
     const actionStrip = (p, kind) => {
         const agy = p.agent === 'antigravity';
+        const compacts = Boolean(p.compact && !p.compact.off);
         const act = (key, icon, label, action, { tip = label, toggle = false, pressed, disabled = !!S.busy } = {}) => (kind === 'rail'
             ? ui.iconButton(key && S.busy === key ? 'loader-circle' : icon, { tip, action, variant: toggle ? 'toggle' : 'ghost', pressed, spin: !!key && S.busy === key, disabled })
             : busyButton(key, label, { icon, action, variant: toggle ? 'toggle' : 'secondary', pressed, disabled, tip: disabled && tip !== label ? tip : '' }));
@@ -221,7 +222,7 @@
             kind === 'rail' ? railActions(p) : primary(p),
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
             act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: agy ? 'MCP servers' : 'Connectors and MCP servers', toggle: true, pressed: p.connectors || p.mcpPicked.length > 0 }),
-            act(null, views.compact.icon, 'Auto-compact', 'project-compact', { tip: p.compact ? `Auto-compacts at ${p.compact.threshold}%` : 'Auto-compaction', toggle: true, pressed: Boolean(p.compact) }),
+            act(null, views.compact.icon, 'Auto-compact', 'project-compact', { tip: compacts ? `Auto-compacts at ${p.compact.threshold}%` : 'Auto-compaction', toggle: true, pressed: compacts }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
             kind === 'rail' && store.state.presets.length ? act('presets', 'layers', 'Apply presets', 'project-presets') : '',

@@ -9,6 +9,7 @@ type Compact struct {
 	Threshold int    `json:"threshold"`
 	Command   string `json:"command,omitempty"`
 	Snippet   string `json:"snippet,omitempty"`
+	Off       bool   `json:"off,omitzero"`
 }
 
 func (c *Compact) Normalize() error {

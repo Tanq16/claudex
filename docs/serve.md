@@ -107,7 +107,7 @@ A repeating task resends one prompt, which can be text, a slash command, or a sk
 
 ## Auto-compaction
 
-The Auto-compaction button on a project page compacts the conversation when a turn ends with the context at or above a limit, from 10% to 95%. It is off by default and is saved per project. claudex sends the compaction itself, so it needs no open browser.
+The Auto-compaction button on a project page compacts the conversation when a turn ends with the context at or above a limit, from 10% to 95%. It is off by default. Its settings are saved per project and kept while it is off. claudex sends the compaction itself, so it needs no open browser.
 
 - **What it sends:** a command, `/compact` unless you edit it. You can add your own instructions after it, such as `/compact keep the decisions`.
 - **Snippets:** a snippet you pick is sent in place of the command. A sequence sends each of its prompts in turn. A deleted snippet falls back to `/compact`.
