@@ -106,9 +106,12 @@ views.dashboard = {
             <section data-region="inactive" class="flex min-h-0 flex-col rounded-3xl bg-mantle">
                 <header class="flex shrink-0 flex-col gap-3 p-3 md:p-4 md:pb-3">
                     <h2 class="px-1 font-display text-[16px] font-medium text-text max-md:hidden">Inactive</h2>
-                    <div class="relative">
-                        ${ui.search({ name: 'dash-filter', placeholder: 'Filter', value: this.local.filter, attrs: 'data-dash-filter' })}
-                        <span data-dash-clear class="absolute top-1/2 right-1 -translate-y-1/2 ${this.local.filter ? '' : 'hidden'}">${ui.iconButton('x', { tip: 'Clear filter', action: 'dash-clear-filter', size: 'sm', variant: 'inset' })}</span>
+                    <div class="flex items-center gap-2">
+                        <span class="relative block min-w-0 flex-1">
+                            ${ui.search({ name: 'dash-filter', placeholder: 'Filter', value: this.local.filter, attrs: 'data-dash-filter' })}
+                            <span data-dash-clear class="absolute top-1/2 right-1 -translate-y-1/2 ${this.local.filter ? '' : 'hidden'}">${ui.iconButton('x', { tip: 'Clear filter', action: 'dash-clear-filter', size: 'sm', variant: 'inset' })}</span>
+                        </span>
+                        ${ui.iconButton('refresh-cw', { tip: 'Refresh projects', action: 'dash-refresh', variant: 'secondary' })}
                     </div>
                 </header>
                 <div data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-2 md:px-3 md:pb-3">
@@ -316,6 +319,8 @@ ui.on('dash-stop', async (el) => {
 });
 
 ui.on('dash-new', (el) => views.newSession.open({ name: el.dataset.name }));
+
+ui.on('dash-refresh', (b) => spinWhile(b, () => app.refresh()));
 
 ui.on('dash-clear-filter', () => {
     const input = views.dashboard.root?.querySelector('[data-dash-filter]');

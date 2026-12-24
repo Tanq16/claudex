@@ -535,6 +535,14 @@ const agent = {
 
 const LIST_CAP = 50;
 
+const spinWhile = async (button, work) => {
+    const svg = button.querySelector('svg');
+    if (svg.classList.contains('animate-spin')) return;
+    svg.classList.add('animate-spin');
+    await Promise.allSettled([work(), new Promise((done) => setTimeout(done, 400))]);
+    svg.classList.remove('animate-spin');
+};
+
 const moreRow = (rows) => (rows.length > LIST_CAP ? `<li class="px-3 py-3 text-center text-xs text-overlay1">${rows.length - LIST_CAP} more. Type to narrow the list.</li>` : '');
 
 const shareLeft = (win) => Math.max(0, 1 - (win.utilization || 0));
