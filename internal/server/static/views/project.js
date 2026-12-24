@@ -1309,9 +1309,9 @@
         return runBusy('restart', 'Restart', () => api.restart(p.name), { success: `Restarted ${p.name} with --continue` });
     };
 
-    const setConnectors = (connectors, servers) => {
-        const { name } = project();
-        return runBusy('connectors', 'Connectors', () => api.setConnectors(name, connectors, servers), { success: (r) => (r.restarted ? `Connectors changed, restarted ${name} with --continue` : `Connectors saved for ${name}`) });
+    const setConnectors = (name, connectors, servers) => {
+        const args = ['Connectors', () => api.setConnectors(name, connectors, servers), { success: (r) => (r.restarted ? `Connectors changed, restarted ${name} with --continue` : `Connectors saved for ${name}`) }];
+        return S?.name === name ? runBusy('connectors', ...args) : app.act(...args);
     };
 
     const offerRestart = async (what) => {

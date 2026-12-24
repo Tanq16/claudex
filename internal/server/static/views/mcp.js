@@ -10,6 +10,7 @@ views.mcp = (() => {
     let list = null;
     let failed = '';
     let changed = () => {};
+    let picking = false;
     const busy = new Set();
 
     const esc = ui.esc;
@@ -41,7 +42,7 @@ views.mcp = (() => {
         return `<li class="flex flex-wrap items-center gap-3 rounded-2xl bg-surface0/50 p-3">
             ${ui.tile(x.type === 'stdio' ? 'terminal' : 'globe', 'neutral')}
             <div class="min-w-32 flex-1">
-                <h4 class="truncate text-sm font-medium text-text">${esc(x.name)}</h4>
+                <h4 data-tip="${esc(x.name)}" data-tip-truncate class="${ui.cls.rowText} text-sm font-medium text-text">${esc(x.name)}</h4>
                 <p data-tip="${esc(target(x))}" data-tip-truncate class="truncate font-mono text-xs text-overlay1">${esc(target(x))}</p>
             </div>
             <span class="ml-auto flex shrink-0 items-center gap-2">
@@ -194,8 +195,13 @@ views.mcp = (() => {
     };
 
     const pick = async (p, save) => {
+        if (picking) return;
+        picking = true;
         await load();
-        if (!list) return ui.toast(`Loading the MCP servers failed: ${failed}`, { kind: 'error' });
+        if (!list) {
+            picking = false;
+            return ui.toast(`Loading the MCP servers failed: ${failed}`, { kind: 'error' });
+        }
         const agy = agent.agy(p);
         const chosen = new Set(p.mcpPicked);
         const before = Boolean(p.connectors) && !agy;
@@ -208,6 +214,7 @@ views.mcp = (() => {
             icon: 'cable',
             subtitle: esc(p.name),
             size: 'sm',
+            onClose: () => { picking = false; },
             body: `<div class="-mx-3 flex flex-col gap-4">
                 ${agy ? '' : ui.switch({ name: 'claude-connectors', label: 'claude.ai connectors', hint: 'The ones set up in your claude.ai account', checked: before })}
                 <section class="flex flex-col gap-1">${agy ? '' : `<h3 class="${ui.cls.label} px-3">MCP servers</h3>`}${servers}</section>
@@ -229,7 +236,7 @@ views.mcp = (() => {
                 app.go('#/settings/mcp');
             } else if (e.target.closest('[data-save]') && !go.disabled) {
                 m.close();
-                save(connectors, [...chosen]);
+                save(p.name, connectors, [...chosen]);
             }
         });
     };
