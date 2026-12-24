@@ -21,8 +21,8 @@ const api = (() => {
         return parse(status, statusText, text);
     };
 
-    const request = async (method, url, body) => {
-        const init = { method };
+    const request = async (method, url, body, signal) => {
+        const init = { method, signal };
         if (body instanceof FormData) init.body = body;
         else if (body !== undefined) {
             init.headers = { 'Content-Type': 'application/json' };
@@ -53,7 +53,7 @@ const api = (() => {
     });
 
     const get = (url) => request('GET', url);
-    const post = (url, body) => request('POST', url, body);
+    const post = (url, body, signal) => request('POST', url, body, signal);
     const put = (url, body) => request('PUT', url, body);
     const del = (url, body) => request('DELETE', url, body);
 
@@ -141,7 +141,9 @@ const api = (() => {
         adoptKey: (dir, key) => post('/api/accounts/adopt', { dir, key }),
         removeKey: (dir, key) => post('/api/accounts/remove-key', { dir, key }),
         clearGlobals: (dir, items) => post('/api/accounts/clear-globals', { dir, items }),
-        addRemotePreset: (repo, path) => post('/api/presets/remote', { repo, path }),
+        lookRemotePreset: (source, signal) => post('/api/presets/remote/look', { source }, signal),
+        addRemotePreset: (source) => post('/api/presets/remote', { source }),
+        pinRemotePreset: (name, pinned) => post('/api/presets/remote/pin', { name, pinned }),
         updateRemotePreset: (name) => post('/api/presets/remote/update', { name }),
         removeRemotePreset: (name) => post('/api/presets/remote/remove', { name }),
         mcpServers: () => get('/api/mcp/servers'),

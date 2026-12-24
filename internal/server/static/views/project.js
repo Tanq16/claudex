@@ -1437,7 +1437,7 @@
         const presets = store.state.presets;
         const order = [];
         const code = (t) => `<span class="font-mono text-text">${ui.esc(t)}</span>`;
-        const presetRow = (x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: x.description, numbered: true, mono: true, attrs: `data-preset="${ui.esc(x.name)}"` });
+        const presetRow = (x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: fmt.holds(x), numbered: true, mono: true, attrs: `data-preset="${ui.esc(x.name)}"` });
         const exclude = !status.git
             ? ['folder-x', 'Not a git repository, so there is no exclude file']
             : status.excluded ? ['eye-off', `The claudex block is in ${code('.git/info/exclude')}`] : ['eye', `No claudex block in ${code('.git/info/exclude')}`];

@@ -7,14 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/goccy/go-yaml"
 )
 
 const (
-	ManifestName = "preset.yaml"
-	PartialName  = "AGENTS.partial.md"
-	skillFile    = "SKILL.md"
+	PartialName = "AGENTS.partial.md"
+	skillFile   = "SKILL.md"
 )
 
 type fileModes struct {
@@ -28,21 +25,16 @@ var (
 )
 
 type Preset struct {
-	Ref         string
-	Name        string
-	Description string
-	Dir         string
-}
-
-type manifest struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
+	Ref string
+	Dir string
 }
 
 func ListPresets(dir string) []Preset {
 	var found []Preset
 	for _, slug := range subdirs(dir) {
-		found = append(found, presetsIn(filepath.Join(dir, slug), slug)...)
+		for _, name := range subdirs(filepath.Join(dir, slug)) {
+			found = append(found, Preset{Ref: slug + "/" + name, Dir: filepath.Join(dir, slug, name)})
+		}
 	}
 	slices.SortFunc(found, func(a, b Preset) int { return strings.Compare(a.Ref, b.Ref) })
 	return found
@@ -53,25 +45,11 @@ func FindPreset(dir, ref string) (*Preset, error) {
 	if !ok || !validName(slug) || !validName(name) {
 		return nil, fmt.Errorf("%q is not a preset reference; use <owner-repo>/<preset>", ref)
 	}
-	p, err := loadPreset(filepath.Join(dir, slug, name))
-	if err != nil {
+	p := &Preset{Ref: ref, Dir: filepath.Join(dir, slug, name)}
+	if _, err := os.Stat(p.Dir); err != nil {
 		return nil, err
 	}
-	p.Ref = ref
 	return p, nil
-}
-
-func presetsIn(dir, slug string) []Preset {
-	var found []Preset
-	for _, name := range subdirs(dir) {
-		p, err := loadPreset(filepath.Join(dir, name))
-		if err != nil {
-			continue
-		}
-		p.Ref = slug + "/" + name
-		found = append(found, *p)
-	}
-	return found
 }
 
 func subdirs(dir string) []string {
@@ -81,27 +59,11 @@ func subdirs(dir string) []string {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() && validName(e.Name()) {
 			names = append(names, e.Name())
 		}
 	}
 	return names
-}
-
-func loadPreset(dir string) (*Preset, error) {
-	data, err := os.ReadFile(filepath.Join(dir, ManifestName))
-	if err != nil {
-		return nil, err
-	}
-	var m manifest
-	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("%s is not valid YAML: %w", ManifestName, err)
-	}
-	name := m.Name
-	if name == "" {
-		name = filepath.Base(dir)
-	}
-	return &Preset{Name: name, Description: m.Description, Dir: dir}, nil
 }
 
 func (p Preset) SkillsDir() string { return filepath.Join(p.Dir, SkillsDir) }
@@ -146,7 +108,7 @@ func skillNames(dir string) []string {
 	return names
 }
 
-func installTree(srcFS fs.FS, root, dest string, m fileModes) error {
+func installTree(srcFS fs.FS, roots []string, dest string, m fileModes) error {
 	if err := os.MkdirAll(filepath.Dir(dest), m.dir); err != nil {
 		return err
 	}
@@ -154,9 +116,11 @@ func installTree(srcFS fs.FS, root, dest string, m fileModes) error {
 	if err := os.RemoveAll(staging); err != nil {
 		return err
 	}
-	if err := copyTree(srcFS, root, staging, m); err != nil {
-		os.RemoveAll(staging)
-		return err
+	for _, root := range roots {
+		if err := copyTree(srcFS, root, staging, m); err != nil {
+			os.RemoveAll(staging)
+			return err
+		}
 	}
 	if err := os.RemoveAll(dest); err != nil {
 		os.RemoveAll(staging)
@@ -174,7 +138,7 @@ func copyTree(srcFS fs.FS, root, dest string, m fileModes) error {
 		if walkErr != nil || d.IsDir() {
 			return walkErr
 		}
-		out := filepath.Join(dest, strings.TrimPrefix(path, root+"/"))
+		out := filepath.Join(dest, path)
 		if err := os.MkdirAll(filepath.Dir(out), m.dir); err != nil {
 			return err
 		}
@@ -182,6 +146,14 @@ func copyTree(srcFS fs.FS, root, dest string, m fileModes) error {
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(out, data, m.file)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		mode := m.file
+		if info.Mode()&0o100 != 0 {
+			mode |= m.dir & 0o111
+		}
+		return os.WriteFile(out, data, mode)
 	})
 }

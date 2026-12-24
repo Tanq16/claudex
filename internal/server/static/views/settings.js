@@ -29,7 +29,7 @@ views.settings = (() => {
         loading: Promise.resolve(),
         scroll: {},
         pending: new Set(),
-        track: { repo: '', path: '', error: '' },
+        pquery: '',
         presetErrors: {},
         listeners: [],
     };
@@ -445,55 +445,72 @@ views.settings = (() => {
         ui.cursor.resolveAt();
     };
 
-    const remoteCard = (p) => {
+    const presetsBusy = () => busy('update-all') || busy('update-pinned') || s.data.presets.some((p) => busy(`update:${p.name}`) || busy(`remove:${p.name}`));
+
+    const presetActions = () => {
+        const updater = (key, label) => ui.button(busy(key) ? 'Updating' : label, { icon: busy(key) ? 'loader-circle' : key === 'update-all' ? 'refresh-cw' : 'pin', spin: busy(key), disabled: presetsBusy(), size: 'sm', action: `settings-preset-${key}`, collapse: true });
+        return `<span class="max-lg:order-last max-lg:basis-full lg:w-64">${ui.search({ name: 'presets-query', value: s.pquery, placeholder: 'Filter presets', attrs: 'data-field="presets.query" aria-label="Filter presets"' })}</span>
+            <span class="flex items-center gap-2">
+                ${s.data.presets.some((p) => p.pinned) ? updater('update-pinned', 'Update pinned') : ''}
+                ${updater('update-all', 'Update all')}
+                ${ui.button('Add', { icon: 'plus', size: 'sm', variant: 'primary', action: 'settings-preset-add', collapse: true })}
+            </span>`;
+    };
+
+    const presetRow = (p) => {
         const attrs = `data-name="${esc(p.name)}"`;
         const updating = busy(`update:${p.name}`);
         const removing = busy(`remove:${p.name}`);
-        return `<li class="flex flex-col gap-3 rounded-3xl bg-surface0/50 p-4">
-            <header class="flex items-center gap-3">
-                <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl ${ui.tone.chip('neutral')}"><i data-icon="fa-github" class="size-4.5"></i></span>
-                <hgroup class="min-w-0 flex-1">
-                    <h4 class="truncate font-display font-medium text-text">${esc(p.name)}</h4>
-                    <p class="truncate font-mono text-xs text-overlay1">${esc(p.repo)}</p>
-                </hgroup>
-                ${ui.iconButton(removing ? 'loader-circle' : 'trash-2', { tip: 'Remove', variant: 'danger', size: 'sm', action: 'settings-preset-remove', spin: removing, disabled: removing || updating, attrs })}
-            </header>
-            <p class="text-sm text-subtext0">${esc(p.description)}</p>
-            ${s.presetErrors[p.name] ? `<p role="alert" class="flex items-start gap-2 text-sm text-red">${icon('circle-alert', 'size-4 mt-0.5')}<span class="min-w-0 wrap-anywhere">${esc(s.presetErrors[p.name])}</span></p>` : ''}
-            <footer class="mt-auto flex flex-wrap items-center gap-2">
-                <span class="mr-auto inline-flex items-center gap-1.5 text-xs text-overlay1">${icon('clock', 'size-3.5')}Updated ${ui.timeAgo(p.updatedAt)}</span>
-                ${ui.button(updating ? 'Updating' : 'Update now', { icon: updating ? 'loader-circle' : 'refresh-cw', spin: updating, disabled: updating || removing || busy('update-all'), size: 'sm', action: 'settings-preset-update', attrs })}
-            </footer>
-        </li>`;
+        const held = updating || removing || busy('update-all') || busy('update-pinned');
+        const source = `${p.repo}${p.path ? `/${p.path}` : ''}${p.branch ? ` @ ${p.branch}` : ''}`;
+        const err = s.presetErrors[p.name];
+        const updated = ui.timeAgo(p.updatedAt);
+        return `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+            <td class="w-px py-1.5 pl-1">${ui.iconButton('pin', { tip: p.pinned ? 'Unpin' : 'Pin to the top', size: 'sm', action: 'settings-preset-pin', pressed: p.pinned, disabled: busy(`pin:${p.name}`), attrs })}</td>
+            <td class="w-full px-3 py-1.5 lg:w-auto">
+                <span class="font-mono text-xs wrap-anywhere text-text">${esc(p.name)}</span>
+                <span class="mt-0.5 block text-xs text-overlay1 md:hidden">${fmt.holds(p)} · ${updated}</span>
+                ${err ? `<span role="alert" class="mt-1 flex items-start gap-1.5 text-xs text-red">${icon('circle-alert', 'size-3.5 mt-px')}<span class="min-w-0 wrap-anywhere">${esc(err)}</span></span>` : ''}
+            </td>
+            <td class="px-3 py-1.5 font-mono text-xs text-overlay1 max-lg:hidden"><span class="block min-w-56 wrap-anywhere">${esc(source)}</span></td>
+            <td class="px-3 py-1.5 text-right font-mono text-xs text-subtext0 tabular-nums max-md:hidden">${p.skills}</td>
+            <td class="px-3 py-1.5 max-md:hidden">${p.rules ? `<span data-tip="Has AGENTS.partial.md" class="inline-flex align-middle text-green">${icon('check', 'size-4')}</span>` : ''}</td>
+            <td class="px-3 py-1.5 text-xs whitespace-nowrap text-overlay1 max-md:hidden">${updated}</td>
+            <td class="w-px py-1.5 pr-2"><span class="flex justify-end gap-1">
+                ${ui.iconButton(updating ? 'loader-circle' : 'refresh-cw', { tip: 'Update', size: 'sm', action: 'settings-preset-update', spin: updating, disabled: held, attrs })}
+                ${ui.iconButton(removing ? 'loader-circle' : 'trash-2', { tip: 'Remove', variant: 'danger', size: 'sm', action: 'settings-preset-remove', spin: removing, disabled: held, attrs })}
+            </span></td>
+        </tr>`;
     };
 
-    const trackForm = () => {
-        const pending = busy('track');
-        const disabled = pending ? 'disabled' : '';
-        return `<form data-form="track" class="flex flex-col gap-3 rounded-2xl bg-base p-4">
-            <p class="text-sm font-medium text-text">Track a preset</p>
-            <span class="grid gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
-                <label class="relative block">
-                    <span class="sr-only">Repository</span>
-                    <i data-icon="fa-github" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i>
-                    <input name="track-repo" data-field="track.repo" value="${esc(s.track.repo)}" placeholder="owner/repo" autocomplete="off" spellcheck="false" ${disabled} class="${ui.cls.input} pl-10 font-mono disabled:opacity-60">
-                </label>
-                <input name="track-path" data-field="track.path" value="${esc(s.track.path)}" placeholder="preset path (optional)" aria-label="Preset path" autocomplete="off" spellcheck="false" ${disabled} class="${ui.cls.input} font-mono disabled:opacity-60">
-                ${ui.button(pending ? 'Tracking' : 'Track', { icon: pending ? 'loader-circle' : 'plus', spin: pending, disabled: pending, type: 'submit', variant: 'primary' })}
-            </span>
-            ${s.track.error ? `<p role="alert" class="flex items-center gap-2 px-1 text-sm text-red">${icon('circle-alert', 'size-4')}${esc(s.track.error)}</p>` : ''}
-        </form>`;
+    const presetsTable = () => {
+        const q = s.pquery.trim();
+        const rows = q ? s.data.presets.filter((p) => ui.fuzzy(q, `${p.name} ${p.repo}/${p.path}`) >= 0) : s.data.presets;
+        if (!rows.length) return ui.empty({ icon: 'search-x', title: 'No matching presets', fill: false });
+        return `<table class="w-full border-separate border-spacing-0 text-sm">
+            <thead class="sticky top-0 z-10 bg-mantle"><tr>
+                <th><span class="sr-only">Pinned</span></th>
+                <th class="${th}">Preset</th>
+                <th class="${th} max-lg:hidden">Source</th>
+                <th class="${th} text-right max-md:hidden">Skills</th>
+                <th class="${th} max-md:hidden">Rules</th>
+                <th class="${th} max-md:hidden">Updated</th>
+                <th><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody>${rows.map(presetRow).join('')}</tbody>
+        </table>`;
     };
 
-    const presetsBody = () => {
-        const list = s.data.presets;
-        return `<section class="flex flex-col gap-2">
-            ${groupHeader('Tracked from GitHub', list.length, list.length ? ui.button(busy('update-all') ? 'Updating' : 'Update all', { icon: busy('update-all') ? 'loader-circle' : 'refresh-cw', spin: busy('update-all'), disabled: busy('update-all') || list.some((p) => busy(`update:${p.name}`) || busy(`remove:${p.name}`)), size: 'sm', action: 'settings-preset-update-all' }) : '')}
-            ${trackForm()}
-            ${list.length
-                ? `<ul class="grid gap-3 xl:grid-cols-2">${list.map(remoteCard).join('')}</ul>`
-                : ui.empty({ icon: 'package-open', title: 'No tracked presets', hint: 'Presets tracked from a GitHub repository show up here.', fill: false })}
-        </section>`;
+    const presetsBody = () => (s.data.presets.length
+        ? `<div data-presets>${presetsTable()}</div>`
+        : ui.empty({ icon: 'package-open', title: 'No presets yet', hint: 'A preset is a folder of skills in a git repository. Add one here, then apply it on a project page.', action: ui.button('Add preset', { icon: 'plus', variant: 'primary', action: 'settings-preset-add' }) }));
+
+    const renderPresets = () => {
+        const host = s.el?.querySelector('[data-presets]');
+        if (!host) return;
+        host.innerHTML = presetsTable();
+        ui.icons(host);
+        ui.cursor.resolveAt();
     };
 
     const body = (id) => {
@@ -508,6 +525,7 @@ views.settings = (() => {
 
     const panelActions = (id) => {
         if (id === 'mcp') return views.mcp.actions();
+        if (id === 'presets') return s.data?.presets.length ? presetActions() : '';
         if (id === 'machine') {
             const loading = busy('machine');
             return ui.iconButton(loading ? 'loader-circle' : 'refresh-cw', { tip: 'Refresh', size: 'sm', variant: 'secondary', spin: loading, disabled: loading, action: 'settings-machine-refresh' });
@@ -522,7 +540,7 @@ views.settings = (() => {
         return `<section aria-label="Settings" class="flex h-full flex-col gap-4">
             ${pageHead()}
             ${general ? generalBody() : `<section aria-labelledby="settings-${x.id}" class="flex min-h-0 flex-1 flex-col rounded-3xl bg-mantle">
-                <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-4 md:px-6 md:pt-6">
+                <header class="flex shrink-0 flex-wrap items-center gap-3 px-5 pt-5 pb-4 md:px-6 md:pt-6">
                     <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-text">${icon(x.icon)}</span>
                     <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
                     ${panelActions(x.id)}
@@ -667,19 +685,74 @@ views.settings = (() => {
         enter(next);
     };
 
-    const track = async () => {
-        if (busy('track')) return;
-        const repo = s.track.repo.trim();
-        if (!repo) {
-            s.track.error = 'Enter a repository as owner/repo';
-            render();
-            return;
-        }
-        s.track.error = '';
-        const res = await run('track', 'Track preset', () => api.addRemotePreset(repo, s.track.path.trim()), (r) => `Tracking ${r.name}`);
-        if (res.ok) s.track = { repo: '', path: '', error: '' };
-        else s.track.error = res.error.message;
-        render();
+    const addPreset = () => {
+        let looking = null;
+        let timer = 0;
+        const m = ui.modal.open({
+            title: 'Track a preset',
+            icon: 'package',
+            body: `<form id="preset-form" novalidate class="flex flex-col gap-4 pt-1">
+                ${ui.field('Repository path', ui.input({ name: 'source', icon: 'fa-github', placeholder: 'owner/repo/path/to/skills', mono: true, attrs: 'autofocus autocapitalize="off"' }), { hint: 'A link to the folder on GitHub works too.' })}
+                <div data-found aria-live="polite" class="empty:hidden"></div>
+            </form>`,
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Track', { icon: 'plus', variant: 'primary', type: 'submit', attrs: 'form="preset-form" hidden' })}`,
+            onClose: () => reset(),
+        });
+        const input = m.el.querySelector('[data-name="source"]');
+        const found = m.el.querySelector('[data-found]');
+        const go = m.el.querySelector('[type="submit"]');
+        const reset = () => {
+            clearTimeout(timer);
+            looking?.abort();
+            looking = null;
+        };
+        const show = (html) => {
+            found.innerHTML = html;
+            ui.icons(found);
+        };
+        const foundHtml = (r) => `<section class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+            <h3 class="font-mono text-sm wrap-anywhere text-text">${esc(r.name)}</h3>
+            ${r.skills.length ? `<div class="flex flex-col gap-2">
+                <p class="text-sm text-subtext0">Installs ${fmt.plural(r.skills.length, 'skill')}</p>
+                <ul data-scroll class="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto">${r.skills.map((x) => `<li class="max-w-full">${ui.chip(x, { mono: true })}</li>`).join('')}</ul>
+            </div>` : '<p class="text-sm text-subtext0">No skills in this folder</p>'}
+            <p class="flex items-center gap-2 text-sm text-subtext0">${icon(r.rules ? 'check' : 'circle-minus', `size-4 ${r.rules ? 'text-green' : 'text-overlay1'}`)}${r.rules ? 'Includes rules from' : 'No'} <span class="font-mono text-xs">AGENTS.partial.md</span></p>
+        </section>`;
+        const look = async () => {
+            reset();
+            const mine = new AbortController();
+            looking = mine;
+            m.el.querySelector('[data-form-error]')?.remove();
+            show(`<p class="flex items-center gap-2 px-1 text-sm text-overlay1">${ui.spinner()}Looking in the repository</p>`);
+            try {
+                const r = await api.lookRemotePreset(input.value.trim(), mine.signal);
+                if (looking !== mine) return;
+                show(foundHtml(r));
+                go.hidden = false;
+            } catch (err) {
+                if (looking !== mine) return;
+                show('');
+                ui.formError(m, err);
+            }
+        };
+        input.addEventListener('input', () => {
+            reset();
+            ui.invalid(input);
+            m.el.querySelector('[data-form-error]')?.remove();
+            show('');
+            go.hidden = true;
+            if (/[^/]\/[^/]/.test(input.value.trim())) timer = setTimeout(look, 600);
+        });
+        m.el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) m.close(); });
+        m.el.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (go.hidden) return look();
+            if (go.disabled) return;
+            const r = await ui.submit(m, () => api.addRemotePreset(input.value.trim()));
+            if (!r.ok) return;
+            ui.toast(`Tracking ${r.result.name}`, { kind: 'success' });
+            app.refresh();
+        });
     };
 
     const valueField = (kind, value, options) => {
@@ -1096,11 +1169,10 @@ views.settings = (() => {
         run(`update:${name}`, 'Update preset', () => api.updateRemotePreset(name), (r) => `${r.name} is up to date`);
     });
 
-    ui.on('settings-preset-update-all', async () => {
-        if (busy('update-all')) return;
-        const names = s.data.presets.map((p) => p.name);
+    const updatePresets = async (key, names) => {
+        if (presetsBusy()) return;
         let updated = 0;
-        s.pending.add('update-all');
+        s.pending.add(key);
         for (const name of names) {
             delete s.presetErrors[name];
             s.pending.add(`update:${name}`);
@@ -1113,12 +1185,21 @@ views.settings = (() => {
             }
             s.pending.delete(`update:${name}`);
         }
-        s.pending.delete('update-all');
+        s.pending.delete(key);
         await app.refresh();
         await s.loading;
         render();
         const all = updated === names.length;
         ui.toast(all ? `Updated ${fmt.plural(updated, 'preset')}` : `Updated ${updated} of ${names.length} presets`, { kind: all ? 'success' : 'warning' });
+    };
+
+    ui.on('settings-preset-add', addPreset);
+    ui.on('settings-preset-update-all', () => updatePresets('update-all', s.data.presets.map((p) => p.name)));
+    ui.on('settings-preset-update-pinned', () => updatePresets('update-pinned', s.data.presets.filter((p) => p.pinned).map((p) => p.name)));
+
+    ui.on('settings-preset-pin', (el) => {
+        const { name } = el.dataset;
+        run(`pin:${name}`, 'Pin', () => api.pinRemotePreset(name, el.getAttribute('aria-pressed') !== 'true'));
     });
 
     ui.on('settings-preset-remove', async (el) => {
@@ -1323,13 +1404,9 @@ views.settings = (() => {
                     if (key === 'defaults.query') {
                         s.dquery = e.target.value;
                         renderKeys();
-                        return;
-                    }
-                    if (!key?.startsWith('track.')) return;
-                    s.track[key.slice(6)] = e.target.value;
-                    if (s.track.error) {
-                        s.track.error = '';
-                        s.el.querySelector('[data-form="track"] [role="alert"]')?.remove();
+                    } else if (key === 'presets.query') {
+                        s.pquery = e.target.value;
+                        renderPresets();
                     }
                 }],
                 ['change', (e) => {
@@ -1342,11 +1419,6 @@ views.settings = (() => {
                         e.preventDefault();
                         addToList(e.target);
                     }
-                }],
-                ['submit', (e) => {
-                    if (e.target.dataset.form !== 'track') return;
-                    e.preventDefault();
-                    track();
                 }],
                 ['ui-change', (e) => {
                     if (e.detail.name?.startsWith('dv:')) saveValue(e.detail.name.slice(3), e.detail.value);

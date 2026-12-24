@@ -36,10 +36,14 @@ type accountSettings struct {
 }
 
 type presetView struct {
-	Name        string `json:"name"`
-	Repo        string `json:"repo"`
-	Description string `json:"description"`
-	UpdatedAt   *int64 `json:"updatedAt"`
+	Name      string `json:"name"`
+	Repo      string `json:"repo"`
+	Path      string `json:"path"`
+	Branch    string `json:"branch"`
+	Skills    int    `json:"skills"`
+	Rules     bool   `json:"rules"`
+	Pinned    bool   `json:"pinned"`
+	UpdatedAt *int64 `json:"updatedAt"`
 }
 
 func (s *Server) accounts() []accountView {
@@ -62,8 +66,26 @@ func (s *Server) presets(st *state.State) []presetView {
 				updated = info.ModTime()
 			}
 		}
-		views = append(views, presetView{Name: p.Ref, Repo: tracked.Repo, Description: p.Description, UpdatedAt: millis(updated)})
+		views = append(views, presetView{
+			Name:      p.Ref,
+			Repo:      tracked.Repo,
+			Path:      tracked.Path,
+			Branch:    tracked.Branch,
+			Skills:    len(p.SkillNames()),
+			Rules:     p.Partial() != "",
+			Pinned:    tracked.Pinned,
+			UpdatedAt: millis(updated),
+		})
 	}
+	slices.SortStableFunc(views, func(a, b presetView) int {
+		switch {
+		case a.Pinned == b.Pinned:
+			return 0
+		case a.Pinned:
+			return -1
+		}
+		return 1
+	})
 	return views
 }
 
@@ -195,15 +217,6 @@ func (s *Server) handleRepos(r *http.Request) (any, error) {
 	return repos, nil
 }
 
-func (s *Server) installRemote(st *state.State, c *workspace.Clone, repo, path string) (string, error) {
-	if err := c.Install(paths.RemotePresetsDir(s.config)); err != nil {
-		return "", err
-	}
-	ref := c.Slug + "/" + c.Name
-	st.RemotePresets[ref] = state.RemotePreset{Repo: repo, Path: path, UpdatedAt: time.Now().UnixMilli()}
-	return ref, nil
-}
-
 func trackedRemote(st *state.State, name string) (state.RemotePreset, error) {
 	tracked, ok := st.RemotePresets[name]
 	if !ok || tracked.Repo == "" {
@@ -212,34 +225,98 @@ func trackedRemote(st *state.State, name string) (state.RemotePreset, error) {
 	return tracked, nil
 }
 
-func (s *Server) handleAddRemotePreset(r *http.Request) (any, error) {
+func openSource(r *http.Request) (workspace.Source, *workspace.Remote, error) {
 	var req struct {
-		Repo string `json:"repo"`
-		Path string `json:"path"`
+		Source string `json:"source"`
+	}
+	if err := decode(r, &req); err != nil {
+		return workspace.Source{}, nil, err
+	}
+	src, err := workspace.ParseSource(req.Source)
+	if err != nil {
+		return src, nil, failField(http.StatusBadRequest, "source", "%v", err)
+	}
+	remote, err := workspace.OpenRemote(r.Context(), src)
+	if err != nil {
+		return src, nil, failField(http.StatusBadRequest, "source", "%v", err)
+	}
+	return src, remote, nil
+}
+
+func (s *Server) untrackedState(ref string) (*state.State, error) {
+	st, err := s.loadState()
+	if err != nil {
+		return nil, err
+	}
+	if t, ok := st.RemotePresets[ref]; ok {
+		return nil, failField(http.StatusConflict, "source", "%s is already tracked, from %s", ref, workspace.Source{Repo: t.Repo, Path: t.Path})
+	}
+	return st, nil
+}
+
+func (s *Server) handleLookRemotePreset(r *http.Request) (any, error) {
+	_, remote, err := openSource(r)
+	if err != nil {
+		return nil, err
+	}
+	defer remote.Close()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.untrackedState(remote.Ref); err != nil {
+		return nil, err
+	}
+	return map[string]any{"name": remote.Ref, "skills": remote.Skills, "rules": remote.Partial}, nil
+}
+
+func (s *Server) handleAddRemotePreset(r *http.Request) (any, error) {
+	src, remote, err := openSource(r)
+	if err != nil {
+		return nil, err
+	}
+	defer remote.Close()
+	if err := remote.Fetch(r.Context()); err != nil {
+		return nil, failField(http.StatusBadGateway, "source", "pulling %s failed: %v", src, err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := s.untrackedState(remote.Ref)
+	if err != nil {
+		return nil, err
+	}
+	if err := remote.Install(paths.RemotePresetsDir(s.config), remote.Ref); err != nil {
+		return nil, err
+	}
+	st.RemotePresets[remote.Ref] = state.RemotePreset{Repo: src.Repo, Path: src.Path, Branch: src.Branch, UpdatedAt: time.Now().UnixMilli()}
+	if err := s.saveState(st); err != nil {
+		return nil, err
+	}
+	return map[string]string{"name": remote.Ref}, nil
+}
+
+func (s *Server) handlePinRemotePreset(r *http.Request) (any, error) {
+	var req struct {
+		Name   string `json:"name"`
+		Pinned bool   `json:"pinned"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	repo, path := strings.TrimSpace(req.Repo), strings.TrimSpace(req.Path)
-	c, err := workspace.CloneRemote(r.Context(), repo, path)
-	if err != nil {
-		return nil, fail(http.StatusBadRequest, "pulling a preset from %s failed: %v", repo, err)
-	}
-	defer c.Close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
 	if err != nil {
 		return nil, err
 	}
-	ref, err := s.installRemote(st, c, repo, path)
+	tracked, err := trackedRemote(st, req.Name)
 	if err != nil {
-		return nil, fail(http.StatusBadRequest, "pulling a preset from %s failed: %v", repo, err)
+		return nil, err
 	}
+	tracked.Pinned = req.Pinned
+	st.RemotePresets[req.Name] = tracked
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": ref}, nil
+	return map[string]string{"name": req.Name}, nil
 }
 
 func (s *Server) handleUpdateRemotePreset(r *http.Request) (any, error) {
@@ -259,33 +336,31 @@ func (s *Server) handleUpdateRemotePreset(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := workspace.CloneRemote(r.Context(), tracked.Repo, tracked.Path)
+	remote, err := workspace.OpenRemote(r.Context(), workspace.Source{Repo: tracked.Repo, Path: tracked.Path, Branch: tracked.Branch})
 	if err != nil {
 		return nil, fail(http.StatusBadGateway, "updating %s failed: %v", req.Name, err)
 	}
-	defer c.Close()
+	defer remote.Close()
+	if err := remote.Fetch(r.Context()); err != nil {
+		return nil, fail(http.StatusBadGateway, "updating %s failed: %v", req.Name, err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if st, err = s.loadState(); err != nil {
 		return nil, err
 	}
-	if _, err := trackedRemote(st, req.Name); err != nil {
+	if tracked, err = trackedRemote(st, req.Name); err != nil {
 		return nil, err
 	}
-	ref, err := s.installRemote(st, c, tracked.Repo, tracked.Path)
-	if err != nil {
+	if err := remote.Install(paths.RemotePresetsDir(s.config), req.Name); err != nil {
 		return nil, fail(http.StatusBadGateway, "updating %s failed: %v", req.Name, err)
 	}
-	if ref != req.Name {
-		if err := workspace.RemoveRemotePreset(paths.RemotePresetsDir(s.config), req.Name); err != nil {
-			return nil, err
-		}
-		delete(st.RemotePresets, req.Name)
-	}
+	tracked.UpdatedAt = time.Now().UnixMilli()
+	st.RemotePresets[req.Name] = tracked
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": ref}, nil
+	return map[string]string{"name": req.Name}, nil
 }
 
 func (s *Server) handleRemoveRemotePreset(r *http.Request) (any, error) {

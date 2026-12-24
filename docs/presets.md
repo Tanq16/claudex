@@ -1,36 +1,38 @@
 # Presets
 
-A preset is a directory of skills and `AGENTS.md` rules, kept in a git repository. claudex ships none. A project gets presets only through Apply presets on its project page, and a project that never applies any keeps whatever its folder already has.
+A preset is a folder in a git repository holding a `skills` folder, an `AGENTS.partial.md`, or both. Any repository with a `skills` folder works, so other people's skills can be tracked as they are. claudex ships none. A project gets presets only through Apply presets on its project page, and a project that never applies any keeps whatever its folder already has.
 
 ## Layout
 
 ```
 go-strict/
-├── preset.yaml          required
 ├── AGENTS.partial.md    optional, rules for the project's AGENTS.md and CLAUDE.md
 └── skills/              optional, one directory per skill
     └── go-errors/
         └── SKILL.md
 ```
 
-## preset.yaml
-
-| Key | Default | Description |
-|-----|---------|-------------|
-| `name` | the directory name | The preset's name. A pulled preset installs under this name. |
-| `description` | empty | One line shown in the Apply presets dialog and in Settings. |
-
-Every `skills/<name>/` holding a `SKILL.md` ships, and claudex ignores any other key, including `skills`. A preset's `name` takes lowercase letters, digits, and single hyphens, up to 64 characters.
+Every `skills/<name>/` holding a `SKILL.md` ships. claudex copies nothing else from the folder.
 
 ## Adding presets
 
-Settings, Presets, Track takes `owner/repo` or a git URL, with an optional preset path. The copy lands in `~/.config/claudex/remote-presets/<owner>-<repo>/<name>/` and is listed as `<owner>-<repo>/<name>`. The `<owner>-<repo>` slug is both names lowercased, with each run of other characters turned into one hyphen.
+Add in Settings > Presets opens a dialog that takes the folder's path. It looks in the repository, lists the skills it found, says whether there is an `AGENTS.partial.md`, and then offers Track.
 
-- **One preset per Track:** without a path, the repository root must hold the `preset.yaml`. Otherwise the path names the preset's directory, relative to the repository root. A repository holding several presets takes one Track for each.
-- **Updates:** Update now is the only step that pulls. It replaces only that preset's copy, and a preset renamed upstream replaces its old copy under the new name. Apply presets always uses the copy already under `remote-presets/`.
+| Form | Example |
+|---|---|
+| GitHub path | `owner/repo/path/to/folder` |
+| GitHub link | `https://github.com/owner/repo/tree/main/path/to/folder` |
+| Any git URL ending in `.git`, with an optional path after it | `git@example.com:owner/repo.git/path/to/folder` |
+
+- **Path:** it may name the folder or the `skills` folder inside it, and both track the same preset. Without a path, claudex looks at the repository root.
+- **Branch:** a GitHub link tracks the branch it names. Every other form tracks the default branch.
+- **Name:** a preset is listed as `<owner>-<repo>/<folder>`, or `<owner>-<repo>/<repo>` for the repository root. Names are lowercased, with each run of other characters turned into one hyphen. A second folder that would get a name already in the list is refused.
+- **Copy:** it lands in `~/.config/claudex/remote-presets/<owner>-<repo>/<folder>/`, and Apply presets always uses that copy. Scripts keep their execute permission.
+- **Updates:** nothing pulls on its own. Update on a row, Update pinned, and Update all replace the copies with what the repository holds now.
+- **Pinning:** pinned presets are listed first, in Settings and in the Apply presets dialog.
 - **Removal:** Remove deletes the local copy. Projects keep the files already applied.
-- **Access:** pulling runs `git clone`, so a private repository works with the git credentials already on the machine.
-- **Symbolic links:** pulling drops every symbolic link in the repository before copying, so a preset keeps real files only. A preset path that runs through a symbolic link does not resolve.
+- **Access:** looking and pulling run `git clone`, so a private repository works with the git credentials already on the machine.
+- **Symbolic links:** pulling drops every symbolic link in the repository before copying, so a preset keeps real files only. A path that runs through a symbolic link does not resolve.
 
 ## Applying presets
 
