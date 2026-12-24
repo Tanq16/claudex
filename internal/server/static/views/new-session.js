@@ -282,12 +282,12 @@ views.newSession = (() => {
                 continue: continuing(),
                 connectors: agy() ? false : s.connectors,
                 initGit: s.initGit,
+                servers: views.mcp.picks(s.servers),
             };
             if (s.model) req.model = s.model;
             if (s.effort) req.effort = s.effort;
             if (s.permissionMode) req.permissionMode = s.permissionMode;
             if (s.source === 'clone') req.repo = s.repo;
-            if (views.mcp.count() !== undefined) req.servers = [...s.servers];
             return req;
         };
 

@@ -197,6 +197,8 @@ views.mcp = (() => {
 
     const checklist = (chosen) => list.map((x) => ui.checkbox({ name: `mcp:${x.name}`, label: x.name, hint: x.status === 'signedOut' ? 'Signed out. Sign in under Settings > MCP.' : target(x), checked: chosen.has(x.name) })).join('');
 
+    const picks = (chosen) => list?.filter((x) => chosen.has(x.name)).map((x) => x.name);
+
     const toggle = (chosen, { name, value }) => {
         const server = name?.match(/^mcp:(.+)$/)?.[1];
         if (server && value) chosen.add(server);
@@ -243,7 +245,7 @@ views.mcp = (() => {
                 app.go('#/settings/mcp');
             } else if (e.target.closest('[data-save]') && !go.disabled) {
                 m.close();
-                save(p.name, connectors, [...chosen]);
+                save(p.name, connectors, picks(chosen));
             }
         });
     };
@@ -273,6 +275,7 @@ views.mcp = (() => {
         finish,
         pick,
         checklist,
+        picks,
         toggle,
         count: () => list?.length,
         stamp: () => JSON.stringify([list, failed]),
