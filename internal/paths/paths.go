@@ -97,8 +97,12 @@ func MCPServersFile(config string) string {
 	return filepath.Join(config, "mcp-servers.json")
 }
 
+func MCPSessionsDir(config string) string {
+	return filepath.Join(config, "mcp-sessions")
+}
+
 func MCPSessionFile(config, project string) string {
-	return filepath.Join(config, "mcp-sessions", project+".json")
+	return filepath.Join(MCPSessionsDir(config), project+".json")
 }
 
 func DefaultsFile(config string) string {

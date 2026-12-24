@@ -1,16 +1,22 @@
 package server
 
 import (
+	"encoding/json/jsontext"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/tanq16/claudex/internal/auth"
+	"github.com/tanq16/claudex/internal/fsutil"
 	"github.com/tanq16/claudex/internal/mcp"
+	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/respond"
 )
 
@@ -84,7 +90,35 @@ func (s *Server) handleRemoveMCPServer(r *http.Request) (any, error) {
 			st.Projects[dir] = p
 		}
 	}
-	return s.mcpServers(s.saveState(st))
+	return s.mcpServers(errors.Join(s.saveState(st), s.dropSessionServer(name)))
+}
+
+func (s *Server) dropSessionServer(name string) error {
+	dir := paths.MCPSessionsDir(s.config)
+	files, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, f := range files {
+		if filepath.Ext(f.Name()) != ".json" {
+			continue
+		}
+		path := filepath.Join(dir, f.Name())
+		var doc map[string]map[string]jsontext.Value
+		if err := fsutil.ReadJSON(path, &doc); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if _, ok := doc["mcpServers"][name]; ok {
+			delete(doc["mcpServers"], name)
+			errs = append(errs, fsutil.WriteJSON(path, doc))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (s *Server) handleStartMCPSignIn(r *http.Request) (any, error) {

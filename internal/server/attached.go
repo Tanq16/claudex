@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +48,9 @@ func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bo
 		}
 		cfg.Env = accounts.Env(p.Account, s.defaultAccount)
 		cfg.Args = session.SharedArgs(p.Connectors)
+		if slices.ContainsFunc(p.MCP, s.mcp.Has) {
+			cfg.Args = append(cfg.Args, "--mcp-config", paths.MCPSessionFile(s.config, name))
+		}
 	}
 	if p.Attached != nil {
 		cfg.Model, cfg.Effort, cfg.PermissionMode = p.Attached.Model, p.Attached.Effort, p.Attached.PermissionMode
@@ -61,12 +65,13 @@ func (s *Server) startAttached(name, dir string, p state.Project, continueLast b
 	if err != nil {
 		return err
 	}
+	sessionFile := paths.MCPSessionFile(s.config, name)
 	if !cfg.Antigravity && len(picked) > 0 {
-		path := paths.MCPSessionFile(s.config, name)
-		if err := fsutil.WriteJSON(path, map[string]any{"mcpServers": picked}); err != nil {
+		if err := fsutil.WriteJSON(sessionFile, map[string]any{"mcpServers": picked}); err != nil {
 			return err
 		}
-		cfg.Args = append(cfg.Args, "--mcp-config", path)
+	} else if err := os.Remove(sessionFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 	if cfg.Antigravity {
 		servers, err := mcp.ACPServers(dir, picked)

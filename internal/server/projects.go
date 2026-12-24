@@ -206,7 +206,7 @@ func (s *Server) handleCommand(r *http.Request) (any, error) {
 		l.Env = append([]string{"CLAUDE_CONFIG_DIR=" + s.abbrev(account)}, l.Env...)
 	}
 	for i, arg := range l.Args {
-		if arg == cfg.LogFile {
+		if arg == cfg.LogFile || arg == paths.MCPSessionFile(s.config, req.Name) {
 			l.Args[i] = s.abbrev(arg)
 		}
 	}
