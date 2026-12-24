@@ -6,6 +6,7 @@ type Sequence struct {
 	Prompts []string `json:"prompts"`
 	Sent    int      `json:"sent"`
 	Held    bool     `json:"held,omitzero"`
+	Compact bool     `json:"compact,omitzero"`
 }
 
 func (q Sequence) Done() bool {

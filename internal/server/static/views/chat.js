@@ -1727,8 +1727,9 @@ views.chat = (() => {
     const turnOf = (name) => !!(C?.name === name && C.loaded ? C.snap?.turn : live.summary[name]?.turn);
     const scheduledOf = (name) => (C?.name === name && C.loaded ? !!C.snap?.schedule : !!live.summary[name]?.scheduled);
     const sequencingOf = (name) => {
-        const head = C?.name === name && C.loaded && C.snap?.sequences?.[0];
-        return C?.name === name && C.loaded ? Boolean(head && !head.held) : Boolean(live.summary[name]?.sequencing);
+        if (C?.name !== name || !C.loaded) return Boolean(live.summary[name]?.sequencing);
+        const head = C.snap?.sequences?.[0];
+        return Boolean(C.snap?.settling || (head && !head.held));
     };
 
     const saveBox = (name) => {
@@ -1806,7 +1807,7 @@ views.chat = (() => {
         const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve in-[.light]:bg-mauve/75' : 'bg-mauve in-[.light]:bg-mauve/75'}"></span>`).join('');
         return `<li class="flex flex-col gap-1.5 rounded-2xl bg-surface0/50 pr-1 pl-3 text-sm ${waiting ? 'py-0.5' : 'pt-1 pb-2.5'}">
             <div class="flex min-h-8 items-center gap-2">
-                <i data-icon="list-ordered" class="size-3.5 shrink-0 text-overlay1"></i>
+                <i data-icon="${q.compact ? views.compact.icon : 'list-ordered'}" class="size-3.5 shrink-0 text-overlay1"></i>
                 <span class="min-w-0 ${ui.cls.rowText} text-text">${ui.esc(q.title)}</span>
                 <span class="shrink-0 text-xs text-overlay1 tabular-nums">${waiting ? fmt.plural(total, 'prompt') : `${q.sent} of ${total}`}</span>
                 ${state}

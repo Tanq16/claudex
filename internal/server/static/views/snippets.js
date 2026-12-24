@@ -248,5 +248,5 @@ views.snippets = (() => {
         });
     };
 
-    return { open };
+    return { open, kind: (s) => KINDS[kindOf(s)] };
 })();

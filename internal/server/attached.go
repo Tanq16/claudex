@@ -35,7 +35,7 @@ const (
 )
 
 func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bool) attached.Config {
-	cfg := attached.Config{Name: name, Dir: dir, Continue: continueLast, Schedule: p.Schedule, Later: p.Later, Sequences: p.Sequences}
+	cfg := attached.Config{Name: name, Dir: dir, Continue: continueLast, Schedule: p.Schedule, Later: p.Later, Sequences: p.Sequences, Compaction: s.compaction(p.Compact)}
 	if p.Antigravity() {
 		cfg.Antigravity = true
 		cfg.Env = os.Environ()

@@ -120,11 +120,15 @@ func (s *Session) turnEnded(line []byte) {
 	s.ending--
 	sent := s.awaiting
 	s.awaiting, s.laterTurn = false, false
-	if s.r.snap.Schedule == nil && len(s.r.snap.Later) == 0 && len(s.r.snap.Sequences) == 0 {
+	if s.compact == nil && s.r.snap.Schedule == nil && len(s.r.snap.Later) == 0 && len(s.r.snap.Sequences) == 0 {
 		s.mu.Unlock()
 		return
 	}
-	s.sequenceTurnEndedLocked(m.Subtype == "success" && !m.IsError && slices.Contains(cleanEndings, m.TerminalReason))
+	s.r.snap.Settling = s.compact != nil && s.ending > 0
+	clean := m.Subtype == "success" && !m.IsError && slices.Contains(cleanEndings, m.TerminalReason)
+	compacted := s.compactingLocked() && s.r.snap.Sequences[0].Done()
+	s.sequenceTurnEndedLocked(clean)
+	s.compactLocked(clean, compacted)
 	s.kickLocked()
 	if s.r.snap.Schedule != nil {
 		s.taskTurnEndedLocked(m.Result, m.TerminalReason, sent)

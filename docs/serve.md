@@ -105,6 +105,17 @@ A repeating task resends one prompt, which can be text, a slash command, or a sk
 - **Restarts:** a task survives a session restart and a claudex restart. A Repeat task sends again one interval after the session is back, and an Every N hours task at its next hour.
 - **Ending:** a Repeat task ends at its run cap. Any task ends on Stop scheduled task, and when a turn ends because the context is full or a send fails. An Antigravity task also ends when its quota runs out and when one prompt is larger than the model's context window. The chat says why it ended.
 
+## Auto-compaction
+
+The Auto-compaction button on a project page compacts the conversation when a turn ends with the context at or above a limit, from 10% to 95%. It is off by default and is saved per project. claudex sends the compaction itself, so it needs no open browser.
+
+- **What it sends:** `/compact`, or a snippet. A text snippet can hold `/compact` with your own instructions, and a sequence sends each of its prompts in turn. A deleted snippet falls back to `/compact`.
+- **Order:** it runs before queued messages, timed messages, and the next prompt of a running sequence.
+- **Skipped:** a turn that was stopped, failed, or left an approval waiting does not start one. The next turn that ends cleanly does.
+- **Still full:** when compacting leaves the context at or above the limit, the chat says so. It does not run again until the context has dropped below the limit and filled back up.
+- **Long turns:** the check happens only when a turn ends, so one long turn can still fill the context.
+- **Scheduled tasks:** a repeating task uses its own context reset instead.
+
 ## Terminal
 
 The Terminal page runs one login shell, `$SHELL -l`, in the home directory and shows it with xterm.js. Opening the page starts no shell until Start is pressed. Moving to another page keeps the shell running. A dropped connection ends it, and so does an hour spent on other pages. Start and Stop float at the terminal's top right and fade while a session runs.

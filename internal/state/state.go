@@ -17,6 +17,7 @@ type Project struct {
 	Schedule   *schedule.Task      `json:"schedule,omitzero"`
 	Later      []schedule.Later    `json:"later,omitempty"`
 	Sequences  []schedule.Sequence `json:"sequences,omitempty"`
+	Compact    *schedule.Compact   `json:"compact,omitzero"`
 }
 
 type Attached struct {

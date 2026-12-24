@@ -78,7 +78,14 @@ func (s *Session) sequenceEdit(id string, save Save, stage func(list []schedule.
 	return nil
 }
 
+func (s *Session) compactingLocked() bool {
+	return s.sequencingLocked() && s.r.snap.Sequences[0].Compact
+}
+
 func (s *Session) kickLocked() {
+	if s.compactingLocked() {
+		s.sequenceKickLocked()
+	}
 	s.laterKickLocked()
 	s.sequenceKickLocked()
 }

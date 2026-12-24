@@ -18,6 +18,7 @@ import (
 	"github.com/tanq16/claudex/internal/convo"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
+	"github.com/tanq16/claudex/internal/schedule"
 	"github.com/tanq16/claudex/internal/state"
 	"github.com/tanq16/claudex/internal/workspace"
 )
@@ -28,17 +29,18 @@ var (
 )
 
 type projectView struct {
-	Dir        string   `json:"dir"`
-	Name       string   `json:"name"`
-	Agent      string   `json:"agent"`
-	Account    string   `json:"account"`
-	Active     bool     `json:"active"`
-	StartedAt  *int64   `json:"startedAt"`
-	LastActive *int64   `json:"lastActive"`
-	MCP        []string `json:"mcp"`
-	MCPPicked  []string `json:"mcpPicked"`
-	Connectors bool     `json:"connectors"`
-	Cleanable  bool     `json:"cleanable"`
+	Dir        string            `json:"dir"`
+	Name       string            `json:"name"`
+	Agent      string            `json:"agent"`
+	Account    string            `json:"account"`
+	Active     bool              `json:"active"`
+	StartedAt  *int64            `json:"startedAt"`
+	LastActive *int64            `json:"lastActive"`
+	MCP        []string          `json:"mcp"`
+	MCPPicked  []string          `json:"mcpPicked"`
+	Connectors bool              `json:"connectors"`
+	Cleanable  bool              `json:"cleanable"`
+	Compact    *schedule.Compact `json:"compact"`
 }
 
 func millis(t time.Time) *int64 {
@@ -94,6 +96,7 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 			MCPPicked:  picked,
 			Connectors: p.Connectors,
 			Cleanable:  workspace.Applied(dir),
+			Compact:    p.Compact,
 		}
 		if active {
 			v.StartedAt = millis(run.StartedAt)
@@ -193,6 +196,7 @@ func launchProject(req startRequest, agent, account string, previous state.Proje
 		Schedule:  previous.Schedule,
 		Later:     previous.Later,
 		Sequences: previous.Sequences,
+		Compact:   previous.Compact,
 	}
 }
 
