@@ -35,6 +35,8 @@ func (p Project) Antigravity() bool {
 type RemotePreset struct {
 	Repo      string `json:"repo"`
 	Path      string `json:"path,omitzero"`
+	Branch    string `json:"branch,omitempty"`
+	Pinned    bool   `json:"pinned,omitzero"`
 	UpdatedAt int64  `json:"updatedAt"`
 }
 

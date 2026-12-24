@@ -240,6 +240,8 @@ func (s *Server) Setup() error {
 	s.route("DELETE /api/defaults", auth.Account, s.api(s.handleResetDefault))
 	s.route("POST /api/defaults/refresh", auth.Account, s.api(s.handleRefreshSchema))
 	s.route("POST /api/presets/remote", auth.Account, s.api(s.handleAddRemotePreset))
+	s.route("POST /api/presets/remote/look", auth.Account, s.api(s.handleLookRemotePreset))
+	s.route("POST /api/presets/remote/pin", auth.Account, s.api(s.handlePinRemotePreset))
 	s.route("POST /api/presets/remote/update", auth.Account, s.api(s.handleUpdateRemotePreset))
 	s.route("POST /api/presets/remote/remove", auth.Account, s.api(s.handleRemoveRemotePreset))
 	s.route("/mcp/{name}", auth.Public, s.handleMCPRelay)

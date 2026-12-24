@@ -1,81 +1,169 @@
 package workspace
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
-type Clone struct {
-	Slug string
-	Name string
-	tmp  string
-	dir  string
+type Source struct {
+	Repo   string
+	Branch string
+	Path   string
+}
+
+type Remote struct {
+	Ref     string
+	Skills  []string
+	Partial bool
+	clone   string
+	dir     string
 }
 
 func EnsureRemotePresets(dir string) error {
 	return os.MkdirAll(dir, configModes.dir)
 }
 
-func CloneRemote(ctx context.Context, repoArg, path string) (_ *Clone, err error) {
-	cloneURL, owner, repo, err := parseRepo(repoArg)
+func ParseSource(text string) (Source, error) {
+	src := Source{Repo: strings.TrimSpace(text)}
+	if link, ok := githubLink(src.Repo); ok {
+		parts := strings.Split(link, "/")
+		if len(parts) > 3 && (parts[2] == "tree" || parts[2] == "blob") {
+			src.Branch = parts[3]
+			parts = slices.Delete(parts, 2, 4)
+		}
+		src.Repo, src.Path = splitRepo(parts)
+	} else if repo, sub, ok := strings.Cut(src.Repo, ".git/"); ok {
+		src.Repo, src.Path = repo+".git", sub
+	} else if !strings.Contains(src.Repo, "://") && !strings.HasPrefix(src.Repo, "git@") && !strings.HasPrefix(src.Repo, "/") && !strings.HasPrefix(src.Repo, ".") {
+		src.Repo, src.Path = splitRepo(strings.Split(src.Repo, "/"))
+	}
+	if src.Path = cleanDir(src.Path); path.Base(src.Path) == SkillsDir {
+		src.Path = cleanDir(path.Dir(src.Path))
+	}
+	_, _, _, err := parseRepo(src.Repo)
+	return src, err
+}
+
+func (s Source) String() string {
+	return strings.TrimSuffix(s.Repo+"/"+s.Path, "/")
+}
+
+func githubLink(text string) (string, bool) {
+	rest := strings.TrimPrefix(strings.TrimPrefix(text, "https://"), "http://")
+	rest, ok := strings.CutPrefix(strings.TrimPrefix(rest, "www."), "github.com/")
+	if !ok {
+		return "", false
+	}
+	rest, _, _ = strings.Cut(rest, "#")
+	rest, _, _ = strings.Cut(rest, "?")
+	if plain, err := url.PathUnescape(rest); err == nil {
+		rest = plain
+	}
+	return strings.Trim(rest, "/"), true
+}
+
+func splitRepo(parts []string) (repo, sub string) {
+	n := min(2, len(parts))
+	return strings.TrimSuffix(strings.Join(parts[:n], "/"), ".git"), strings.Join(parts[n:], "/")
+}
+
+func cleanDir(dir string) string {
+	return strings.TrimPrefix(path.Clean("/"+dir), "/")
+}
+
+func OpenRemote(ctx context.Context, src Source) (_ *Remote, err error) {
+	cloneURL, owner, repo, err := parseRepo(src.Repo)
 	if err != nil {
 		return nil, err
 	}
-	slug := slugify(owner) + "-" + slugify(repo)
-	if !validName(slug) {
-		return nil, fmt.Errorf("%q does not reduce to a usable slug", repoArg)
+	dir := cleanDir(src.Path)
+	slug, name := slugify(owner)+"-"+slugify(repo), slugify(repo)
+	if dir != "" {
+		name = slugify(path.Base(dir))
+	}
+	if !validName(slug) || !validName(name) {
+		return nil, fmt.Errorf("%s does not reduce to a usable name", src)
 	}
 
-	tmp, err := os.MkdirTemp("", "claudex-preset-")
+	clone, err := os.MkdirTemp("", "claudex-preset-")
 	if err != nil {
 		return nil, err
 	}
 	defer func() {
 		if err != nil {
-			os.RemoveAll(tmp)
+			os.RemoveAll(clone)
 		}
 	}()
+	args := []string{"clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout"}
+	if src.Branch != "" {
+		args = append(args, "--branch="+src.Branch)
+	}
+	if _, err := git(ctx, "", append(args, cloneURL, clone)...); err != nil {
+		if msg := err.Error(); strings.Contains(msg, "Repository not found") || strings.Contains(msg, "could not read Username") {
+			return nil, fmt.Errorf("%s does not exist, or git on this machine has no access to it", src.Repo)
+		}
+		return nil, err
+	}
 
-	clone := filepath.Join(tmp, slugify(repo))
-	if err := gitClone(ctx, cloneURL, clone); err != nil {
-		return nil, err
-	}
-	if err := os.RemoveAll(filepath.Join(clone, ".git")); err != nil {
-		return nil, err
-	}
-	if err := dropSymlinks(clone); err != nil {
-		return nil, err
-	}
-
-	dir, err := resolveInRepo(clone, path)
-	if err != nil {
-		return nil, err
-	}
-	where := cmp.Or(path, "the repository root")
-	name, err := presetName(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%s has no %s; give the path of one preset in the repository", where, ManifestName)
+	list, err := git(ctx, "", "-C", clone, "ls-tree", "-r", "-z", "HEAD:"+dir)
+	if err != nil && dir == "" {
+		return nil, fmt.Errorf("%s is empty", src.Repo)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s is not a preset: %w", where, err)
+		return nil, fmt.Errorf("%s has no folder %s", src.Repo, dir)
 	}
-	return &Clone{Slug: slug, Name: name, tmp: tmp, dir: dir}, nil
+	r := &Remote{Ref: slug + "/" + name, clone: clone, dir: dir}
+	for entry := range strings.SplitSeq(list, "\x00") {
+		meta, file, _ := strings.Cut(entry, "\t")
+		if strings.HasPrefix(meta, "120000 ") {
+			continue
+		}
+		if file == PartialName {
+			r.Partial = true
+		}
+		if parts := strings.Split(file, "/"); len(parts) == 3 && parts[0] == SkillsDir && parts[2] == skillFile {
+			r.Skills = append(r.Skills, parts[1])
+		}
+	}
+	if len(r.Skills) == 0 && !r.Partial {
+		return nil, fmt.Errorf("nothing to track in %s: it has no skills/<name>/%s and no %s", src, skillFile, PartialName)
+	}
+	return r, nil
 }
 
-func (c *Clone) Install(remoteDir string) error {
-	return installTree(os.DirFS(c.dir), ".", filepath.Join(remoteDir, c.Slug, c.Name), configModes)
+func (r *Remote) Fetch(ctx context.Context) error {
+	if _, err := git(ctx, path.Join(r.dir, SkillsDir)+"\n", "-C", r.clone, "sparse-checkout", "set", "--cone", "--stdin"); err != nil {
+		return err
+	}
+	if _, err := git(ctx, "", "-C", r.clone, "checkout", "--quiet"); err != nil {
+		return err
+	}
+	return dropSymlinks(r.clone)
 }
 
-func (c *Clone) Close() error {
-	return os.RemoveAll(c.tmp)
+func (r *Remote) Install(remoteDir, ref string) error {
+	var roots []string
+	if len(r.Skills) > 0 {
+		roots = append(roots, SkillsDir)
+	}
+	if r.Partial {
+		roots = append(roots, PartialName)
+	}
+	return installTree(os.DirFS(filepath.Join(r.clone, filepath.FromSlash(r.dir))), roots, filepath.Join(remoteDir, filepath.FromSlash(ref)), configModes)
+}
+
+func (r *Remote) Close() error {
+	return os.RemoveAll(r.clone)
 }
 
 func dropSymlinks(dir string) error {
@@ -87,47 +175,18 @@ func dropSymlinks(dir string) error {
 	})
 }
 
-func presetName(dir string) (string, error) {
-	p, err := loadPreset(dir)
-	if err != nil {
-		return "", err
-	}
-	if !validName(p.Name) {
-		return "", fmt.Errorf("%q is not a valid preset name; use lowercase letters, digits, and single hyphens", p.Name)
-	}
-	return p.Name, nil
-}
-
-func resolveInRepo(clone, path string) (string, error) {
-	if filepath.IsAbs(path) {
-		return "", fmt.Errorf("the preset path resolves from the repository root, so it cannot be absolute")
-	}
-	dir := filepath.Join(clone, filepath.Clean("/"+path))
-	info, err := os.Stat(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%s does not exist in the repository", path)
-	}
-	if err != nil {
-		return "", err
-	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("%s is not a directory", path)
-	}
-	return dir, nil
-}
-
-func gitClone(ctx context.Context, url, dest string) error {
-	cmd := exec.CommandContext(ctx, "git", "clone", "--depth", "1", "--quiet", url, dest)
+func git(ctx context.Context, stdin string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Stdin = strings.NewReader(stdin)
 	cmd.WaitDelay = 2 * time.Second
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if detail := strings.TrimSpace(stderr.String()); detail != "" {
-			return fmt.Errorf("%s: %w", detail, err)
+	out, err := cmd.Output()
+	if e, ok := errors.AsType[*exec.ExitError](err); ok {
+		if detail := strings.TrimSpace(string(e.Stderr)); detail != "" {
+			return "", errors.New(detail)
 		}
-		return err
 	}
-	return nil
+	return string(out), err
 }
 
 func parseRepo(repo string) (cloneURL, owner, name string, err error) {

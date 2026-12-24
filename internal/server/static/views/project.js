@@ -985,7 +985,7 @@
                             ${mobile ? panelBtn('x', 'Close', 'project-drawer-close') : ''}
                         </header>
                         <div class="flex shrink-0 flex-wrap items-center justify-center gap-1 pb-3 ${mobile ? 'px-5' : 'px-2'}">
-                            ${[['search', 'Find a file or folder', 'project-find'], ['file-plus', 'New file', 'project-new-file'], ['upload', 'Upload files', 'project-upload'], ['chevrons-down-up', 'Collapse all', 'project-collapse']].map(([icon, tip, action]) => ui.iconButton(icon, { tip, action, size: 'sm' })).join('')}
+                            ${[['search', 'Find a file or folder', 'project-find'], ['file-plus', 'New file', 'project-new-file'], ['upload', 'Upload files', 'project-upload'], ['chevrons-down-up', 'Collapse all', 'project-collapse'], ['refresh-cw', 'Refresh files', 'project-refresh-tree']].map(([icon, tip, action]) => ui.iconButton(icon, { tip, action, size: 'sm' })).join('')}
                         </div>
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
                         <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
@@ -1437,7 +1437,7 @@
         const presets = store.state.presets;
         const order = [];
         const code = (t) => `<span class="font-mono text-text">${ui.esc(t)}</span>`;
-        const presetRow = (x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: x.description, numbered: true, mono: true, attrs: `data-preset="${ui.esc(x.name)}"` });
+        const presetRow = (x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: fmt.holds(x), numbered: true, mono: true, attrs: `data-preset="${ui.esc(x.name)}"` });
         const exclude = !status.git
             ? ['folder-x', 'Not a git repository, so there is no exclude file']
             : status.excluded ? ['eye-off', `The claudex block is in ${code('.git/info/exclude')}`] : ['eye', `No claudex block in ${code('.git/info/exclude')}`];
@@ -1598,6 +1598,7 @@
     ui.on('project-copy-file', (b) => S.file?.content !== undefined && ui.copy(S.file.content, b));
     ui.on('project-reload-file', () => openFile(S.selected));
     ui.on('project-find', () => S.index && openFind());
+    ui.on('project-refresh-tree', (b) => spinWhile(b, () => Promise.all([loadTree(), loadGit(true)])));
     ui.on('project-new-file', () => S.index && openNewFile());
     ui.on('project-upload', () => $('[data-p-file-input]').click());
     ui.on('project-image-close', () => viewer.current?.close());

@@ -502,6 +502,7 @@ const fmt = {
     plural(n, word) {
         return `${n} ${word}${n === 1 ? '' : 's'}`;
     },
+    holds: (p) => [p.skills && fmt.plural(p.skills, 'skill'), p.rules && 'rules'].filter(Boolean).join(' + ') || 'Empty',
 };
 
 ICONS.antigravity = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 180 180"><path fill="currentColor" d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z"/></svg>';
@@ -534,6 +535,14 @@ const agent = {
 };
 
 const LIST_CAP = 50;
+
+const spinWhile = async (button, work) => {
+    const svg = button.querySelector('svg');
+    if (svg.classList.contains('animate-spin')) return;
+    svg.classList.add('animate-spin');
+    await Promise.allSettled([work(), new Promise((done) => setTimeout(done, 400))]);
+    svg.classList.remove('animate-spin');
+};
 
 const moreRow = (rows) => (rows.length > LIST_CAP ? `<li class="px-3 py-3 text-center text-xs text-overlay1">${rows.length - LIST_CAP} more. Type to narrow the list.</li>` : '');
 
