@@ -58,9 +58,9 @@ Settings > MCP lists the MCP servers claudex manages. The Connectors button on a
 - **Transports:** remote servers must speak streamable HTTP. The legacy `sse` transport is refused when adding one.
 - **Storage:** servers and their tokens live in `~/.config/claudex/mcp-servers.json`. Each session's server list is in `~/.config/claudex/mcp-sessions/<project>.json`.
 
-Sign in opens the service's page and returns to claudex at `/mcp-callback`, on the address the page was opened at. That page asks for the claudex login first when the browser is signed out.
+Sign in opens the service's page in a new tab, which returns to claudex at `/mcp-callback`, on the address the page was opened at. That tab asks for the claudex login first when its browser is signed out.
 
-- **Refused address:** some services only accept a `localhost` return address. claudex then asks you to paste the address the browser ends on. If the service shows the refusal on its own page, go back and pick Sign in by pasting the address from the server's menu.
+- **Refused address:** some services only accept a `localhost` return address. claudex then asks you to paste the address the browser ends on. If the service shows the refusal on its own page, return to claudex and pick Sign in by pasting the address from the server's menu.
 - **No self-registration:** a service that does not let claudex register itself needs an OAuth client you create there. Its ID and secret go under OAuth client.
 - **Expiry:** claudex refreshes tokens on its own. A server whose sign-in can no longer be refreshed shows Signed out, and the agent's requests to it fail with a message to sign in.
 - **Sign out** deletes claudex's copy of the token and does not revoke it at the service.
