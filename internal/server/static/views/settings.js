@@ -543,7 +543,7 @@ views.settings = (() => {
                     <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
                     ${panelActions(x.id)}
                 </header>
-                ${config ? configBody() : `<div data-scroll${x.id === 'machine' ? '="lane"' : ''} data-scroll-key="${x.id}" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-5 md:px-6 md:pb-6">${body(x.id)}</div>`}
+                ${config ? configBody() : `<div data-scroll${['machine', 'presets'].includes(x.id) ? '="lane"' : ''} data-scroll-key="${x.id}" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-5 md:px-6 md:pb-6">${body(x.id)}</div>`}
             </section>`}
         </section>`;
     };
@@ -720,6 +720,7 @@ views.settings = (() => {
             reset();
             const mine = new AbortController();
             looking = mine;
+            ui.invalid(input);
             m.el.querySelector('[data-form-error]')?.remove();
             show(`<p class="flex items-center gap-2 px-1 text-sm text-overlay1">${ui.spinner()}Looking in the repository</p>`);
             try {
