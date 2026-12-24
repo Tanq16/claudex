@@ -36,7 +36,7 @@ A project shows as active while its session runs, and a restart continues the co
 
 Every folder under the root that does not start with a dot is a project. `state.json` keeps each project's launch settings from its first launch on.
 
-The new-session dialog starts from an existing directory under the root, a new empty one, or a clone from `gh`. A new empty directory starts as a git repository on `main` unless its Initialize git switch is off. It picks Claude or Antigravity, the account, the model, effort, and permission mode, and whether to continue the last conversation, then launches. Launching never touches the project's AI files.
+The new-session dialog starts from an existing directory under the root, a new empty one, or a clone from `gh`. A new empty directory starts as a git repository on `main` unless its Initialize git switch is off. It picks Claude or Antigravity, the account, the model, effort, and permission mode, the MCP servers, and whether to continue the last conversation, then launches. Launching never touches the project's AI files.
 
 A project's account is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
 
@@ -50,7 +50,7 @@ The session rail's agent mark opens the session details: status, start time, las
 
 ## MCP servers
 
-Settings > MCP lists the MCP servers claudex manages. The Connectors button on a project page picks which of them that project uses, and turns claude.ai connectors on or off for a Claude project. Saving restarts a running session and continues its conversation. Claude and Antigravity both get the picked servers, beside the project's own `.mcp.json`. When both name the same server, Antigravity gets claudex's.
+Settings > MCP lists the MCP servers claudex manages. The new-session dialog picks which of them the project uses, starting from its last picks. The Connectors button on a project page changes the picks later, and turns claude.ai connectors on or off for a Claude project. Saving there restarts a running session and continues its conversation. Claude and Antigravity both get the picked servers, beside the project's own `.mcp.json`. When both name the same server, Antigravity gets claudex's.
 
 - **Local command:** the agent starts the command itself, so there is no sign-in.
 - **Remote:** claudex signs in, keeps the token, and forwards the agent's requests. The agent gets a claudex address, `http://127.0.0.1:8080/mcp/<name>`, and a key that stops working when its session ends. It never sees the token.

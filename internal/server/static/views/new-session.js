@@ -41,6 +41,7 @@ views.newSession = (() => {
             effort: '',
             permissionMode: '',
             connectors: false,
+            servers: new Set(),
             command: null,
             prefilledFor: undefined,
             launching: false,
@@ -99,6 +100,7 @@ views.newSession = (() => {
             if (s.prefilledFor === key) return;
             s.prefilledFor = key;
             s.connectors = p ? p.connectors : false;
+            s.servers = new Set(p?.mcpPicked);
             s.account = p?.account || defaultAccount();
             if (!s.agentTouched) {
                 const agent = p?.agent === 'antigravity' ? 'antigravity' : 'claude';
@@ -234,6 +236,11 @@ views.newSession = (() => {
             </div>`;
         };
 
+        const mcpHtml = () => {
+            if (views.mcp.failure()) return note('red', 'circle-alert', `The MCP servers failed to load: ${ui.esc(views.mcp.failure())}`);
+            return views.mcp.count() ? `<section class="-mx-3 flex flex-col gap-1"><h4 class="${ui.cls.label} px-3">MCP servers</h4><div class="grid sm:grid-cols-2">${views.mcp.checklist(s.servers)}</div></section>` : '';
+        };
+
         const sessionHtml = () => {
             const agentChoice = ui.choices({
                 name: 'ns-agent',
@@ -249,7 +256,8 @@ views.newSession = (() => {
                     <div data-region="mode-fields" class="flex flex-col gap-3">${modeFieldsHtml()}</div>
                     <span class="-mx-3 -my-2 flex flex-col">
                         ${ui.switch({ name: 'ns-continue', label: 'Continue the last conversation', hint: canContinue() ? 'Picks up the newest agy conversation in this directory' : 'Needs an existing directory', checked: continuing(), disabled: !canContinue() })}
-                    </span>`;
+                    </span>
+                    ${mcpHtml()}`;
             }
             const accountField = agent.multi()
                 ? ui.field('Account', ui.select({ name: 'ns-account', value: s.account, icon: 'fa-claude', options: state().accounts.map((a) => ({ value: a.dir, label: `Account ${a.n}`, hint: [a.label, a.dir, a.isDefault ? 'default' : ''].filter(Boolean).join(' · '), icon: 'fa-claude' })) }))
@@ -261,7 +269,8 @@ views.newSession = (() => {
                 <span class="-mx-3 -my-2 flex flex-col">
                     ${ui.switch({ name: 'ns-continue', label: 'Continue the last conversation', hint: canContinue() ? 'Picks up the newest conversation in this directory' : 'Needs an existing directory', checked: continuing(), disabled: !canContinue() })}
                     ${ui.switch({ name: 'ns-connectors', label: 'claude.ai connectors', hint: 'Sets ENABLE_CLAUDEAI_MCP_SERVERS for this session', checked: s.connectors })}
-                </span>`;
+                </span>
+                ${mcpHtml()}`;
         };
 
         const launchRequest = () => {
@@ -278,6 +287,7 @@ views.newSession = (() => {
             if (s.effort) req.effort = s.effort;
             if (s.permissionMode) req.permissionMode = s.permissionMode;
             if (s.source === 'clone') req.repo = s.repo;
+            if (views.mcp.count() !== undefined) req.servers = [...s.servers];
             return req;
         };
 
@@ -387,8 +397,10 @@ views.newSession = (() => {
 
         const paintTargetDependents = () => {
             applyDefaults();
-            paint('session', section({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
+            paintSession();
         };
+
+        const paintSession = () => paint('session', section({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
 
         const paintAll = () => {
             paint('source', sourceHtml());
@@ -469,7 +481,7 @@ views.newSession = (() => {
                 s.model = '';
                 s.effort = '';
                 if (agy()) loadAgyModels();
-                paint('session', section({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
+                paintSession();
             } else if (name === 'ns-continue') {
                 s.continue = value;
             } else if (name === 'ns-model') {
@@ -484,6 +496,8 @@ views.newSession = (() => {
                 s.permissionMode = value;
             } else if (name === 'ns-connectors') {
                 s.connectors = value;
+            } else {
+                views.mcp.toggle(s.servers, e.detail);
             }
             paintFooter();
         });
@@ -542,6 +556,12 @@ views.newSession = (() => {
         });
 
         refreshCommand();
+        const known = views.mcp.stamp();
+        views.mcp.load().then(() => {
+            if (s.closed || views.mcp.stamp() === known) return;
+            paintSession();
+            paintFooter();
+        });
         return m;
     }
 

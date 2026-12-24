@@ -57,7 +57,7 @@ views.mcp = (() => {
     const body = () => {
         if (!list && failed) return ui.empty({ icon: 'circle-alert', title: 'Could not load the MCP servers', hint: esc(failed), action: ui.button('Retry', { icon: 'refresh-cw', action: 'mcp-retry' }) });
         if (!list) return `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${ui.spinner('size-5')}</p>`;
-        if (!list.length) return ui.empty({ icon: 'plug', title: 'No MCP servers yet', hint: 'Add one here, then pick it with the Connectors button on a project page.', action: ui.button('Add server', { icon: 'plus', variant: 'primary', action: 'mcp-add' }) });
+        if (!list.length) return ui.empty({ icon: 'plug', title: 'No MCP servers yet', hint: 'Add one here, then pick it when starting a session or with the Connectors button on a project page.', action: ui.button('Add server', { icon: 'plus', variant: 'primary', action: 'mcp-add' }) });
         return `<ul class="grid gap-3 xl:grid-cols-2">${list.map(row).join('')}</ul>`;
     };
 
@@ -195,6 +195,14 @@ views.mcp = (() => {
         if (r.ok) take(r.result);
     };
 
+    const checklist = (chosen) => list.map((x) => ui.checkbox({ name: `mcp:${x.name}`, label: x.name, hint: x.status === 'signedOut' ? 'Signed out. Sign in under Settings > MCP.' : target(x), checked: chosen.has(x.name) })).join('');
+
+    const toggle = (chosen, { name, value }) => {
+        const server = name?.match(/^mcp:(.+)$/)?.[1];
+        if (server && value) chosen.add(server);
+        else if (server) chosen.delete(server);
+    };
+
     const pick = async (p, save) => {
         if (picking) return;
         picking = true;
@@ -208,7 +216,7 @@ views.mcp = (() => {
         const before = Boolean(p.connectors) && !agy;
         let connectors = before;
         const servers = list.length
-            ? list.map((x) => ui.checkbox({ name: `mcp:${x.name}`, label: x.name, hint: x.status === 'signedOut' ? 'Signed out. Sign in under Settings > MCP.' : target(x), checked: chosen.has(x.name) })).join('')
+            ? checklist(chosen)
             : '<p class="px-3 py-2 text-sm text-overlay1">None yet. Add one under Settings > MCP.</p>';
         const m = ui.modal.open({
             title: agy ? 'MCP servers' : 'Connectors',
@@ -225,10 +233,8 @@ views.mcp = (() => {
         });
         const go = m.el.querySelector('[data-save]');
         m.el.addEventListener('ui-change', (e) => {
-            const name = e.detail.name?.match(/^mcp:(.+)$/)?.[1];
             if (e.detail.name === 'claude-connectors') connectors = e.detail.value;
-            else if (name && e.detail.value) chosen.add(name);
-            else if (name) chosen.delete(name);
+            else toggle(chosen, e.detail);
             go.disabled = connectors === before && chosen.size === p.mcpPicked.length && p.mcpPicked.every((x) => chosen.has(x));
         });
         m.el.addEventListener('click', (e) => {
@@ -266,7 +272,11 @@ views.mcp = (() => {
         load,
         finish,
         pick,
+        checklist,
+        toggle,
         count: () => list?.length,
+        stamp: () => JSON.stringify([list, failed]),
+        failure: () => (list ? '' : failed),
         onChange: (fn) => { changed = fn; },
     };
 })();
