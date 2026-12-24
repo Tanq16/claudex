@@ -20,6 +20,7 @@ import (
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/convo"
+	"github.com/tanq16/claudex/internal/fsutil"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/respond"
@@ -56,8 +57,19 @@ func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bo
 
 func (s *Server) startAttached(name, dir string, p state.Project, continueLast bool) error {
 	cfg := s.launchConfig(name, dir, p, continueLast)
+	picked, err := s.mcp.Grant(name, s.localURL(), p.MCP)
+	if err != nil {
+		return err
+	}
+	if !cfg.Antigravity && len(picked) > 0 {
+		path := paths.MCPSessionFile(s.config, name)
+		if err := fsutil.WriteJSON(path, map[string]any{"mcpServers": picked}); err != nil {
+			return err
+		}
+		cfg.Args = append(cfg.Args, "--mcp-config", path)
+	}
 	if cfg.Antigravity {
-		servers, err := mcp.ACPServers(dir)
+		servers, err := mcp.ACPServers(dir, picked)
 		if err != nil {
 			return fail(http.StatusConflict, "%v", err)
 		}

@@ -4,6 +4,7 @@ views.settings = (() => {
         { id: 'general', label: 'General', icon: 'settings' },
         { id: 'config', label: 'Config', icon: 'sliders-horizontal' },
         { id: 'presets', label: 'Presets', icon: 'package' },
+        { id: 'mcp', label: 'MCP', icon: 'plug' },
         { id: 'machine', label: 'Machine', icon: 'server' },
     ];
 
@@ -60,7 +61,7 @@ views.settings = (() => {
 
     const attention = () => Boolean(s.data && targets().some((t) => compliance(t.account).tone !== 'green' || t.account.unmanaged?.length));
 
-    const counts = () => (s.data ? { presets: s.data.presets.length } : {});
+    const counts = () => ({ presets: s.data?.presets.length, mcp: views.mcp.count() });
 
     const pageHead = () => {
         const c = counts();
@@ -494,6 +495,7 @@ views.settings = (() => {
 
     const body = (id) => {
         if (id === 'machine') return machineBody();
+        if (id === 'mcp') return views.mcp.body();
         if (!s.data && s.error) {
             return ui.empty({ icon: 'circle-alert', title: 'Could not load settings', hint: esc(s.error), action: ui.button('Retry', { icon: 'refresh-cw', action: 'settings-retry' }) });
         }
@@ -502,6 +504,7 @@ views.settings = (() => {
     };
 
     const panelActions = (id) => {
+        if (id === 'mcp') return views.mcp.actions();
         if (id === 'machine') {
             const loading = busy('machine');
             return ui.iconButton(loading ? 'loader-circle' : 'refresh-cw', { tip: 'Refresh', size: 'sm', variant: 'secondary', spin: loading, disabled: loading, action: 'settings-machine-refresh' });
@@ -549,6 +552,8 @@ views.settings = (() => {
         }
         ui.cursor.resolveAt();
     };
+
+    views.mcp.onChange(render);
 
     const loadSettings = async () => {
         const before = JSON.stringify([s.data, s.error]);
@@ -1351,6 +1356,7 @@ views.settings = (() => {
             s.listeners.forEach(([type, fn, capture]) => el.addEventListener(type, fn, capture));
             render();
             update();
+            views.mcp.load();
             enter(s.section, true);
         },
 

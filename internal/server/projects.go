@@ -36,6 +36,7 @@ type projectView struct {
 	StartedAt  *int64   `json:"startedAt"`
 	LastActive *int64   `json:"lastActive"`
 	MCP        []string `json:"mcp"`
+	MCPPicked  []string `json:"mcpPicked"`
 	Connectors bool     `json:"connectors"`
 	Cleanable  bool     `json:"cleanable"`
 }
@@ -80,13 +81,17 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 		dir := filepath.Join(s.root, name)
 		p := s.entry(st, dir)
 		run, active := live[name]
+		picked := slices.DeleteFunc(slices.Clone(p.MCP), func(server string) bool { return !s.mcp.Has(server) })
+		servers := slices.Concat(mcp.ProjectNames(dir), picked)
+		slices.Sort(servers)
 		v := projectView{
 			Dir:        s.abbrev(dir),
 			Name:       name,
 			Agent:      p.Agent,
 			Account:    s.abbrev(p.Account),
 			Active:     active,
-			MCP:        mcp.ProjectNames(dir),
+			MCP:        slices.Compact(servers),
+			MCPPicked:  picked,
 			Connectors: p.Connectors,
 			Cleanable:  workspace.Applied(dir),
 		}
@@ -169,6 +174,7 @@ func launchProject(req startRequest, agent, account string, previous state.Proje
 	return state.Project{
 		Account:    account,
 		Connectors: req.Connectors,
+		MCP:        previous.MCP,
 		LastActive: time.Now().UnixMilli(),
 		Agent:      agent,
 		Attached: &state.Attached{

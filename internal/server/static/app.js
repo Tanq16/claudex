@@ -64,6 +64,11 @@ const app = {
         app.me = await api.auth.me();
         live.start();
         await app.refresh();
+        if (location.pathname === views.mcp.CALLBACK) {
+            await views.mcp.finish(location.href);
+            history.replaceState(null, '', '/#/settings/mcp');
+            app.next = '';
+        }
         const target = app.next || location.hash;
         app.next = '';
         app.go(/^#\/(setup|login|code)\b/.test(target) ? '#/' : target);

@@ -10,6 +10,7 @@ const AgentAntigravity = "antigravity"
 type Project struct {
 	Account    string              `json:"account"`
 	Connectors bool                `json:"connectors"`
+	MCP        []string            `json:"mcp,omitempty"`
 	LastActive int64               `json:"lastActive,omitzero"`
 	Agent      string              `json:"agent,omitzero"`
 	Attached   *Attached           `json:"attached,omitzero"`

@@ -221,6 +221,7 @@
             kind === 'rail' ? railActions(p) : primary(p),
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
             agy ? '' : act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: p.active ? 'Connectors' : 'Connectors need a running session', toggle: true, pressed: !!p.connectors, disabled: !!S.busy || !p.active }),
+            act('mcp', 'plug', 'MCP', 'project-mcp', { tip: 'MCP servers', toggle: true, pressed: p.mcpPicked.length > 0 }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
             kind === 'rail' && store.state.presets.length ? act('presets', 'layers', 'Apply presets', 'project-presets') : '',
@@ -1316,6 +1317,11 @@
         runBusy('connectors', 'Connectors', () => api.setConnectors(p.name, on), { success: `Connectors ${on ? 'on' : 'off'}, restarted ${p.name} with --continue` });
     };
 
+    const setMcp = (servers) => {
+        const { name } = project();
+        return runBusy('mcp', 'MCP servers', () => api.setMcp(name, servers), { success: (r) => (r.restarted ? `MCP servers changed, restarted ${name} with --continue` : `MCP servers saved for ${name}`) });
+    };
+
     const offerRestart = async (what) => {
         const p = project();
         if (!p?.active) return;
@@ -1526,6 +1532,7 @@
     ]));
     ui.on('project-shell', () => views.shell.open(S.name));
     ui.on('project-connectors', () => setConnectors(!project().connectors));
+    ui.on('project-mcp', () => views.mcp.pick(project(), setMcp));
     ui.on('project-restart', restart);
     ui.on('project-stop', async () => {
         const p = project();
