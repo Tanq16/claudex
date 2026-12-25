@@ -529,9 +529,9 @@ views.chat = (() => {
         C.log = built;
         C.replaying = true;
         let mark = performance.now();
-        const replay = async (list, fn) => {
-            for (const x of list) {
-                safe(() => fn(x));
+        const replay = async (list) => {
+            for (const ev of list) {
+                safe(() => dispatch({ name: ev.event, data: ev.data }));
                 if (document.visibilityState !== 'visible' || performance.now() - mark < 12) continue;
                 await breathe();
                 if (cur !== C) return false;
@@ -539,9 +539,11 @@ views.chat = (() => {
             }
             return true;
         };
-        if (!(await replay(history, handle))) return;
+        const agy = binary() === 'agy';
+        const next = C.events.find((ev) => ['user', 'assistant', 'result'].includes(ev.data?.type))?.data;
+        if (!(await replay(withResults(history.map((m) => ({ event: 'message', data: m })), next && !startsTurn(next))))) return;
         settle();
-        if (!(await replay(C.events, (ev) => dispatch({ name: ev.event, data: ev.data })))) return;
+        if (!(await replay(agy ? withResults(C.events, isLive() && C.snap.state !== 'idle') : C.events))) return;
         for (const raw of C.snap?.pending || []) {
             if (!C.approvals.has(raw.request_id)) safe(() => approval(raw));
         }
@@ -746,6 +748,8 @@ views.chat = (() => {
 
     const userBubble = (text, images = [], docs = []) => {
         closeGroup();
+        C.turn.interrupted = false;
+        C.turn.tools = 0;
         const li = append(`<li data-user class="group flex items-end justify-end gap-1 ${rise()}">
             ${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'chat-copy-prompt' })}
             <div class="flex max-w-5/6 min-w-0 flex-col items-end gap-2">${text ? '<div class="min-w-0 max-w-full rounded-3xl rounded-br-lg bg-surface0 px-4 py-2.5"><div class="markdown-body user-md"></div></div>' : ''}${thumbs(images, 'justify-end')}${docLinks(docs)}</div>
@@ -775,8 +779,6 @@ views.chat = (() => {
         }
         if (kind === 'interrupt') return interrupted();
         if (m.isCompactSummary) return notice('shrink', 'Conversation compacted');
-        C.turn.interrupted = false;
-        C.turn.tools = 0;
         userBubble(text, images, docs);
     };
 
@@ -2176,14 +2178,48 @@ views.chat = (() => {
         },
     };
 
-    const promptText = (m) => {
-        if (m.type !== 'user' || m.parent_tool_use_id || m.isSynthetic || m.isReplay || m.isCompactSummary) return '';
+    const messageKind = (m) => {
+        if (m?.type !== 'user' || m.parent_tool_use_id || m.isSynthetic || m.isReplay || m.isCompactSummary) return '';
         const content = m.message?.content;
         if (Array.isArray(content) && content.some((c) => c.type === 'tool_result')) return '';
-        const t = textOf(content).trim();
-        const kind = userKind(t);
+        return userKind(textOf(content).trim());
+    };
+
+    const promptText = (m) => {
+        const kind = messageKind(m);
+        const t = textOf(m.message?.content).trim();
         if (kind === 'command') return commandPrompt(t);
         return kind === 'prompt' ? t : '';
+    };
+
+    const startsTurn = (m) => ['prompt', 'command', 'notification'].includes(messageKind(m));
+
+    const withResults = (events, unfinished) => {
+        const out = [];
+        let turn = null;
+        const end = () => {
+            if (turn?.replied) {
+                const usage = { input_tokens: 0, output_tokens: 0 };
+                for (const u of turn.usage.values()) for (const k in usage) usage[k] += u[k] || 0;
+                out.push({ event: 'message', data: { type: 'result', subtype: 'success', duration_ms: turn.usage.size ? turn.last - turn.start : 0, usage } });
+            }
+            turn = null;
+        };
+        for (const ev of events) {
+            const m = ev.data;
+            if (startsTurn(m)) {
+                end();
+                turn = { start: ts(m), last: ts(m), replied: false, usage: new Map() };
+            } else if (m?.type === 'result' || messageKind(m) === 'interrupt') turn = null;
+            else if (turn && m?.type === 'assistant' && !m.parent_tool_use_id) {
+                turn.last = ts(m);
+                turn.replied ||= m.message.content.some((b) => b.type === 'text' && b.text.trim());
+                if (m.message.usage) turn.usage.set(m.message.id, m.message.usage);
+            }
+            out.push(ev);
+        }
+        if (!unfinished) end();
+        return out;
     };
 
     const conversationOf = (messages) => {
@@ -2236,11 +2272,10 @@ views.chat = (() => {
     });
     ui.on('chat-copy-prompt', (b) => ui.copy(b.closest('li').dataset.text, b));
     ui.on('chat-copy-reply', (b) => {
-        const texts = [];
-        for (let n = b.closest('li').previousElementSibling; n && !n.hasAttribute('data-user') && !n.hasAttribute('data-footer'); n = n.previousElementSibling) {
-            if (n.dataset.msg !== undefined && n.dataset.text) texts.unshift(n.dataset.text);
-        }
-        ui.copy(texts.join('\n\n'), b);
+        const rows = [...C.older, ...C.log.children];
+        const reply = rows.slice(0, rows.indexOf(b.closest('li')));
+        const from = reply.findLastIndex((n) => n.hasAttribute('data-user') || n.hasAttribute('data-footer'));
+        ui.copy(reply.slice(from + 1).filter((n) => n.dataset.msg !== undefined && n.dataset.text).map((n) => n.dataset.text).join('\n\n'), b);
     });
     ui.on('chat-detail', (b) => {
         const d = b.parentElement.querySelector(':scope > [data-detail]');
