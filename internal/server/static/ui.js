@@ -707,6 +707,7 @@ const ui = {
         if (el && !el.isConnected) {
             const name = el.closest('[data-name]')?.dataset.name;
             const to = name && root.querySelector(`[data-name="${CSS.escape(name)}"]`);
+            if (to && el.selectionStart != null) to.setSelectionRange?.(el.selectionStart, el.selectionEnd, el.selectionDirection);
             el = to && (to.querySelector('[role="radio"][aria-checked="true"]') || to);
         }
         el?.focus?.({ preventScroll: true });
