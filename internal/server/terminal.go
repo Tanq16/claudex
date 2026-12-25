@@ -22,6 +22,7 @@ const (
 	termPing  = 25 * time.Second
 	termWrite = 10 * time.Second
 	termFlush = 4 * time.Millisecond
+	termChunk = 1 << 10
 	termBatch = 64 << 10
 )
 
@@ -210,12 +211,14 @@ func (t *termSession) run(cmd *exec.Cmd, tty *os.File) {
 func (t *termSession) forward(tty *os.File, out <-chan []byte) {
 	var batch []byte
 	var window <-chan time.Time
+	var cooling bool
 	flush := func() {
 		if len(batch) > 0 && t.owns(tty) && t.write(websocket.BinaryMessage, batch) != nil {
 			t.conn.Close()
 		}
 		batch = batch[:0]
 		window = time.After(termFlush)
+		cooling = true
 	}
 	for {
 		select {
@@ -227,12 +230,14 @@ func (t *termSession) forward(tty *os.File, out <-chan []byte) {
 				return
 			}
 			batch = append(batch, chunk...)
-			if window == nil || len(batch) >= termBatch {
+			if len(batch) >= termBatch || (!cooling && len(chunk) < termChunk) {
 				flush()
+			} else if window == nil {
+				window = time.After(termFlush)
 			}
 		case <-window:
 			if len(batch) == 0 {
-				window = nil
+				window, cooling = nil, false
 				continue
 			}
 			flush()
