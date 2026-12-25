@@ -39,7 +39,7 @@ And kept deliberately small:
 - **Instructions and skills only.** `AGENTS.md` and skills drive every chat and subagent.
 - **Presets.** Skills and rules from any git repository, copied into projects.
 - **No extras.** No hooks, plugins, custom agents, memory, or global skills.
-- **No auto-compaction unless you ask.** The account defaults turn Claude's own off. Each project can compact at a context limit you pick, with `/compact` or a saved snippet.
+- **No auto-compaction unless you ask.** The account defaults turn Claude's own off. Each project can compact at a context limit you pick, with `/compact` or a saved snippet, even in the middle of a long turn.
 - **Project-local.** Applied skills and instructions stay in the project, hidden from git.
 
 ## Screenshots

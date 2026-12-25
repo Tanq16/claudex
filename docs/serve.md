@@ -70,12 +70,13 @@ Sign in opens the service's page in a new tab, which returns to claudex at `/mcp
 The snippets button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists saved snippets, most used first, beside a preview of the highlighted one. A snippet is either text or a sequence of prompts, and the list filters by kind. Search matches a snippet's title, then its content.
 
 - **Text:** picking one puts it at the composer's caret, with a space where it would touch a word.
-- **Sequence:** picking one sends its first prompt, and each later prompt when the turn before it ends. Picked mid-turn, it starts when that turn ends.
+- **Sequence:** picking one sends its first prompt, and each later prompt when the turn before it ends and its subagents and workflows are done. Picked mid-turn, it starts when that turn ends.
 - **Managing:** the plus button adds a snippet, and each row's menu has Edit and Delete.
 - **Storage:** snippets live in `~/.config/claudex/snippets.json`, shared by every project and every device.
 
 claudex sends a sequence itself, so closing the browser does not stop it. Its progress shows above the composer in every tab.
 
+- **Waiting for subagents:** a turn can end while its background subagents or workflows still run. The next prompt waits until the last one has finished and the turn that takes its report has ended. The row shows how many it waits for, and Send now skips the wait. Background commands are not waited for, since a dev server never ends. Timed messages, scheduled tasks, and auto-compaction wait the same way.
 - **Pausing:** stopping a turn pauses the sequence, and so does a turn that fails or stops at a usage limit. An Antigravity turn that ends with a plan to approve pauses it too. Resume appears once the turn has ended, and continues with the next prompt.
 - **Restarts:** a sequence cut off by a stop or a restart comes back paused.
 - **Other messages:** a message typed while a sequence runs waits until it ends. A timed message that comes due sends between two prompts.
@@ -89,34 +90,39 @@ The schedule button between the context ring and Send opens a form prefilled wit
 A single message sends once, in 15 minutes, 1 hour, or 3 hours, or at a picked date and time.
 
 - **Waiting:** a single message waits above the composer with a countdown, Send now, and Remove, in every tab. The composer stays usable.
-- **During a turn:** a message that comes due mid-turn sends when the turn ends, ahead of a repeating task's next prompt.
+- **During a turn:** a message that comes due mid-turn sends when the turn and its subagents end, ahead of a repeating task's next prompt. Send now does not wait for the subagents.
 - **Missed:** a message that came due while claudex or the session was stopped comes back marked overdue and waits for Send now or Remove.
 - **Text only:** scheduling is unavailable while images are attached.
 
 A repeating task resends one prompt, which can be text, a slash command, or a skill. Each run shows in the chat.
 
-- **Repeat:** sends the prompt, then waits the set number of minutes after each turn ends, up to its run cap. It suits work whose length varies, since the wait leaves room for usage limits.
-- **Every N hours:** sends the prompt at once, then on the hour every 1 to 168 hours, counted from the hour it was created. A run that falls while claudex is down or a turn is still going is skipped, and the next one sends on time. It has no run cap.
+- **Repeat:** sends the prompt, then waits the set number of minutes after each turn and its subagents end. It suits work whose length varies, since the wait leaves room for usage limits.
+- **Every N hours:** sends the prompt at once, then on the hour every 1 to 168 hours, counted from the hour it was created. A run that falls while claudex is down or a turn is still going is skipped, and the next one sends on time.
+- **Run cap:** either kind ends after that many runs. 0 means no cap. Repeat starts at 20 and Every N hours at 0.
 - **Timing:** claudex checks for due tasks once a minute, so a send lands up to a minute after its time.
-- **Context reset:** before a send, a context at or past the task's threshold runs the reset steps first, each as its own turn. The default step is `/compact`, and `/session-summary pause`, `/clear`, `/session-summary resume` also works. The prompt follows the last step.
+- **Context:** a task relies on the project's auto-compaction, and the form warns when that is off. Without it, a long task can fill the context, which ends the task.
 - **Composer:** stays locked while a task runs and shows the task's prompt, cadence, run count, and next send in place of the text box. Stop scheduled task sits beside the permission mode.
 - **Dashboard:** a session running a task leaves the header's session list and shows under Schedules on the Dashboard, with its cadence and next run.
 - **Interrupting:** Stop on a turn ends only that turn, and the task sends again at its next run.
 - **Restarts:** a task survives a session restart and a claudex restart. A Repeat task sends again one interval after the session is back, and an Every N hours task at its next hour.
-- **Ending:** a Repeat task ends at its run cap. Any task ends on Stop scheduled task, and when a turn ends because the context is full or a send fails. An Antigravity task also ends when its quota runs out and when one prompt is larger than the model's context window. The chat says why it ended.
+- **Ending:** a task ends at its run cap, on Stop scheduled task, and when a turn ends because the context is full or a send fails. An Antigravity task also ends when its quota runs out and when one prompt is larger than the model's context window. The chat says why it ended.
 
 ## Auto-compaction
 
-The Auto-compaction button on a project page compacts the conversation when a turn ends with the context at or above a limit, from 10% to 95%. It is off by default. Its settings are saved per project and kept while it is off. claudex sends the compaction itself, so it needs no open browser.
+The Auto-compaction button on a project page compacts the conversation once the context reaches a limit, from 10% to 95%. It is off by default. Its settings are saved per project and kept while it is off. claudex sends the compaction itself, so it needs no open browser.
 
+- **At the limit:** the compaction waits for the turn and its subagents to end.
+- **Buffer:** a turn still running when the context is this far past the limit is stopped, and the compaction runs at once. A limit of 40% with the default 10% buffer stops a turn at 50%. The stop is never later than 95%.
+- **What a stop interrupts:** the tool call in progress, and any subagent the turn was waiting on. Claude's background subagents keep running and report afterwards.
+- **After a stop:** a command is followed by a prompt to continue the work. A snippet is sent as it is, so end it with a prompt that continues.
+- **Claude's own auto-compaction:** the claudex defaults turn it off. It compacts in the middle of a turn, but cannot run a snippet. To use it instead, turn on `autoCompactEnabled` in Settings > Config and leave this off.
 - **What it sends:** a command, `/compact` unless you edit it. You can add your own instructions after it, such as `/compact keep the decisions`.
 - **Snippets:** a snippet you pick is sent in place of the command. A sequence sends each of its prompts in turn. A deleted snippet falls back to `/compact`.
 - **Order:** it runs before queued messages, timed messages, and the next prompt of a running sequence.
 - **Skipped:** a turn that was stopped, failed, or left an approval waiting does not start one. The next turn that ends cleanly does.
 - **Stopped:** a compaction you stop, one that fails, and one cut off by a restart are dropped. A new one starts at the next turn that ends cleanly above the limit.
 - **Still full:** when compacting leaves the context at or above the limit, the chat says so. It does not run again until the context has dropped below the limit and filled back up.
-- **Long turns:** the check happens only when a turn ends, so one long turn can still fill the context.
-- **Scheduled tasks:** a repeating task uses its own context reset instead.
+- **Checks:** claudex reads the context every few seconds while a turn works. One very large tool result can still jump past the buffer before the turn stops.
 
 ## Terminal
 
