@@ -161,7 +161,7 @@ views.chat = (() => {
         approvals: new Map(),
         group: null,
         older: [],
-        turn: { start: 0, tools: 0, interrupted: false },
+        turn: { start: 0, tools: 0, interrupted: null },
         turnState: '',
         activity: '',
         thinking: 0,
@@ -736,7 +736,7 @@ views.chat = (() => {
 
     const notice = (icon, text, tone = 'overlay1') => {
         closeGroup();
-        append(`<li class="flex items-center gap-3 text-xs text-${tone} ${rise()}"><span class="h-px flex-1 bg-surface0"></span><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span class="max-w-4/5 text-center wrap-anywhere">${ui.esc(text)}</span><span class="h-px flex-1 bg-surface0"></span></li>`);
+        return append(`<li class="flex items-center gap-3 text-xs text-${tone} ${rise()}"><span class="h-px flex-1 bg-surface0"></span><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span class="max-w-4/5 text-center wrap-anywhere">${ui.esc(text)}</span><span class="h-px flex-1 bg-surface0"></span></li>`);
     };
 
     const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-base ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-crust/70 text-text backdrop-blur-sm ${ui.cls.reveal}"><i data-icon="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
@@ -748,7 +748,7 @@ views.chat = (() => {
 
     const userBubble = (text, images = [], docs = []) => {
         closeGroup();
-        C.turn.interrupted = false;
+        C.turn.interrupted = null;
         C.turn.tools = 0;
         const li = append(`<li data-user class="group flex items-end justify-end gap-1 ${rise()}">
             ${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'chat-copy-prompt' })}
@@ -783,9 +783,8 @@ views.chat = (() => {
     };
 
     const interrupted = () => {
-        C.turn.interrupted = true;
         endRows('<i data-icon="circle-x" class="size-3.5 text-red"></i>');
-        notice('octagon-x', 'Interrupted', 'red');
+        C.turn.interrupted = notice('octagon-x', 'Interrupted', 'red');
     };
 
     const user = (m) => {
@@ -1181,28 +1180,34 @@ views.chat = (() => {
         keepDown();
     };
 
+    const replyText = (rows) => {
+        const from = rows.findLastIndex((n) => n.hasAttribute('data-user') || n.hasAttribute('data-footer'));
+        return rows.slice(from + 1).filter((n) => n.dataset.msg !== undefined && n.dataset.text).map((n) => n.dataset.text).join('\n\n');
+    };
+
     const result = (m) => {
         closeGroup();
         const { interrupted, tools } = C.turn;
-        C.turn.interrupted = false;
+        C.turn.interrupted = null;
         C.turn.tools = 0;
         if (m.local_command) return;
         if (m.subtype !== 'success') {
             if (!interrupted) {
                 const labels = { error_during_execution: 'The turn ended with an error', error_max_turns: 'Stopped at the turn limit', error_max_budget_usd: 'Stopped at the budget limit' };
                 notice('octagon-x', labels[m.subtype] || 'The turn failed', 'red');
+                return;
             }
-            return;
-        }
-        if (m.num_turns === 0) return;
+            if (!replyText([...C.older, ...C.log.children])) return;
+        } else if (m.num_turns === 0) return;
         const usage = m.usage || {};
         const tokens = (usage.output_tokens || 0) + (usage.input_tokens || 0);
-        append(`<li data-footer class="group -mt-2 flex items-center gap-3 px-1 text-xs text-overlay0 tabular-nums">
+        const footer = append(`<li data-footer class="group -mt-2 flex items-center gap-3 px-1 text-xs text-overlay0 tabular-nums">
             ${m.duration_ms ? `<span class="flex items-center gap-1"><i data-icon="clock" class="size-3"></i>${fmt.dur(m.duration_ms)}</span>` : ''}
             ${tools ? `<span class="flex items-center gap-1"><i data-icon="wrench" class="size-3"></i>${tools}</span>` : ''}
             ${tokens ? `<span class="flex items-center gap-1"><i data-icon="arrow-down" class="size-3"></i>${fmt.tokens(tokens)}</span>` : ''}
             ${ui.iconButton('copy', { tip: 'Copy reply', size: 'sm', action: 'chat-copy-reply' })}
         </li>`);
+        if (interrupted && interrupted === footer.previousElementSibling) interrupted.before(footer);
     };
 
     const conversationReset = () => {
@@ -2210,7 +2215,8 @@ views.chat = (() => {
             if (startsTurn(m)) {
                 end();
                 turn = { start: ts(m), last: ts(m), replied: false, usage: new Map() };
-            } else if (m?.type === 'result' || messageKind(m) === 'interrupt') turn = null;
+            } else if (m?.type === 'result') turn = null;
+            else if (turn && messageKind(m) === 'interrupt') turn.last = ts(m);
             else if (turn && m?.type === 'assistant' && !m.parent_tool_use_id) {
                 turn.last = ts(m);
                 turn.replied ||= m.message.content.some((b) => b.type === 'text' && b.text.trim());
@@ -2273,9 +2279,7 @@ views.chat = (() => {
     ui.on('chat-copy-prompt', (b) => ui.copy(b.closest('li').dataset.text, b));
     ui.on('chat-copy-reply', (b) => {
         const rows = [...C.older, ...C.log.children];
-        const reply = rows.slice(0, rows.indexOf(b.closest('li')));
-        const from = reply.findLastIndex((n) => n.hasAttribute('data-user') || n.hasAttribute('data-footer'));
-        ui.copy(reply.slice(from + 1).filter((n) => n.dataset.msg !== undefined && n.dataset.text).map((n) => n.dataset.text).join('\n\n'), b);
+        ui.copy(replyText(rows.slice(0, rows.indexOf(b.closest('li')))), b);
     });
     ui.on('chat-detail', (b) => {
         const d = b.parentElement.querySelector(':scope > [data-detail]');

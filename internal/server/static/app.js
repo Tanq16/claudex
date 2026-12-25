@@ -3,7 +3,6 @@ const CONCEALED = ['pointer-events-none', '[content-visibility:hidden]', '[&_*]:
 
 const store = {
     state: null,
-    loading: false,
 };
 
 const app = {
@@ -88,14 +87,11 @@ const app = {
 
     async refresh() {
         if (!app.me) return;
-        store.loading = !store.state;
-        if (store.loading) app.renderNav();
         try {
             store.state = await api.state();
         } catch (err) {
             ui.toast(err.message, { kind: 'error' });
         }
-        store.loading = false;
         app.renderNav();
         views[app.current]?.update?.();
         document.dispatchEvent(new CustomEvent('store-change'));
@@ -180,10 +176,7 @@ const app = {
             return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
                 <i data-icon="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span></a>`;
         }).join('');
-        const status = document.getElementById('nav-status');
-        status.innerHTML = store.loading ? '<i data-icon="loader-circle" class="size-4 animate-spin"></i>' : '';
         ui.icons(navLinks);
-        ui.icons(status);
         app.renderSessions();
         ui.cursor.resolveAt();
     },
