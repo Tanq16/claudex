@@ -440,16 +440,17 @@ const ui = {
         let month = value ? new Date(`${value}T00:00`) : new Date();
         month = new Date(month.getFullYear(), month.getMonth(), 1);
         let view = 'days';
+        let cursor = value || ui.ymd(new Date());
         button.setAttribute('aria-expanded', 'true');
         const pop = ui.popover.open(button, '', { width: 296, onClose: () => button.setAttribute('aria-expanded', 'false') });
 
-        const draw = () => {
+        const draw = (at) => {
             const now = new Date();
             const today = ui.ymd(now);
             const chosen = button.dataset.value ? new Date(`${button.dataset.value}T00:00`) : null;
             const y = month.getFullYear();
             const first = y - 4;
-            const cell = (label, attr, on, current) => `<button type="button" ${attr} class="h-15 rounded-2xl text-sm tabular-nums transition-colors ${on ? 'bg-mauve font-medium text-crust' : current ? 'text-mauve hover:bg-surface0' : 'text-text hover:bg-surface0'}">${label}</button>`;
+            const cell = (label, attr, on, current) => `<button type="button" ${attr} class="h-15 rounded-2xl text-sm tabular-nums transition-colors ${ui.cls.focus} ${on ? 'bg-mauve font-medium text-crust' : current ? 'text-mauve hover:bg-surface0' : 'text-text hover:bg-surface0'}">${label}</button>`;
             let title;
             let body;
             if (view === 'days') {
@@ -460,7 +461,7 @@ const ui = {
                     const tone = v === button.dataset.value ? 'bg-mauve font-medium text-crust'
                         : v === today ? 'text-mauve hover:bg-surface0'
                         : d.getMonth() === month.getMonth() ? 'text-text hover:bg-surface0' : 'text-overlay0 hover:bg-surface0';
-                    return `<button type="button" data-set="${v}" class="h-9 rounded-full text-sm tabular-nums transition-colors ${tone}">${d.getDate()}</button>`;
+                    return `<button type="button" data-set="${v}" class="h-9 rounded-full text-sm tabular-nums transition-colors ${ui.cls.focus} ${tone}">${d.getDate()}</button>`;
                 };
                 title = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
                 body = `<div class="mb-1 grid grid-cols-7 text-center text-[11px] text-overlay0">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="py-1">${d}</span>`).join('')}</div>
@@ -479,11 +480,30 @@ const ui = {
                     ${up ? `<button type="button" data-up class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 text-left font-display text-sm font-medium text-text transition-colors hover:bg-surface0 ${ui.cls.focus}"><span class="truncate">${title}</span><i data-icon="chevron-down" class="size-3.5 shrink-0 text-overlay1"></i></button>` : `<span class="flex-1 px-2 font-display text-sm font-medium text-text">${title}</span>`}
                     ${ui.iconButton('chevron-left', { tip: `Previous ${step}`, size: 'sm', attrs: 'data-nav="-1"' })}${ui.iconButton('chevron-right', { tip: `Next ${step}`, size: 'sm', attrs: 'data-nav="1"' })}
                 </div>
-                ${body}
+                <div data-cells>${body}</div>
                 <div class="mt-2 flex justify-between">${ui.button('Clear', { variant: 'ghost', size: 'sm', attrs: 'data-set=""' })}${ui.button('Today', { variant: 'ghost', size: 'sm', attrs: `data-set="${today}"` })}</div>
             </div>`;
             ui.icons(pop);
+            at ??= { days: `[data-set="${cursor}"]`, months: `[data-month="${month.getMonth()}"]`, years: `[data-year="${y}"]` }[view];
+            pop.querySelector(at).focus({ preventScroll: true });
         };
+        pop.addEventListener('keydown', (e) => {
+            const row = view === 'days' ? 7 : 3;
+            const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -row, ArrowDown: row }[e.key];
+            const on = e.target.closest('[data-cells] button');
+            if (!by || !on) return;
+            e.preventDefault();
+            if (view !== 'days') {
+                const cells = [...on.parentElement.children];
+                cells[cells.indexOf(on) + by]?.focus();
+                return;
+            }
+            const [y, m, d] = on.dataset.set.split('-').map(Number);
+            const next = new Date(y, m - 1, d + by);
+            cursor = ui.ymd(next);
+            month = new Date(next.getFullYear(), next.getMonth(), 1);
+            draw();
+        });
         pop.addEventListener('click', (e) => {
             const b = e.target.closest('button');
             if (!b) return;
@@ -510,7 +530,8 @@ const ui = {
                 ui.emit(button, v);
                 return;
             } else return;
-            draw();
+            cursor = ui.ymd(month);
+            draw(b.dataset.nav && `[data-nav="${b.dataset.nav}"]`);
         });
         draw();
     },
@@ -886,7 +907,7 @@ const ui = {
     menu(anchor, items, { align = 'end' } = {}) {
         anchor.setAttribute('aria-expanded', 'true');
         const el = ui.popover.open(anchor, `<div data-scroll class="max-h-72 overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
-            <button type="button" data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${item.danger ? 'text-red hover:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text'}">
+            <button type="button" role="menuitem" data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${item.danger ? 'text-red hover:bg-red/15 focus-visible:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text focus-visible:bg-surface0 focus-visible:text-text'}">
                 <i data-icon="${item.icon}" class="size-4 shrink-0"></i><span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}
             </button>`)).join('')}</div>`, { align, width: 260, onClose: () => anchor.setAttribute('aria-expanded', 'false') });
         el.addEventListener('click', (e) => {
@@ -895,6 +916,17 @@ const ui = {
             ui.popover.close();
             items[Number(b.dataset.menuIndex)].onSelect?.();
         });
+        el.setAttribute('role', 'menu');
+        const rows = [...el.querySelectorAll('[data-menu-index]:not([disabled])')];
+        el.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab') return ui.popover.close();
+            const at = rows.indexOf(document.activeElement);
+            const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[e.key];
+            if (to === undefined) return;
+            e.preventDefault();
+            rows.at(to % rows.length)?.focus();
+        });
+        rows[0]?.focus({ preventScroll: true });
         return el;
     },
 
