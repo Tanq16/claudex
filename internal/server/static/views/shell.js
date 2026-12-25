@@ -24,11 +24,11 @@ views.shell = (() => {
         const chips = [];
         if (r.state === 'queued') chips.push(ui.chip('Queued', { icon: 'clock' }));
         else if (r.state === 'running') chips.push(`<span class="flex items-center gap-1.5 text-xs text-overlay1">${ui.spinner('size-3.5')}<span data-start="${r.started}"></span></span>`);
-        else if (r.error) chips.push(ui.chip('Failed', { kind: 'error' }));
+        else if (r.error) chips.push(ui.chip('Failed', { tone: 'red' }));
         else {
-            if (res.timedOut) chips.push(ui.chip('Timed out', { kind: 'warning', icon: 'timer-off' }));
+            if (res.timedOut) chips.push(ui.chip('Timed out', { tone: 'peach', icon: 'timer-off' }));
             else chips.push(ui.chip(`Exit ${res.exitCode}`, { tone: res.exitCode === 0 ? 'green' : 'red', mono: true }));
-            if (res.truncated) chips.push(ui.chip('Truncated', { kind: 'warning', icon: 'scissors' }));
+            if (res.truncated) chips.push(ui.chip('Truncated', { tone: 'peach', icon: 'scissors' }));
             chips.push(`<span class="text-xs text-overlay1 tabular-nums">${fmt.ms(res.durationMs)}</span>`);
         }
         const out = (text, tone) => (text ? `<pre data-scroll class="max-h-72 overflow-auto rounded-2xl bg-base p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere ${tone}">${ui.esc(text.replace(/\n$/, ''))}</pre>` : '');

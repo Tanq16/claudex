@@ -695,6 +695,22 @@ const ui = {
         }
     },
 
+    redraw(root, html) {
+        const at = root.contains(document.activeElement) ? document.activeElement : null;
+        root.innerHTML = html;
+        ui.icons(root);
+        ui.refocus(at, root);
+    },
+
+    refocus(el, root = document) {
+        if (el && !el.isConnected) {
+            const name = el.closest('[data-name]')?.dataset.name;
+            const to = name && root.querySelector(`[data-name="${CSS.escape(name)}"]`);
+            el = to && (to.querySelector('[role="radio"][aria-checked="true"]') || to);
+        }
+        el?.focus?.({ preventScroll: true });
+    },
+
     layer() {
         return document.fullscreenElement || document.querySelector('body > #layer-root');
     },
@@ -721,6 +737,7 @@ const ui = {
         open(anchor, html, { matchWidth = false, align = 'start', onClose, width } = {}) {
             ui.popover.close();
             ui.tooltip.hide();
+            const from = anchor.tabIndex < 0 ? document.activeElement : anchor;
             const el = document.createElement('div');
             el.className = `fixed z-[70] rounded-2xl bg-mantle p-1.5 ring-1 ring-surface0 [animation:pop-in_.12s_ease-out] ${ui.scheme(anchor)}`;
             el.innerHTML = html;
@@ -742,7 +759,13 @@ const ui = {
             };
             const listening = new AbortController();
             setTimeout(() => document.addEventListener('pointerdown', outside, { signal: listening.signal }), 0);
-            ui.popover.current = { el, close: () => { listening.abort(); el.remove(); onClose?.(); } };
+            ui.popover.current = { el, close() {
+                const held = document.activeElement === document.body || el.contains(document.activeElement);
+                listening.abort();
+                el.remove();
+                onClose?.();
+                if (held) ui.refocus(from);
+            } };
             return el;
         },
 
@@ -950,6 +973,10 @@ const ui = {
 
     formError(m, err, fields = {}) {
         if (err.status === 401) return;
+        if (!m.el.isConnected) {
+            ui.toast(err.message, { kind: 'error' });
+            return;
+        }
         const input = err.field && m.el.querySelector(`[data-name="${CSS.escape(fields[err.field] || err.field)}"]`);
         if (input) {
             ui.invalid(input, err.message);
