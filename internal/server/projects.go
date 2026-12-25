@@ -174,6 +174,9 @@ func (s *Server) readStart(r *http.Request) (req startRequest, agent, dir, accou
 }
 
 func launchProject(req startRequest, agent, account string, previous state.Project) state.Project {
+	if req.Source != "existing" {
+		previous = state.Project{}
+	}
 	last := state.Attached{}
 	if previous.Attached != nil && previous.Agent == agent {
 		last = *previous.Attached

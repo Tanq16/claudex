@@ -149,7 +149,34 @@ func StripGitExclude(root string) error {
 	if stripped == body {
 		return nil
 	}
+	if shared, err := siblingHolds(root, prefix); err != nil || shared {
+		return err
+	}
 	return writeFileAtomic(path, []byte(stripped), projectModes.file)
+}
+
+func siblingHolds(root, prefix string) (bool, error) {
+	out, err := exec.Command("git", "-C", root, "worktree", "list", "--porcelain").Output()
+	if err != nil {
+		return false, fmt.Errorf("listing the git worktrees of %s: %w", root, err)
+	}
+	own := fsutil.Resolve(root)
+	for line := range strings.SplitSeq(string(out), "\n") {
+		top, ok := strings.CutPrefix(line, "worktree ")
+		if !ok {
+			continue
+		}
+		dir := filepath.Join(top, filepath.FromSlash(prefix))
+		if fsutil.Resolve(dir) == own {
+			continue
+		}
+		for _, rel := range written {
+			if _, err := os.Lstat(filepath.Join(dir, rel)); err == nil {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func stripExcludeBlock(body, prefix string) string {

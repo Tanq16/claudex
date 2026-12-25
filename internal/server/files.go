@@ -367,7 +367,7 @@ func (s *Server) readView(r *http.Request) (*fileView, string, error) {
 	view.Size = &size
 	kind, lang := classify(info.Name(), nil)
 	if kind == "image" || kind == "pdf" {
-		view.Kind, view.URL = kind, rawURL(name, query)
+		view.Kind, view.URL = kind, fmt.Sprintf("%s&v=%d", rawURL(name, query), info.ModTime().UnixNano())
 		return view, tag, nil
 	}
 	if size > maxTextFile {
@@ -490,7 +490,11 @@ func (s *Server) handleUpload(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		targets[i] = filepath.Join(folder, base)
+		target := filepath.Join(folder, base)
+		if slices.Contains(targets[:i], target) {
+			return nil, fail(http.StatusBadRequest, "the upload holds two files named %s", base)
+		}
+		targets[i] = target
 		if _, err := root.Lstat(targets[i]); err == nil {
 			existing = append(existing, filepath.ToSlash(targets[i]))
 		}

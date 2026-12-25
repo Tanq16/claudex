@@ -248,7 +248,7 @@ func (s *Server) untrackedState(ref string) (*state.State, error) {
 	if err != nil {
 		return nil, err
 	}
-	if t, ok := st.RemotePresets[ref]; ok {
+	if t, ok := st.RemotePresets[ref]; ok && fileExists(filepath.Join(paths.RemotePresetsDir(s.config), filepath.FromSlash(ref))) {
 		return nil, failField(http.StatusConflict, "source", "%s is already tracked, from %s", ref, workspace.Source{Repo: t.Repo, Path: t.Path})
 	}
 	return st, nil

@@ -3,6 +3,7 @@ package respond
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"log/slog"
 	"net/http"
@@ -10,7 +11,7 @@ import (
 )
 
 func JSON(w http.ResponseWriter, r *http.Request, status int, v any) {
-	data, err := json.Marshal(v, json.Deterministic(true))
+	data, err := json.Marshal(v, json.Deterministic(true), jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
 	if err != nil {
 		slog.Error("failed to marshal a response", "method", r.Method, "path", r.URL.Path, "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
