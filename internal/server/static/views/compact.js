@@ -25,8 +25,8 @@ views.compact = (() => {
         }
         const now = p.compact;
         const native = p.agent === 'antigravity'
-            ? 'claudex runs this itself, and keeps Antigravity from compacting until its context is full.'
-            : "claudex runs this itself. The claudex defaults turn off Claude's own auto-compaction. To use that instead, turn on <span class=\"font-mono\">autoCompactEnabled</span> in Settings > Config.";
+            ? "This is claudex's own compaction, not Antigravity's. claudex keeps Antigravity from compacting until its context is full."
+            : "This is claudex's own compaction, not Claude's. The claudex defaults turn Claude's off. To use Claude's instead, leave this off and turn on <span class=\"font-mono\">autoCompactEnabled</span> in Settings > Config.";
         let on = Boolean(now && !now.off);
         const picked = list.some((x) => x.id === now?.snippet) ? now.snippet : '';
         const m = ui.modal.open({

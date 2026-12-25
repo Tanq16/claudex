@@ -100,7 +100,7 @@ A repeating task resends one prompt, which can be text, a slash command, or a sk
 - **Every N hours:** sends the prompt at once, then on the hour every 1 to 168 hours, counted from the hour it was created. A run that falls while claudex is down or a turn is still going is skipped, and the next one sends on time.
 - **Run cap:** either kind ends after that many runs. 0 means no cap. Repeat starts at 20 and Every N hours at 0.
 - **Timing:** claudex checks for due tasks once a minute, so a send lands up to a minute after its time.
-- **Context:** a task relies on the project's auto-compaction, and the form warns when that is off. Without it, a long task can fill the context, which ends the task.
+- **Context:** a task relies on the project's auto-compaction, or on Claude's own, and the form warns when the project's is off. With both off, a long task can fill the context, which ends the task.
 - **Composer:** stays locked while a task runs and shows the task's prompt, cadence, run count, and next send in place of the text box. Stop scheduled task sits beside the permission mode.
 - **Dashboard:** a session running a task leaves the header's session list and shows under Schedules on the Dashboard, with its cadence and next run.
 - **Interrupting:** Stop on a turn ends only that turn, and the task sends again at its next run.

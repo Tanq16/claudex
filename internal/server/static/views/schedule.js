@@ -14,8 +14,11 @@ views.schedule = (() => {
     const two = (n) => String(n).padStart(2, '0');
 
     const open = (name, prompt, sent) => {
-        const compact = store.state?.projects.find((p) => p.name === name)?.compact;
-        const compacts = Boolean(compact && !compact.off);
+        const project = store.state?.projects.find((p) => p.name === name);
+        const compacts = Boolean(project?.compact && !project.compact.off);
+        const remedy = project?.agent === 'antigravity'
+            ? "Turn it on from the project page before you start. Antigravity's own compaction waits until the context is full."
+            : "Before you start, turn it on from the project page, or turn on Claude's own with <span class=\"font-mono\">autoCompactEnabled</span> in Settings > Config. With both off, a long task stops when the context fills up.";
         const soon = new Date(Date.now() + 3600000);
         const m = ui.modal.open({
             title: 'Schedule',
@@ -30,7 +33,7 @@ views.schedule = (() => {
                 <div data-for="hours">${ui.field('Every', ui.number({ name: 'hours', value: 24, min: 1, max: 168, unit: 'hours' }), { hint: 'Runs now, then on the hour' })}</div>
                 <div data-for="repeat">${ui.field('Run cap', ui.number({ name: 'repeatRuns', value: 20, min: 0, max: 1000, unit: 'runs' }), { hint: '0 means no cap' })}</div>
                 <div data-for="hours">${ui.field('Run cap', ui.number({ name: 'hoursRuns', value: 0, min: 0, max: 1000, unit: 'runs' }), { hint: '0 means no cap' })}</div>
-                ${compacts ? '' : `<div data-for="repeat hours" class="sm:col-span-2">${ui.banner({ tone: 'peach', icon: 'triangle-alert', body: 'Auto-compaction is off for this project, so a long task can fill the context and stop. Turn it on from the project page.' })}</div>`}
+                ${compacts ? '' : `<div data-for="repeat hours" class="sm:col-span-2">${ui.banner({ tone: 'peach', icon: 'triangle-alert', body: `claudex's auto-compaction is off for this project. ${remedy}` })}</div>`}
             </form>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Schedule', { icon: 'calendar-clock', variant: 'primary', type: 'submit', attrs: 'form="schedule-form"' })}`,
         });
