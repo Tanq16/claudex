@@ -108,7 +108,7 @@ func skillNames(dir string) []string {
 	return names
 }
 
-func installTree(srcFS fs.FS, roots []string, dest string, m fileModes) error {
+func installTree(srcFS fs.FS, parents map[string]string, dest string, m fileModes) error {
 	if err := os.MkdirAll(filepath.Dir(dest), m.dir); err != nil {
 		return err
 	}
@@ -116,8 +116,8 @@ func installTree(srcFS fs.FS, roots []string, dest string, m fileModes) error {
 	if err := os.RemoveAll(staging); err != nil {
 		return err
 	}
-	for _, root := range roots {
-		if err := copyTree(srcFS, root, staging, m); err != nil {
+	for root, parent := range parents {
+		if err := copyTree(srcFS, root, filepath.Join(staging, parent), m); err != nil {
 			os.RemoveAll(staging)
 			return err
 		}
