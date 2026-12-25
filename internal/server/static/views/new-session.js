@@ -367,8 +367,7 @@ views.newSession = (() => {
         const paint = (region, html) => {
             const r = el.querySelector(`[data-region="${region}"]`);
             if (!r) return;
-            r.innerHTML = html;
-            ui.icons(r);
+            ui.redraw(r, html);
             ui.cursor.resolveAt();
         };
 

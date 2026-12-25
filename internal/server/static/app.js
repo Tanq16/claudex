@@ -594,7 +594,7 @@ const md = {
 
     async render(container, source, opts) {
         await md.ready();
-        container.innerHTML = DOMPurify.sanitize(marked.parse(source, opts), { FORBID_TAGS: ['form'] });
+        container.innerHTML = DOMPurify.sanitize(marked.parse(source, opts), { ALLOW_DATA_ATTR: false, ADD_ATTR: ['data-scroll', 'data-scroll-cue', 'data-icon'], FORBID_TAGS: ['form', 'style'] });
         const copy = `<span class="absolute top-2 right-2 ${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy', size: 'sm', variant: 'secondary', attrs: 'data-action="md-copy"' })}</span>`;
         container.querySelectorAll('.group > pre > code[class*="language-"]').forEach((code) => {
             const language = code.className.split('language-')[1];
@@ -696,6 +696,16 @@ window.addEventListener('themechange', () => md.mermaid(document.body));
 const mermaidConfig = () => {
     const css = getComputedStyle(document.documentElement);
     const c = (name) => css.getPropertyValue(`--ctp-${name}`).trim();
+    const light = document.documentElement.classList.contains('light');
+    const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    const hex = (color) => {
+        pixel.fillStyle = color;
+        pixel.fillRect(0, 0, 1, 1);
+        return `#${[...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+    };
+    const mark = (name) => (light ? hex(`color-mix(in oklab, ${c(name)} 40%, ${c('crust')})`) : c(name));
+    const onMark = (name) => (light ? hex(`color-mix(in oklab, ${c(name)} 70%, black)`) : c('base'));
+    const scale = ['blue', 'mauve', 'green', 'yellow', 'red', 'teal', 'peach', 'sky', 'pink', 'sapphire', 'lavender'];
     return {
         startOnLoad: false,
         theme: 'base',
@@ -703,9 +713,13 @@ const mermaidConfig = () => {
         layout: 'dagre',
         fontFamily: 'Inter',
         ...Object.fromEntries(['flowchart', 'sequence', 'gantt', 'pie', 'gitGraph', 'state', 'timeline', 'mindmap'].map((d) => [d, { useMaxWidth: false }])),
-        themeCSS: `${[0, 1, 2, 3].map((i) => `.taskText.activeText${i}, .taskText.activeCritText${i}`).join(', ')} { fill: ${c('base')} !important; }`,
+        themeCSS: `
+            ${[0, 1, 2, 3].map((i) => `.taskText.activeText${i}, .taskText.activeCritText${i}`).join(', ')} { fill: ${c('base')} !important; }
+            .lineWrapper line { stroke: ${c('overlay1')} !important; }
+            .section-root circle, .section-root rect, .section-root path, .section-root polygon { fill: ${mark('blue')} !important; }
+        `,
         themeVariables: {
-            darkMode: !document.documentElement.classList.contains('light'),
+            darkMode: !light,
             background: c('base'),
             mainBkg: c('base'),
 
@@ -789,9 +803,8 @@ const mermaidConfig = () => {
 
             labelBackgroundColor: c('surface0'),
 
-            cScale0: c('surface0'), cScale1: c('blue'), cScale2: c('mauve'), cScale3: c('green'),
-            cScale4: c('yellow'), cScale5: c('red'), cScale6: c('teal'), cScale7: c('peach'),
-            cScale8: c('sky'), cScale9: c('pink'), cScale10: c('sapphire'), cScale11: c('lavender'),
+            cScale0: c('surface0'), cScaleLabel0: c('text'),
+            ...Object.fromEntries(scale.flatMap((name, i) => [[`cScale${i + 1}`, mark(name)], [`cScaleLabel${i + 1}`, onMark(name)]])),
         },
     };
 };

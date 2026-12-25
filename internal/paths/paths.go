@@ -35,11 +35,12 @@ func DiscoverAccounts(home string) []string {
 	var found []string
 	for _, e := range entries {
 		name := e.Name()
-		if !e.IsDir() {
+		if name != ".claude" && !numberedAccount(name) {
 			continue
 		}
-		if name == ".claude" || numberedAccount(name) {
-			found = append(found, filepath.Join(home, name))
+		dir := filepath.Join(home, name)
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			found = append(found, dir)
 		}
 	}
 

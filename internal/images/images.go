@@ -43,15 +43,16 @@ var extensions = map[string]string{
 }
 
 type Store struct {
-	dir    string
-	prefix string
+	dir     string
+	prefix  string
+	created time.Time
 }
 
 func New(dir, prefix string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, prefix: prefix}
+	s := &Store{dir: dir, prefix: prefix, created: time.Now()}
 	if err := s.Prune(); err != nil {
 		return nil, err
 	}
@@ -64,7 +65,7 @@ func (s *Store) Prune() error {
 		return err
 	}
 	for _, e := range entries {
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > maxAge {
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > maxAge && info.ModTime().Before(s.created) {
 			os.Remove(filepath.Join(s.dir, e.Name()))
 		}
 	}

@@ -1070,11 +1070,13 @@ views.chat = (() => {
         if (!Array.isArray(progress) || !progress.length) return;
         const phases = progress.filter((p) => p.type === 'workflow_phase');
         const agents = progress.filter((p) => p.type === 'workflow_agent');
+        const isFailed = (a) => ['failed', 'error', 'killed', 'stopped'].includes(a.state);
+        const isEnded = (a) => a.state === 'done' || isFailed(a);
         const row = (a) => {
             const done = a.state === 'done';
-            const failed = ['failed', 'error', 'killed', 'stopped'].includes(a.state);
+            const failed = isFailed(a);
             const icon = done ? '<i data-icon="check" class="size-3.5 text-overlay0"></i>' : failed ? '<i data-icon="circle-x" class="size-3.5 text-red"></i>' : ui.spinner('size-3.5 text-lavender');
-            const time = done || failed ? (a.durationMs ? fmt.dur(a.durationMs) : '') : a.startedAt ? `<span data-start="${a.startedAt}"></span>` : '';
+            const time = isEnded(a) ? (a.durationMs ? fmt.dur(a.durationMs) : '') : a.startedAt ? `<span data-start="${a.startedAt}"></span>` : '';
             return `<li class="flex items-center gap-3 rounded-2xl px-2 py-1.5"><span class="flex size-4 shrink-0 items-center justify-center">${icon}</span><span data-tip="${ui.esc(a.promptPreview || '')}" class="min-w-0 flex-1 ${ui.cls.rowText} text-sm text-subtext1">${ui.esc(a.label || `Agent ${a.index}`)}</span><span class="shrink-0 text-xs text-overlay0 max-sm:hidden">${ui.esc(shortModel(a.model))}</span>${done && a.tokens ? `<span class="shrink-0 text-xs text-overlay0 tabular-nums max-sm:hidden">${fmt.tokens(a.tokens)}</span>` : ''}<span class="w-14 shrink-0 text-right text-xs text-overlay1 tabular-nums">${time}</span></li>`;
         };
         const section = (title, list) => (list.length ? `<section>${title ? `<p class="${ui.cls.label} px-2 pt-1 pb-1">${ui.esc(title)}</p>` : ''}<ul class="flex flex-col">${list.map(row).join('')}</ul></section>` : '');
@@ -1084,9 +1086,9 @@ views.chat = (() => {
             list.forEach((a) => placed.add(a));
             return section(ph.title, list);
         }).join('') + section('', agents.filter((a) => !placed.has(a)));
-        paint(wf.el.querySelector('[data-wf-body]'), body);
+        paint(wf.el.querySelector('[data-wf-body]'), body).querySelectorAll('[data-start]').forEach((n) => write(n, fmt.dur(Date.now() - Number(n.dataset.start))));
         if (!wf.done) {
-            const running = agents.filter((a) => a.state !== 'done').length;
+            const running = agents.filter((a) => !isEnded(a)).length;
             wf.el.querySelector('[data-wf-sub]').textContent = [fmt.plural(agents.length, 'agent'), running ? `${running} running` : '', phases.length > 1 ? fmt.plural(phases.length, 'phase') : ''].filter(Boolean).join(' · ');
         }
     };
@@ -2330,12 +2332,13 @@ views.chat = (() => {
     ui.on('chat-later-send', async (b) => {
         if (!C) return;
         const name = C.name;
+        const busy = turnOf(name);
         try {
             await api.sendLaterNow(name, b.dataset.id);
         } catch (err) {
             return ui.toast(`Send failed: ${err.message}`, { kind: 'error' });
         }
-        if (turnOf(name)) api.interrupt(name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
+        if (busy) api.interrupt(name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-later-remove', (b) => {
         if (!C) return;

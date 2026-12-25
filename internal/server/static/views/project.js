@@ -467,7 +467,7 @@
         try {
             const f = await api.file(S.name, S.selected);
             if (S !== cur || S.selected !== f.path) return;
-            if (f.content !== S.file?.content || f.target !== S.file?.target || f.size !== S.file?.size || S.file?.error) {
+            if (f.content !== S.file?.content || f.target !== S.file?.target || f.url !== S.file?.url || f.size !== S.file?.size || S.file?.error) {
                 S.file = f;
                 renderViewer(false);
             }
@@ -543,7 +543,7 @@
         const rendered = ((ok && f.kind === 'markdown') || table) && S.mode === 'rendered';
         const modes = f?.kind === 'markdown' ? [['Rendered', 'eye']] : table ? [['Table', 'sheet']] : [];
         const media = ok && (f.kind === 'image' || f.kind === 'pdf');
-        header.innerHTML = `
+        ui.redraw(header, `
             <nav data-p-crumbs aria-label="Path" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">${crumbs(S.selected || '')}</nav>
             <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-icon="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span data-p-meta class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
             ${ok && modes.length ? ui.segmented({ name: 'project-mode', value: S.mode, options: [{ value: 'rendered', label: modes[0][0], icon: modes[0][1], compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
@@ -551,8 +551,7 @@
             ${rendered && !table ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
             ${textual ? ui.iconButton('copy', { tip: 'Copy file contents', action: 'project-copy-file', size: 'sm' }) : ''}
             ${ok && f.kind === 'pdf' ? `<span class="flex shrink-0 items-center gap-0.5">${readerTools(false)}</span>` : ''}
-            ${media ? `<span data-p-full ${f.kind === 'image' ? 'hidden' : ''}>${ui.iconButton('maximize-2', { tip: 'Full screen', size: 'sm', action: 'project-view-open' })}</span>` : ''}`;
-        ui.icons(header);
+            ${media ? `<span data-p-full ${f.kind === 'image' ? 'hidden' : ''}>${ui.iconButton('maximize-2', { tip: 'Full screen', size: 'sm', action: 'project-view-open' })}</span>` : ''}`);
         requestAnimationFrame(fitCrumbs);
     };
 
@@ -883,6 +882,12 @@
         loadGit(true);
     };
 
+    const refreshGit = () => {
+        if (treeHidden()) return;
+        if (gitCovered()) S.gitMissed = true;
+        else loadGit(true);
+    };
+
     const treeSoon = () => {
         const cur = S;
         if (cur.treeTimer) return;
@@ -898,7 +903,7 @@
         S.treeTimer = 0;
         S.treeAt = Date.now();
         loadTree();
-        loadGit(true);
+        refreshGit();
     };
 
     const setDrawer = (open) => {
@@ -929,8 +934,7 @@
         ];
         S.el.querySelectorAll('[data-p-pane-switch]').forEach((host) => {
             const kind = host.dataset.pPaneSwitch;
-            host.innerHTML = ui.segmented({ name: 'project-pane', value: S.pane, vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options });
-            ui.icons(host);
+            ui.redraw(host, ui.segmented({ name: 'project-pane', value: S.pane, vertical: kind === 'rail', ground: kind === 'bar' || kind === 'rail', options: kind === 'bar' ? options.map((o) => ({ ...o, compact: true })) : options }));
         });
     };
 
@@ -1645,9 +1649,7 @@
             const prev = shelved;
             shelved = null;
             poll = setInterval(() => {
-                if (document.visibilityState !== 'visible' || treeHidden()) return;
-                if (gitCovered()) S.gitMissed = true;
-                else loadGit(true);
+                if (document.visibilityState === 'visible') refreshGit();
             }, 60000);
             document.addEventListener('ui-overlay-close', gitCatchUp);
             document.addEventListener('dragenter', onDragEnter);

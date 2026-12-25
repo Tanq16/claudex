@@ -801,6 +801,8 @@ views.settings = (() => {
         return row.kind === 'json' ? [{ value: 'list', label: 'List' }, { value: 'json', label: 'JSON' }] : null;
     };
 
+    const defaultField = (kind, value, options) => ui.field('Value', `<div data-default-field class="flex flex-col">${valueField(kind, value, options)}</div>`, { group: ['boolean', 'list'].includes(kind) });
+
     const openDefault = (row, presetKey = '') => {
         const initial = row ? (row.active ? row.value : row.default) : undefined;
         const ed = { kind: row?.kind ?? 'string', saving: false };
@@ -814,7 +816,7 @@ views.settings = (() => {
                 ${row?.description ? `<p class="text-sm leading-relaxed text-subtext0">${esc(row.description)}</p>` : ''}
                 ${row ? '' : ui.field('Key', ui.input({ name: 'default-key', value: presetKey, placeholder: 'env.MY_VARIABLE', mono: true, attrs: 'data-default-key' }))}
                 ${types ? ui.field('Type', `<span>${ui.segmented({ name: 'default-kind', value: ed.kind, options: types })}</span>`, { group: true }) : ''}
-                ${ui.field('Value', `<div data-default-field class="flex flex-col">${valueField(ed.kind, initial, row?.enum)}</div>`, { group: ['boolean', 'list'].includes(ed.kind) })}
+                ${defaultField(ed.kind, initial, row?.enum)}
                 <p data-default-error role="alert" class="hidden px-1 text-sm text-red"></p>
             </form>`,
             footer: ' ',
@@ -829,6 +831,7 @@ views.settings = (() => {
             ui.cursor.resolveAt();
         };
         const showError = (msg) => {
+            if (msg && !m.el.isConnected) return ui.toast(msg, { kind: 'error' });
             error.textContent = msg;
             error.classList.toggle('hidden', !msg);
         };
@@ -841,10 +844,8 @@ views.settings = (() => {
             if (e.detail.name === 'default-value') ui.invalid(e.target);
             if (e.detail.name !== 'default-kind') return;
             ed.kind = e.detail.value;
-            ui.invalid(valueControl());
-            const field = form.querySelector('[data-default-field]');
-            field.innerHTML = valueField(ed.kind, undefined, row?.enum);
-            ui.icons(field);
+            form.querySelector('[data-default-field]').parentElement.outerHTML = defaultField(ed.kind, undefined, row?.enum);
+            ui.icons(form);
             showError('');
         });
         m.el.addEventListener('keydown', (e) => {
@@ -1293,7 +1294,7 @@ views.settings = (() => {
                 m.close();
                 done();
             } catch (err) {
-                if (m.el.isConnected) ui.formError(m, err, fieldOf);
+                ui.formError(m, err, fieldOf);
             } finally {
                 ui.cursor.busy(false);
                 saving = false;
