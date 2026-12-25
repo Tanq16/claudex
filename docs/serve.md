@@ -113,7 +113,7 @@ The Auto-compaction button on a project page compacts the conversation once the 
 
 - **At the limit:** the compaction waits for the turn and its subagents to end.
 - **Buffer:** a turn still running when the context is this far past the limit is stopped, and the compaction runs at once. A limit of 40% with the default 10% buffer stops a turn at 50%. The stop is never later than 95%.
-- **What a stop interrupts:** the tool call in progress, and any subagent the turn was waiting on. Claude's background subagents keep running and report afterwards.
+- **What a stop interrupts:** the tool call in progress, and any subagent the turn was waiting on. Claude's background subagents keep running and report afterwards. Antigravity's subagents stop with the turn.
 - **After a stop:** a command is followed by a prompt to continue the work. A snippet is sent as it is, so end it with a prompt that continues.
 - **Claude's own auto-compaction:** the claudex defaults turn it off. It compacts in the middle of a turn, but cannot run a snippet. To use it instead, turn on `autoCompactEnabled` in Settings > Config and leave this off.
 - **What it sends:** a command, `/compact` unless you edit it. You can add your own instructions after it, such as `/compact keep the decisions`.
