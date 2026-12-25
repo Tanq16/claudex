@@ -8,9 +8,12 @@
 
 ---
 
-ClaudeX is an opinionated companion for Claude Code. It runs chats across your Claude accounts from one local web UI, and keeps every instruction and skill inside the project.
+ClaudeX is an opinionated companion for Claude Code and Antigravity. It runs their chats, across all your Claude accounts, from one local web UI, and keeps every instruction and skill inside the project.
 
-<img src=".github/assets/philosophy.png" alt="ClaudeX philosophy" width="100%" />
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/philosophy-light.svg">
+  <img src=".github/assets/philosophy-dark.svg" alt="Presets are copied into the project folder and MCP servers are picked per project. Global skills, hooks, plugins, and memory are not used." width="100%">
+</picture>
 
 ## Security
 
@@ -24,7 +27,7 @@ claudex has its own sign-in. A signed-in browser gets a login shell as the user 
 
 ## Features
 
-Built to run Claude Code work from one page:
+Built to run agent work from one page:
 
 - Presets pulled from git and applied per project
 - Project bootstrap, including `gh` clones
@@ -33,13 +36,16 @@ Built to run Claude Code work from one page:
 - Antigravity chats through `agy acp`, beside Claude
 - MCP servers added and signed in to from the browser, shared by Claude and Antigravity
 - Every folder under the root as a project, with restarts that continue the conversation
+- Timed messages, repeating tasks, and saved prompt sequences, sent with no browser open
+- A login shell in the browser, on the Terminal page
+- Dark and light mode, on desktop and phone
 
 And kept deliberately small:
 
 - **Instructions and skills only.** `AGENTS.md` and skills drive every chat and subagent.
 - **Presets.** Skills and rules from any git repository, copied into projects.
 - **No extras.** No hooks, plugins, custom agents, memory, or global skills.
-- **No auto-compaction unless you ask.** The account defaults turn Claude's own off. Each project can compact at a context limit you pick, with `/compact` or a saved snippet.
+- **No auto-compaction unless you ask.** The account defaults turn Claude's own off. Each project can compact at a context limit you pick, with `/compact` or a saved snippet, even in the middle of a long turn.
 - **Project-local.** Applied skills and instructions stay in the project, hidden from git.
 
 ## Screenshots

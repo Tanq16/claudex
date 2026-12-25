@@ -86,8 +86,7 @@ func (s *Session) acpUpdateLocked(u acpUpdate) bool {
 			s.acpFlushLocked()
 		}
 		if u.Size > 0 {
-			s.r.snap.Context = &Context{TotalTokens: u.Used, MaxTokens: u.Size, Percentage: float64(u.Used) / float64(u.Size) * 100}
-			s.changedLocked()
+			s.contextLocked(&Context{TotalTokens: u.Used, MaxTokens: u.Size, Percentage: float64(u.Used) / float64(u.Size) * 100})
 		}
 	case "available_commands_update":
 		if slices.Equal(u.Commands, a.commands) {

@@ -19,7 +19,7 @@ var cleanEndings = []string{"", "completed", "background_requested"}
 func restoredSequences(list []schedule.Sequence) []schedule.Sequence {
 	out := slices.DeleteFunc(slices.Clone(list), func(q schedule.Sequence) bool { return q.Compact || q.Done() })
 	if len(out) > 0 {
-		out[0].Held = true
+		out[0].Held, out[0].Now = true, false
 	}
 	return out
 }
@@ -44,7 +44,7 @@ func (s *Session) AddSequence(title string, prompts []string, save Save) (schedu
 
 func (s *Session) ResumeSequence(id string, save Save) error {
 	return s.sequenceEdit(id, save, func(list []schedule.Sequence, i int) []schedule.Sequence {
-		list[i].Held = false
+		list[i].Held, list[i].Now = false, !list[i].Held
 		return list
 	})
 }
@@ -90,6 +90,13 @@ func (s *Session) kickLocked() {
 	s.sequenceKickLocked()
 }
 
+func (s *Session) agentsHoldLocked() bool {
+	if !s.r.agentsRunning() {
+		return false
+	}
+	return !s.compactingLocked() || (!s.cut && s.r.snap.Sequences[0].Sent == 0)
+}
+
 func (s *Session) sequencingLocked() bool {
 	return len(s.r.snap.Sequences) > 0 && !s.r.snap.Sequences[0].Held
 }
@@ -99,13 +106,17 @@ func (s *Session) sequenceKickLocked() {
 		return
 	}
 	q := &s.r.snap.Sequences[0]
-	if q.Done() {
+	if q.Done() || (!q.Now && s.agentsHoldLocked()) {
 		return
 	}
 	id, text, failed := q.ID, q.Prompts[q.Sent], "The prompt sequence paused: "
 	if q.Compact {
 		failed = "Auto-compaction stopped: "
+		if q.Sent == 0 {
+			s.cut, s.compactEased = false, false
+		}
 	}
+	q.Now = false
 	q.Sent++
 	s.laterTurn = true
 	s.background(func() {
@@ -136,6 +147,7 @@ func (s *Session) sequenceTurnEndedLocked(clean bool) {
 }
 
 func (s *Session) sequenceHoldLocked() bool {
+	s.cut = false
 	total := len(s.r.snap.Sequences)
 	s.r.snap.Sequences = slices.DeleteFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.Compact && !q.Done() })
 	dropped := len(s.r.snap.Sequences) < total
