@@ -25,6 +25,7 @@ type Remote struct {
 	Ref     string
 	Skills  []string
 	Partial bool
+	flat    bool
 	clone   string
 	dir     string
 }
@@ -123,6 +124,7 @@ func OpenRemote(ctx context.Context, src Source) (_ *Remote, err error) {
 		return nil, fmt.Errorf("%s has no folder %s", src.Repo, dir)
 	}
 	r := &Remote{Ref: slug + "/" + name, clone: clone, dir: dir}
+	var flat []string
 	for entry := range strings.SplitSeq(list, "\x00") {
 		meta, file, _ := strings.Cut(entry, "\t")
 		if strings.HasPrefix(meta, "120000 ") {
@@ -131,18 +133,32 @@ func OpenRemote(ctx context.Context, src Source) (_ *Remote, err error) {
 		if file == PartialName {
 			r.Partial = true
 		}
-		if parts := strings.Split(file, "/"); len(parts) == 3 && parts[0] == SkillsDir && parts[2] == skillFile {
+		switch parts := strings.Split(file, "/"); {
+		case len(parts) == 3 && parts[0] == SkillsDir && parts[2] == skillFile:
 			r.Skills = append(r.Skills, parts[1])
+		case len(parts) == 2 && parts[1] == skillFile:
+			flat = append(flat, parts[0])
 		}
 	}
+	if len(r.Skills) == 0 && len(flat) > 0 {
+		r.Skills, r.flat = flat, true
+	}
 	if len(r.Skills) == 0 && !r.Partial {
-		return nil, fmt.Errorf("nothing to track in %s: it has no skills/<name>/%s and no %s", src, skillFile, PartialName)
+		return nil, fmt.Errorf("nothing to track in %s: it has no <name>/%s, directly or in a skills folder, and no %s", src, skillFile, PartialName)
 	}
 	return r, nil
 }
 
 func (r *Remote) Fetch(ctx context.Context) error {
-	if _, err := git(ctx, path.Join(r.dir, SkillsDir)+"\n", "-C", r.clone, "sparse-checkout", "set", "--cone", "--stdin"); err != nil {
+	dirs := []string{SkillsDir}
+	if r.flat {
+		dirs = r.Skills
+	}
+	var list strings.Builder
+	for _, dir := range dirs {
+		list.WriteString(path.Join(r.dir, dir) + "\n")
+	}
+	if _, err := git(ctx, list.String(), "-C", r.clone, "sparse-checkout", "set", "--cone", "--stdin"); err != nil {
 		return err
 	}
 	if _, err := git(ctx, "", "-C", r.clone, "checkout", "--quiet"); err != nil {
@@ -152,14 +168,18 @@ func (r *Remote) Fetch(ctx context.Context) error {
 }
 
 func (r *Remote) Install(remoteDir, ref string) error {
-	var roots []string
-	if len(r.Skills) > 0 {
-		roots = append(roots, SkillsDir)
+	parents := map[string]string{}
+	if r.flat {
+		for _, name := range r.Skills {
+			parents[name] = SkillsDir
+		}
+	} else if len(r.Skills) > 0 {
+		parents[SkillsDir] = ""
 	}
 	if r.Partial {
-		roots = append(roots, PartialName)
+		parents[PartialName] = ""
 	}
-	return installTree(os.DirFS(filepath.Join(r.clone, filepath.FromSlash(r.dir))), roots, filepath.Join(remoteDir, filepath.FromSlash(ref)), configModes)
+	return installTree(os.DirFS(filepath.Join(r.clone, filepath.FromSlash(r.dir))), parents, filepath.Join(remoteDir, filepath.FromSlash(ref)), configModes)
 }
 
 func (r *Remote) Close() error {

@@ -1,6 +1,6 @@
 # Presets
 
-A preset is a folder in a git repository holding a `skills` folder, an `AGENTS.partial.md`, or both. Any repository with a `skills` folder works, so other people's skills can be tracked as they are. claudex ships none. A project gets presets only through Apply presets on its project page, and a project that never applies any keeps whatever its folder already has.
+A preset is a folder in a git repository holding skills, an `AGENTS.partial.md`, or both. The skills can sit in a `skills` folder or directly in the linked folder, so other people's skills can be tracked as they are. claudex ships none. A project gets presets only through Apply presets on its project page, and a project that never applies any keeps whatever its folder already has.
 
 ## Layout
 
@@ -12,7 +12,7 @@ go-strict/
         └── SKILL.md
 ```
 
-Every `skills/<name>/` holding a `SKILL.md` ships. claudex copies nothing else from the folder.
+Every `skills/<name>/` holding a `SKILL.md` ships. When there are none, every `<name>/` directly in the folder that holds a `SKILL.md` ships instead, whatever the folder is called. claudex copies nothing else from the folder.
 
 ## Adding presets
 
