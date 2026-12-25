@@ -1,22 +1,21 @@
 views.schedule = (() => {
     const cadence = (t) => (t.hours ? `Every ${fmt.plural(t.hours, 'hour')}` : `${fmt.plural(t.every, 'minute')} after each turn`);
 
-    const statusHtml = (t, turn) => {
+    const statusHtml = (t, turn, agents) => {
         if (!t) return '';
-        let now = 'Working';
-        if (t.step > 0 && t.step <= t.reset.length) now = `Reset step ${t.step} of ${t.reset.length}: <span class="font-mono">${ui.esc(t.reset[t.step - 1])}</span>`;
-        else if (t.nextAt && !turn) now = `Next send ${fmt.when(t.nextAt)}`;
-        const runs = t.hours ? fmt.plural(t.runs, 'run') : `${t.runs} of ${t.maxRuns} runs`;
+        const now = turn ? 'Working' : agents ? `Waiting for ${fmt.plural(agents, 'agent')}` : t.nextAt ? `Next send ${fmt.when(t.nextAt)}` : 'Working';
+        const runs = t.maxRuns ? `${t.runs} of ${fmt.plural(t.maxRuns, 'run')}` : fmt.plural(t.runs, 'run');
         return `<div class="flex flex-col gap-1 px-3 py-1.5">
             <p class="line-clamp-2 text-sm wrap-anywhere text-text">${ui.esc(t.prompt)}</p>
             <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-overlay1"><i data-icon="calendar-clock" class="size-3.5 shrink-0"></i><span>${cadence(t)}</span><span aria-hidden="true">·</span><span class="tabular-nums">${runs}</span><span aria-hidden="true">·</span><span class="min-w-0 wrap-anywhere text-subtext0">${now}</span></p>
         </div>`;
     };
 
-    const lines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean);
     const two = (n) => String(n).padStart(2, '0');
 
     const open = (name, prompt, sent) => {
+        const compact = store.state?.projects.find((p) => p.name === name)?.compact;
+        const compacts = Boolean(compact && !compact.off);
         const soon = new Date(Date.now() + 3600000);
         const m = ui.modal.open({
             title: 'Schedule',
@@ -27,11 +26,11 @@ views.schedule = (() => {
                 <div class="sm:col-span-2">${ui.field('Prompt', ui.textarea({ name: 'prompt', rows: 4, value: prompt, placeholder: 'Text, a slash command, or a skill', attrs: 'autofocus' }))}</div>
                 <div data-for="once" class="sm:col-span-2">${ui.field('When', ui.segmented({ name: 's-when', value: '15', full: true, options: [{ value: '15', label: '15 min' }, { value: '60', label: '1 hour' }, { value: '180', label: '3 hours' }, { value: 'at', label: 'Pick', icon: 'calendar-clock' }] }), { group: true })}</div>
                 <div data-for="at" class="sm:col-span-2">${ui.field('Date and time', `<div class="grid grid-cols-[1fr_8.5rem] gap-2">${ui.datePicker({ name: 's-date', value: ui.ymd(soon) })}${ui.timePicker({ name: 's-time', value: `${two(soon.getHours())}:${two(soon.getMinutes())}` })}</div>`, { group: true })}</div>
-                <div data-for="repeat" class="sm:col-span-2">${ui.field('Interval', ui.number({ name: 'every', value: 30, min: 1, unit: 'minutes' }), { hint: 'Counted from the end of each turn' })}</div>
+                <div data-for="repeat">${ui.field('Interval', ui.number({ name: 'every', value: 30, min: 1, unit: 'minutes' }), { hint: 'Counted from the end of each turn' })}</div>
                 <div data-for="hours">${ui.field('Every', ui.number({ name: 'hours', value: 24, min: 1, max: 168, unit: 'hours' }), { hint: 'Runs now, then on the hour' })}</div>
-                <div data-for="repeat">${ui.field('Run cap', ui.number({ name: 'maxRuns', value: 20, min: 1, max: 1000 }))}</div>
-                <div data-for="repeat hours">${ui.field('Context reset', ui.number({ name: 'threshold', value: 60, min: 10, max: 95, unit: '%' }))}</div>
-                <div data-for="repeat hours" class="sm:col-span-2">${ui.field('Reset steps', ui.textarea({ name: 'reset', rows: 3, mono: true, value: '/compact' }), { hint: 'One command per line, each its own turn' })}</div>
+                <div data-for="repeat">${ui.field('Run cap', ui.number({ name: 'repeatRuns', value: 20, min: 0, max: 1000, unit: 'runs' }), { hint: '0 means no cap' })}</div>
+                <div data-for="hours">${ui.field('Run cap', ui.number({ name: 'hoursRuns', value: 0, min: 0, max: 1000, unit: 'runs' }), { hint: '0 means no cap' })}</div>
+                ${compacts ? '' : `<div data-for="repeat hours" class="sm:col-span-2">${ui.banner({ tone: 'peach', icon: 'triangle-alert', body: 'Auto-compaction is off for this project, so a long task can fill the context and stop. Turn it on from the project page.' })}</div>`}
             </form>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Schedule', { icon: 'calendar-clock', variant: 'primary', type: 'submit', attrs: 'form="schedule-form"' })}`,
         });
@@ -76,14 +75,15 @@ views.schedule = (() => {
                 ui.toast(`Sends ${fmt.when(at)}`, { kind: 'success', icon: 'alarm-clock' });
                 return;
             }
-            const req = { prompt: text, threshold: Number(field('threshold').value), reset: lines(field('reset').value) };
-            if (ui.value(form, 's-kind') === 'hours') {
+            const kind = ui.value(form, 's-kind');
+            const req = { prompt: text, maxRuns: Number(field(`${kind}Runs`).value) };
+            if (kind === 'hours') {
                 req.hours = Number(field('hours').value);
                 if (!(req.hours >= 1)) {
                     ui.invalid(field('hours'), 'Pick at least 1 hour');
                     return field('hours').focus();
                 }
-            } else Object.assign(req, { every: Number(field('every').value), maxRuns: Number(field('maxRuns').value) });
+            } else req.every = Number(field('every').value);
             const r = await ui.submit(m, () => api.setSchedule(name, req));
             if (!r.ok) return;
             sent(text);

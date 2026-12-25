@@ -31,6 +31,7 @@ const (
 	stderrTail     = 8 << 10
 	contextTimeout = 30 * time.Second
 	thinkingEvery  = time.Second
+	contextEvery   = 3 * time.Second
 )
 
 var (
@@ -132,7 +133,10 @@ type Session struct {
 	thinkingSent  time.Time
 	thinkingTimer *time.Timer
 
+	contextTimer *time.Timer
+
 	awaiting bool
+	trailing bool
 	ending   int
 
 	laterTimer   *time.Timer
@@ -142,6 +146,8 @@ type Session struct {
 
 	compact      *Compaction
 	compactStuck bool
+	compactEased bool
+	cut          bool
 }
 
 func spawn(h *Host, cfg Config) (*Session, error) {
@@ -211,6 +217,7 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	s.background(func() { s.read(stdout) })
 	s.background(func() { s.wait(stdout) })
 	if s.acp != nil {
+		s.acp.turn.Lock()
 		s.background(s.acpStart)
 	} else {
 		s.background(s.initialize)
@@ -414,6 +421,10 @@ func (s *Session) handle(line []byte) {
 		s.host.persistLater()
 	}
 	switch kind {
+	case "assistant":
+		if c.anchor != "" {
+			s.refreshContextSoon()
+		}
 	case "result":
 		s.background(func() {
 			s.refreshContext()
@@ -435,9 +446,8 @@ func (s *Session) ingestLocked(kind string, line []byte) change {
 		if s.compact != nil {
 			s.r.snap.Settling, c.snapshot = true, true
 		}
-	case open && !s.r.snap.Turn:
-		s.laterTurn = false
-		s.sequenceHoldLocked()
+	case kind == "system/session_state_changed" && s.r.snap.State == StateIdle && s.acp == nil && s.ending == 0:
+		s.idleLocked(open)
 	}
 	s.publishLocked(s.log.append("message", line, c.anchor))
 	if c.reset {
@@ -798,6 +808,10 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 
 func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {
 	s.holdSequence()
+	return s.interrupt(ctx)
+}
+
+func (s *Session) interrupt(ctx context.Context) (jsontext.Value, error) {
 	if s.acp != nil {
 		return s.acpInterrupt(ctx)
 	}
@@ -869,10 +883,24 @@ func (s *Session) refreshContext() {
 		return
 	}
 	s.mu.Lock()
-	s.r.snap.Context = &usage
-	s.changedLocked()
+	s.contextLocked(&usage)
 	s.mu.Unlock()
 	s.host.notify()
+}
+
+func (s *Session) refreshContextSoon() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.contextTimer != nil {
+		return
+	}
+	s.contextTimer = time.AfterFunc(contextEvery, func() {
+		defer s.host.recovered(s.name)
+		s.mu.Lock()
+		s.contextTimer = nil
+		s.mu.Unlock()
+		s.refreshContext()
+	})
 }
 
 func (s *Session) refreshSettings() {

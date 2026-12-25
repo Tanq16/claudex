@@ -44,7 +44,7 @@ func (s *Session) RemoveLater(id string, save Save) error {
 
 func (s *Session) SendLaterNow(id string, save Save) error {
 	return s.laterEdit(id, save, func(list []schedule.Later, i int) []schedule.Later {
-		list[i].At, list[i].Held = time.Now().UnixMilli(), false
+		list[i].At, list[i].Held, list[i].Now = time.Now().UnixMilli(), false, true
 		return list
 	}, true)
 }
@@ -78,10 +78,10 @@ func (s *Session) laterKickLocked() {
 	if s.laterSending != "" || !s.readyLocked() {
 		return
 	}
-	now := time.Now().UnixMilli()
+	now, agents := time.Now().UnixMilli(), s.agentsHoldLocked()
 	var due *schedule.Later
 	for i, m := range s.r.snap.Later {
-		if !m.Held && m.At <= now && (due == nil || m.At < due.At) {
+		if !m.Held && m.At <= now && (m.Now || !agents) && (due == nil || m.At < due.At) {
 			due = &s.r.snap.Later[i]
 		}
 	}

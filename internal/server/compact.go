@@ -11,13 +11,22 @@ import (
 	"github.com/tanq16/claudex/internal/state"
 )
 
+const continuePrompt = "Continue the task you were working on before the context was compacted. If it was already finished, say so in one line."
+
+func commandPrompts(command string, stopped bool) []string {
+	if stopped {
+		return []string{command, continuePrompt}
+	}
+	return []string{command}
+}
+
 func (s *Server) compaction(c *schedule.Compact) *attached.Compaction {
 	if c == nil || c.Off {
 		return nil
 	}
-	return &attached.Compaction{Threshold: c.Threshold, Prompts: func() []string {
+	return &attached.Compaction{Threshold: c.Threshold, StopAt: c.StopAt(), Prompts: func(stopped bool) []string {
 		if c.Snippet == "" {
-			return []string{c.Command}
+			return commandPrompts(c.Command, stopped)
 		}
 		list, err := snippets.Load(paths.SnippetsFile(s.config))
 		if err != nil {
@@ -26,7 +35,7 @@ func (s *Server) compaction(c *schedule.Compact) *attached.Compaction {
 		i, err := snippetIndex(list, c.Snippet)
 		switch {
 		case err != nil:
-			return []string{schedule.DefaultReset}
+			return commandPrompts(schedule.DefaultCommand, stopped)
 		case len(list[i].Prompts) > 0:
 			return list[i].Prompts
 		}

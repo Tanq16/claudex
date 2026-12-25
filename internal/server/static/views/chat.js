@@ -1704,7 +1704,7 @@ views.chat = (() => {
         if (t && C.turn.start) write(t, fmt.dur(now - C.turn.start));
         C.foot.querySelectorAll('[data-later-at]').forEach((n) => {
             const left = Number(n.dataset.laterAt) - now;
-            write(n, left > 0 ? `in ${fmt.dur(left)}` : 'Due');
+            write(n, left > 0 ? `in ${fmt.dur(left)}` : C.snap?.agents ? `Waiting for ${fmt.plural(C.snap.agents, 'agent')}` : 'Due');
         });
     };
 
@@ -1812,7 +1812,8 @@ views.chat = (() => {
         const next = q.prompts[q.sent];
         const working = !q.held && q.sent > 0;
         const waiting = i > 0 && !q.held;
-        const state = q.held ? ui.chip('Paused', { tone: 'peach' }) : waiting || !q.sent ? ui.chip('Queued') : '';
+        const agents = !i && !q.held && next && !turnOf(C.name) ? C.snap.agents : 0;
+        const state = q.held ? ui.chip('Paused', { tone: 'peach' }) : agents ? ui.chip(`Waiting for ${fmt.plural(agents, 'agent')}`) : waiting || !q.sent ? ui.chip('Queued') : '';
         const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve in-[.light]:bg-mauve/75' : 'bg-mauve in-[.light]:bg-mauve/75'}"></span>`).join('');
         return `<li class="flex flex-col gap-1.5 rounded-2xl bg-surface0/50 pr-1 pl-3 text-sm ${waiting ? 'py-0.5' : 'pt-1 pb-2.5'}">
             <div class="flex min-h-8 items-center gap-2">
@@ -1822,6 +1823,7 @@ views.chat = (() => {
                 ${state}
                 <span class="ml-auto flex shrink-0">
                     ${q.held && ok && !turnOf(C.name) ? ui.iconButton('play', { tip: next ? `Resume with prompt ${q.sent + 1}` : 'Resume', size: 'sm', action: 'chat-sequence-resume', attrs: `data-id="${ui.esc(q.id)}"` }) : ''}
+                    ${agents && ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-sequence-resume', attrs: `data-id="${ui.esc(q.id)}"` }) : ''}
                     ${ui.iconButton('x', { tip: next ? 'Drop the remaining prompts' : 'Remove', size: 'sm', action: 'chat-sequence-remove', attrs: `data-id="${ui.esc(q.id)}"` })}
                 </span>
             </div>
@@ -1941,7 +1943,7 @@ views.chat = (() => {
         const busy = BUSY.has(snap?.state);
         C.input.disabled = C.loaded && !ok;
         C.input.hidden = locked;
-        paint('[data-chat-task-info]', views.schedule.statusHtml(snap?.schedule, snap?.turn));
+        paint('[data-chat-task-info]', views.schedule.statusHtml(snap?.schedule, snap?.turn, snap?.agents));
         C.input.placeholder = ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
         const sending = boxOf(C.name).sending;
         const send = ui.iconButton(sending ? 'loader-circle' : 'arrow-up', { tip: snap?.turn ? 'Queue' : 'Send', variant: 'primary', size: 'sm', spin: sending, action: 'chat-send', disabled: !ok });

@@ -47,7 +47,7 @@ func (s *Session) SetSchedule(t *schedule.Task, save Save) (*schedule.Task, erro
 		s.mu.Unlock()
 		return nil, ErrScheduleRunning
 	}
-	if len(s.r.snap.Sequences) > 0 {
+	if slices.ContainsFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return !q.Compact }) {
 		s.mu.Unlock()
 		return nil, ErrSequencePending
 	}
@@ -75,7 +75,8 @@ func (s *Session) StopSchedule(save Save) error {
 		return err
 	}
 	s.r.snap.Schedule = nil
-	s.awaiting = false
+	s.awaiting, s.trailing = false, false
+	s.kickLocked()
 	s.taskChangedLocked()
 	return nil
 }
@@ -118,14 +119,14 @@ func (s *Session) turnEnded(line []byte) {
 	json.Unmarshal(line, &m, lenient)
 	s.mu.Lock()
 	s.ending--
-	sent := s.awaiting
-	s.awaiting, s.laterTurn = false, false
+	sent := s.awaiting || s.trailing
+	s.awaiting, s.laterTurn, s.trailing = false, false, false
 	if s.compact == nil && s.r.snap.Schedule == nil && len(s.r.snap.Later) == 0 && len(s.r.snap.Sequences) == 0 {
 		s.mu.Unlock()
 		return
 	}
 	s.r.snap.Settling = s.compact != nil && s.ending > 0
-	clean := m.Subtype == "success" && !m.IsError && slices.Contains(cleanEndings, m.TerminalReason)
+	clean := s.cut || (m.Subtype == "success" && !m.IsError && slices.Contains(cleanEndings, m.TerminalReason))
 	compacted := s.compactingLocked() && s.r.snap.Sequences[0].Done()
 	s.sequenceTurnEndedLocked(clean)
 	s.compactLocked(clean, compacted)
@@ -136,15 +137,32 @@ func (s *Session) turnEnded(line []byte) {
 	s.taskChangedLocked()
 }
 
+func (s *Session) idleLocked(open bool) {
+	sent := s.trailing
+	s.trailing = false
+	if open {
+		sent = sent || s.awaiting
+		s.awaiting, s.laterTurn = false, false
+		s.sequenceHoldLocked()
+	}
+	s.kickLocked()
+	if s.r.snap.Schedule != nil && !s.awaiting {
+		s.taskTurnEndedLocked("", "", sent)
+	}
+	s.background(s.host.persistLater)
+}
+
 func (s *Session) taskTurnEndedLocked(result, reason string, sent bool) {
 	t := s.r.snap.Schedule
 	switch {
 	case slices.Contains(overflowReasons, reason) || strings.Contains(result, "Prompt is too long"):
-		s.taskEndLocked("warning", "The context filled up before a reset could run")
+		s.taskEndLocked("warning", "The context is full")
 	case strings.Contains(result, agyOverflow):
 		s.taskEndLocked("warning", "The prompt is larger than the model's context window")
 	case strings.Contains(result, agyQuota):
 		s.taskEndLocked("warning", "Antigravity is out of quota")
+	case sent && s.r.agentsRunning():
+		s.trailing = true
 	case !sent:
 		switch {
 		case t.NextAt > time.Now().UnixMilli():
@@ -153,9 +171,6 @@ func (s *Session) taskTurnEndedLocked(result, reason string, sent bool) {
 		default:
 			s.taskFireLocked()
 		}
-	case t.Step > 0:
-		t.Step++
-		s.taskFireLocked()
 	case t.Capped():
 		s.taskEndLocked("info", capped(t))
 	default:
@@ -165,22 +180,12 @@ func (s *Session) taskTurnEndedLocked(result, reason string, sent bool) {
 
 func (s *Session) taskFireLocked() {
 	t := s.r.snap.Schedule
-	if t == nil || !s.running() || s.awaiting || s.laterTurn || s.r.snap.Turn {
+	if t == nil || !s.readyLocked() || s.sequencingLocked() || s.r.agentsRunning() {
 		return
 	}
 	t.NextAt = 0
-	switch {
-	case t.Step > len(t.Reset):
-		t.Step = 0
-	case t.Step > 0:
-		s.taskSendLocked(t.Reset[t.Step-1])
-		return
-	case t.Capped():
+	if t.Capped() {
 		s.taskEndLocked("info", capped(t))
-		return
-	case s.r.snap.Context != nil && s.r.snap.Context.Percentage >= float64(t.Threshold):
-		t.Step = 1
-		s.taskSendLocked(t.Reset[0])
 		return
 	}
 	t.Runs++
@@ -211,7 +216,7 @@ func (s *Session) taskWaitLocked() {
 }
 
 func (s *Session) taskEndLocked(level, why string) {
-	s.r.snap.Schedule, s.awaiting = nil, false
+	s.r.snap.Schedule, s.awaiting, s.trailing = nil, false, false
 	s.noticeLocked(level, "Scheduled task ended: "+why)
 }
 

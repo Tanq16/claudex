@@ -51,6 +51,7 @@ type Snapshot struct {
 	Context        *Context            `json:"context,omitzero"`
 	Limits         jsontext.Value      `json:"limits,omitzero"`
 	Tasks          []Task              `json:"tasks"`
+	Agents         int                 `json:"agents,omitzero"`
 	Pending        []jsontext.Value    `json:"pending"`
 	Exit           *Exit               `json:"exit,omitzero"`
 	Schedule       *schedule.Task      `json:"schedule,omitzero"`
@@ -83,6 +84,8 @@ type change struct {
 	reset    bool
 	anchor   string
 }
+
+var agentTasks = []string{"local_agent", "local_workflow", "remote_agent", "in_process_teammate"}
 
 var lenient = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
 
@@ -181,6 +184,20 @@ func (r *reduced) tasksRunning() bool {
 	return slices.ContainsFunc(r.snap.Tasks, func(t Task) bool { return !t.Ambient })
 }
 
+func (r *reduced) agentsRunning() bool {
+	return r.agents() > 0
+}
+
+func (r *reduced) agents() int {
+	n := 0
+	for _, t := range r.snap.Tasks {
+		if !t.Ambient && slices.Contains(agentTasks, t.Type) {
+			n++
+		}
+	}
+	return n
+}
+
 func (r *reduced) setPermissionMode(mode string) bool {
 	if mode == "" || mode == r.snap.PermissionMode {
 		return false
@@ -239,7 +256,7 @@ func (r *reduced) takePending(id string) (pendingRequest, bool) {
 
 func (r *reduced) public() Snapshot {
 	s := r.snap
-	s.Tasks = slices.Clone(r.snap.Tasks)
+	s.Tasks, s.Agents = slices.Clone(r.snap.Tasks), r.agents()
 	s.Schedule = cloneTask(r.snap.Schedule)
 	s.Later = slices.Clone(r.snap.Later)
 	s.Sequences = slices.Clone(r.snap.Sequences)
