@@ -1,6 +1,5 @@
 const views = {};
 const CONCEALED = ['pointer-events-none', '[content-visibility:hidden]', '[&_*]:[animation-play-state:paused]!'];
-const STATUS_ROOM = 28;
 
 const store = {
     state: null,
@@ -89,8 +88,8 @@ const app = {
 
     async refresh() {
         if (!app.me) return;
-        store.loading = true;
-        app.renderNav();
+        store.loading = !store.state;
+        if (store.loading) app.renderNav();
         try {
             store.state = await api.state();
         } catch (err) {
@@ -208,7 +207,7 @@ const app = {
         const nav = document.getElementById('nav-sessions');
         const tabs = [...nav.querySelectorAll('a')];
         for (const n of nav.children) n.hidden = false;
-        let room = nav.parentElement.clientWidth - STATUS_ROOM;
+        let room = nav.parentElement.clientWidth;
         const ranked = tabs.map((a) => ({ a, width: a.getBoundingClientRect().width + 1 })).sort((x, y) => x.a.dataset.rank - y.a.dataset.rank);
         const cut = ranked.findIndex(({ width }) => (room -= width) < 0);
         const shown = new Set(ranked.slice(0, cut < 0 ? ranked.length : cut).map(({ a }) => a));

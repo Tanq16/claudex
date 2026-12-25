@@ -58,8 +58,6 @@ views.settings = (() => {
     };
     const current = () => selected()?.agent || 'claude';
 
-    const attention = () => Boolean(s.data && targets().some((t) => compliance(t.account).tone !== 'green' || t.account.unmanaged?.length));
-
     const counts = () => ({ presets: s.data?.presets.length, mcp: views.mcp.count() });
 
     const pageHead = () => {
@@ -71,7 +69,6 @@ views.settings = (() => {
                     const on = x.id === s.section;
                     return `<a href="#/settings/${x.id}" data-action="settings-section" data-section="${x.id}" ${on ? 'aria-current="page"' : `data-tip="${x.label}" data-tip-collapse data-tip-side="bottom"`} class="flex h-8 items-center justify-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}">
                         ${icon(x.icon, `size-4 ${on ? 'text-mauve' : ''}`)}<span data-label class="folded:hidden">${x.label}</span>
-                        ${x.id === 'config' && attention() ? '<span data-tip="An account needs attention" class="size-1.5 rounded-full bg-peach"></span>' : ''}
                         ${c[x.id] === undefined ? '' : `<span class="text-xs tabular-nums text-overlay1 folded:hidden">${c[x.id]}</span>`}
                     </a>`;
                 }).join('')}
@@ -466,7 +463,7 @@ views.settings = (() => {
         const err = s.presetErrors[p.name];
         const updated = ui.timeAgo(p.updatedAt);
         return `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
-            <td class="w-px py-1.5 pl-1">${ui.iconButton('pin', { tip: p.pinned ? 'Unpin' : 'Pin to the top', size: 'sm', action: 'settings-preset-pin', pressed: p.pinned, disabled: busy(`pin:${p.name}`), attrs })}</td>
+            <td class="w-px py-1.5 pl-1">${ui.iconButton('pin', { tip: p.pinned ? 'Unpin' : 'Pin to the top', variant: 'pin', size: 'sm', action: 'settings-preset-pin', pressed: p.pinned, disabled: busy(`pin:${p.name}`), attrs })}</td>
             <td class="w-full px-3 py-1.5 lg:w-auto">
                 <span class="font-mono text-xs wrap-anywhere text-text">${esc(p.name)}</span>
                 <span class="mt-0.5 block text-xs text-overlay1 md:hidden">${fmt.holds(p)} · ${updated}</span>

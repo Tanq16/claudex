@@ -218,6 +218,7 @@ const ui = {
             inset: 'text-overlay1 hover:bg-surface1 hover:text-text aria-pressed:bg-surface1 aria-pressed:text-text',
             secondary: 'bg-surface0 text-text hover:bg-surface1',
             toggle: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-mauve/15 aria-pressed:text-mauve aria-pressed:hover:bg-mauve/25',
+            pin: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:text-yellow aria-pressed:hover:text-yellow aria-pressed:[&>svg]:fill-current',
             primary: 'bg-mauve text-crust hover:bg-mauve/85 in-[.light]:bg-mauve/75 in-[.light]:hover:bg-mauve/65',
             danger: 'text-red hover:bg-red/15',
         };
