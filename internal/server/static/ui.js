@@ -2139,7 +2139,11 @@ Object.assign(ui, {
         before: null,
         mark: null,
         after: null,
+        prev: null,
         field: null,
+        aim: null,
+        next: null,
+        last: -1,
         jump: false,
         follow: false,
         animating: false,
@@ -2164,24 +2168,44 @@ Object.assign(ui, {
             k.mark.textContent = '\u200b';
             k.after = document.createTextNode('');
             k.mirror.append(k.before, k.mark, k.after);
+            k.prev = document.createRange();
             ui.layer().append(k.el, k.mirror);
 
             document.addEventListener('focusin', (e) => k.attach(e.target));
-            document.addEventListener('focusout', () => k.attach(null));
+            document.addEventListener('focusout', () => {
+                if (document.activeElement !== k.field) k.last = -1;
+                k.attach(null);
+            });
             document.addEventListener('fullscreenchange', () => ui.layer().append(k.el, k.mirror));
             const q = () => k.request();
             k.watch = new ResizeObserver(q);
             document.addEventListener('selectionchange', q);
             document.addEventListener('input', (e) => {
-                if (e.target === k.field) k.follow = true;
+                if (e.target === k.field) {
+                    k.follow = true;
+                    k.last = -1;
+                    k.next = e.data?.endsWith(' ') ? { x: Infinity } : null;
+                }
                 k.request();
             }, true);
             document.addEventListener('keydown', (e) => {
                 if (k.modifiers.has(e.key)) return;
+                k.next = e.target === k.field ? k.heading(e) : null;
                 if (e.target === k.field && k.moves.has(e.key)) k.follow = true;
                 k.request();
             }, true);
-            document.addEventListener('pointerup', q, true);
+            document.addEventListener('pointerdown', (e) => {
+                const f = e.target;
+                k.next = f.matches?.(k.drawable) ? { y: e.clientY - f.getBoundingClientRect().top + f.scrollTop } : null;
+                if (f === k.field) k.aim = k.next;
+            }, true);
+            document.addEventListener('pointerup', (e) => {
+                if (e.target === k.field) {
+                    k.settle();
+                    k.next = null;
+                }
+                k.request();
+            }, true);
             document.addEventListener('scroll', (e) => {
                 if (e.target === document || e.target.contains(k.field)) k.request();
             }, { capture: true, passive: true });
@@ -2219,6 +2243,41 @@ Object.assign(ui, {
             });
         },
 
+        heading(e) {
+            const k = ui.caret;
+            k.settle();
+            if (e.key === 'End' || (e.key === 'ArrowRight' && e.metaKey)) return { x: Infinity };
+            if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key)) return null;
+            return { x: Number.isFinite(k.aim?.x) ? k.aim.x : k.measure(k.field).x };
+        },
+
+        settle() {
+            const k = ui.caret;
+            const { selectionStart, selectionEnd } = k.field;
+            if (selectionStart !== selectionEnd) {
+                k.last = -1;
+                k.aim = null;
+            } else if (selectionEnd !== k.last) {
+                k.last = selectionEnd;
+                k.aim = k.next;
+                k.next = null;
+            }
+        },
+
+        lineEnd(start, box) {
+            const k = ui.caret;
+            k.settle();
+            const at = k.last;
+            if (!k.aim || at < 1 || k.field.value[at - 1] === '\n') return null;
+            k.prev.setStart(k.before, at - 1);
+            k.prev.setEnd(k.before, at);
+            const end = k.prev.getBoundingClientRect();
+            if (end.top + end.height / 2 > start.top) return null;
+            const right = k.aim.x > (end.right + start.left) / 2 - box.left;
+            const above = k.aim.y < (end.bottom + start.top) / 2 - box.top;
+            return right || above ? end : null;
+        },
+
         measure(f) {
             const k = ui.caret;
             const cs = getComputedStyle(f);
@@ -2235,9 +2294,12 @@ Object.assign(ui, {
             k.mark.textContent = next || '\u200b';
             k.after.nodeValue = text.slice(at + next.length);
             const mr = m.getBoundingClientRect();
-            const kr = k.mark.getBoundingClientRect();
+            const start = k.mark.getBoundingClientRect();
+            const end = area && f === k.field ? k.lineEnd(start, mr) : null;
+            const kr = end ?? start;
+            const edge = mr.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
             return {
-                x: kr.left - mr.left - f.scrollLeft,
+                x: (end ? Math.min(end.right, edge) : start.left) - mr.left - f.scrollLeft,
                 y: area ? kr.top - mr.top - f.scrollTop : (f.offsetHeight - kr.height) / 2,
                 h: kr.height,
             };
