@@ -189,6 +189,7 @@ const ui = {
         if (kind === 'checkbox' || kind === 'switch') return el.getAttribute('aria-checked') === 'true';
         if (['radiogroup', 'select', 'date', 'time'].includes(kind)) return el.dataset.value ?? '';
         if (el.matches('input, textarea')) return el.value;
+        if (el.matches('[data-slider]')) return el.dataset.value.split(',').map(Number);
         return undefined;
     },
 
@@ -403,6 +404,107 @@ const ui = {
         </span>`;
     },
 
+    sliders: {},
+
+    slider({ name, min = 0, max = 100, step = 1, value, gap = [0, Infinity], ticks = [], label = '', format = (v) => String(v) }) {
+        const range = Array.isArray(value);
+        const vals = range ? value : [value];
+        ui.sliders[name] = { min, max, step, gap, format };
+        const pct = (v) => ((v - min) / (max - min)) * 100;
+        const handle = (v, i) => `<span role="slider" tabindex="0" data-handle="${i}" data-thumb aria-label="${ui.esc(label)}${range ? (i ? ' maximum' : ' minimum') : ''}" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${v}" aria-valuetext="${ui.esc(format(v))}" class="group/h absolute top-1/2 z-10 size-4 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full bg-text transition-transform hover:scale-110 data-[active=true]:scale-110 data-[active=true]:cursor-grabbing ${ui.cls.focus}" style="left:${pct(v)}%"><span data-bubble class="pointer-events-none absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 rounded-xl bg-surface0 px-2 py-1 font-mono text-xs whitespace-nowrap text-text tabular-nums opacity-0 transition-opacity group-focus-visible/h:opacity-100 group-data-[active=true]/h:opacity-100">${ui.esc(format(v))}</span></span>`;
+        const fill = range ? `left:${pct(vals[0])}%;right:${100 - pct(vals[1])}%` : `left:0;right:${100 - pct(vals[0])}%`;
+        const tick = (t, i) => `<span class="absolute top-0 ${i === 0 ? '' : i === ticks.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}" style="left:${pct(t)}%">${ui.esc(format(t))}</span>`;
+        return `<div data-slider data-name="${ui.esc(name)}" data-value="${vals.join(',')}" class="touch-none px-2 select-none">
+            <div data-track data-cursor="point" class="relative h-6 cursor-pointer">
+                <span class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface1"></span>
+                <span data-fill class="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-mauve in-[.light]:bg-mauve/60" style="${fill}"></span>
+                ${vals.map(handle).join('')}
+            </div>
+            ${ticks.length ? `<div class="relative h-4 font-mono text-[11px] text-overlay1 tabular-nums">${ticks.map(tick).join('')}</div>` : ''}
+        </div>`;
+    },
+
+    sliderSet(root, i, raw, { free = false } = {}) {
+        const { min, max, step, gap: [near, far], format } = ui.sliders[root.dataset.name];
+        const vals = root.dataset.value.split(',').map(Number);
+        const range = vals.length === 2;
+        const places = (String(step).split('.')[1] || '').length;
+        const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+        const bound = (x) => clamp(x, range && i === 1 ? min + near : min, range && i === 0 ? max - near : max);
+        const both = (x) => (!range ? [x] : i === 0 ? [x, clamp(vals[1], x + near, x + far)] : [clamp(vals[0], x - far, x - near), x]);
+        const pos = bound(raw);
+        const next = both(bound(Number((Math.round((pos - min) / step) * step + min).toFixed(places))));
+        const at = (free ? both(pos) : next).map((x) => ((x - min) / (max - min)) * 100);
+        const glide = free ? 'none' : 'left .2s cubic-bezier(.2,.8,.2,1), right .2s cubic-bezier(.2,.8,.2,1), transform .15s';
+        const fill = root.querySelector('[data-fill]');
+        fill.style.transition = glide;
+        fill.style.left = range ? `${at[0]}%` : '0';
+        fill.style.right = `${100 - at.at(-1)}%`;
+        next.forEach((v, n) => {
+            const h = root.querySelector(`[data-handle="${n}"]`);
+            h.style.transition = glide;
+            h.style.left = `${at[n]}%`;
+            h.setAttribute('aria-valuenow', String(v));
+            h.setAttribute('aria-valuetext', format(v));
+            h.querySelector('[data-bubble]').textContent = format(v);
+        });
+        if (next.join(',') === root.dataset.value) return;
+        root.dataset.value = next.join(',');
+        ui.emit(root, range ? next : next[0]);
+    },
+
+    initSliders() {
+        document.addEventListener('pointerdown', (e) => {
+            const track = e.target.closest('[data-slider] [data-track]');
+            if (!track || e.button !== 0) return;
+            const root = track.closest('[data-slider]');
+            const r = track.getBoundingClientRect();
+            const { min, max } = ui.sliders[root.dataset.name];
+            const at = (x) => min + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (max - min);
+            const vals = root.dataset.value.split(',').map(Number);
+            const v = at(e.clientX);
+            const onHandle = e.target.closest('[data-handle]');
+            let i = onHandle ? Number(onHandle.dataset.handle) : 0;
+            if (!onHandle && vals.length === 2) i = Math.abs(v - vals[0]) < Math.abs(v - vals[1]) || (vals[0] === vals[1] && v < vals[0]) ? 0 : 1;
+            const h = root.querySelector(`[data-handle="${i}"]`);
+            e.preventDefault();
+            h.focus({ preventScroll: true });
+            h.dataset.active = 'true';
+            h.setPointerCapture(e.pointerId);
+            ui.cursor.hold(h);
+            const grab = onHandle ? at(e.clientX) - vals[i] : 0;
+            let last = onHandle ? vals[i] : v;
+            if (!onHandle) ui.sliderSet(root, i, v);
+            const move = (ev) => {
+                last = at(ev.clientX) - grab;
+                ui.sliderSet(root, i, last, { free: true });
+            };
+            const up = () => {
+                ui.sliderSet(root, i, last);
+                h.dataset.active = 'false';
+                h.removeEventListener('pointermove', move);
+                h.removeEventListener('pointerup', up);
+                h.removeEventListener('pointercancel', up);
+            };
+            h.addEventListener('pointermove', move);
+            h.addEventListener('pointerup', up);
+            h.addEventListener('pointercancel', up);
+        });
+
+        document.addEventListener('keydown', (e) => {
+            const h = e.target.closest?.('[data-slider] [data-handle]');
+            if (!h) return;
+            const root = h.closest('[data-slider]');
+            const { min, max, step } = ui.sliders[root.dataset.name];
+            const i = Number(h.dataset.handle);
+            const v = root.dataset.value.split(',').map(Number)[i];
+            const next = { ArrowRight: v + step, ArrowUp: v + step, ArrowLeft: v - step, ArrowDown: v - step, PageUp: v + step * 10, PageDown: v - step * 10, Home: min, End: max }[e.key];
+            if (next === undefined) return;
+            e.preventDefault();
+            ui.sliderSet(root, i, next);
+        });
+    },
+
     select({ name, value = '', options, placeholder = 'Select', searchable = false, icon, pill = false, size = 'md', collapse = false, attrs = '' }) {
         const current = options.find((o) => o.value === value);
         ui.selectOptions[name] = { options, searchable };
@@ -440,16 +542,17 @@ const ui = {
         let month = value ? new Date(`${value}T00:00`) : new Date();
         month = new Date(month.getFullYear(), month.getMonth(), 1);
         let view = 'days';
+        let cursor = value || ui.ymd(new Date());
         button.setAttribute('aria-expanded', 'true');
         const pop = ui.popover.open(button, '', { width: 296, onClose: () => button.setAttribute('aria-expanded', 'false') });
 
-        const draw = () => {
+        const draw = (at) => {
             const now = new Date();
             const today = ui.ymd(now);
             const chosen = button.dataset.value ? new Date(`${button.dataset.value}T00:00`) : null;
             const y = month.getFullYear();
             const first = y - 4;
-            const cell = (label, attr, on, current) => `<button type="button" ${attr} class="h-15 rounded-2xl text-sm tabular-nums transition-colors ${on ? 'bg-mauve font-medium text-crust' : current ? 'text-mauve hover:bg-surface0' : 'text-text hover:bg-surface0'}">${label}</button>`;
+            const cell = (label, attr, on, current) => `<button type="button" ${attr} class="h-15 rounded-2xl text-sm tabular-nums transition-colors ${ui.cls.focus} ${on ? 'bg-mauve font-medium text-crust' : current ? 'text-mauve hover:bg-surface0' : 'text-text hover:bg-surface0'}">${label}</button>`;
             let title;
             let body;
             if (view === 'days') {
@@ -460,7 +563,7 @@ const ui = {
                     const tone = v === button.dataset.value ? 'bg-mauve font-medium text-crust'
                         : v === today ? 'text-mauve hover:bg-surface0'
                         : d.getMonth() === month.getMonth() ? 'text-text hover:bg-surface0' : 'text-overlay0 hover:bg-surface0';
-                    return `<button type="button" data-set="${v}" class="h-9 rounded-full text-sm tabular-nums transition-colors ${tone}">${d.getDate()}</button>`;
+                    return `<button type="button" data-set="${v}" class="h-9 rounded-full text-sm tabular-nums transition-colors ${ui.cls.focus} ${tone}">${d.getDate()}</button>`;
                 };
                 title = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
                 body = `<div class="mb-1 grid grid-cols-7 text-center text-[11px] text-overlay0">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="py-1">${d}</span>`).join('')}</div>
@@ -479,11 +582,30 @@ const ui = {
                     ${up ? `<button type="button" data-up class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 text-left font-display text-sm font-medium text-text transition-colors hover:bg-surface0 ${ui.cls.focus}"><span class="truncate">${title}</span><i data-icon="chevron-down" class="size-3.5 shrink-0 text-overlay1"></i></button>` : `<span class="flex-1 px-2 font-display text-sm font-medium text-text">${title}</span>`}
                     ${ui.iconButton('chevron-left', { tip: `Previous ${step}`, size: 'sm', attrs: 'data-nav="-1"' })}${ui.iconButton('chevron-right', { tip: `Next ${step}`, size: 'sm', attrs: 'data-nav="1"' })}
                 </div>
-                ${body}
+                <div data-cells>${body}</div>
                 <div class="mt-2 flex justify-between">${ui.button('Clear', { variant: 'ghost', size: 'sm', attrs: 'data-set=""' })}${ui.button('Today', { variant: 'ghost', size: 'sm', attrs: `data-set="${today}"` })}</div>
             </div>`;
             ui.icons(pop);
+            at ??= { days: `[data-set="${cursor}"]`, months: `[data-month="${month.getMonth()}"]`, years: `[data-year="${y}"]` }[view];
+            pop.querySelector(at).focus({ preventScroll: true });
         };
+        pop.addEventListener('keydown', (e) => {
+            const row = view === 'days' ? 7 : 3;
+            const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -row, ArrowDown: row }[e.key];
+            const on = e.target.closest('[data-cells] button');
+            if (!by || !on) return;
+            e.preventDefault();
+            if (view !== 'days') {
+                const cells = [...on.parentElement.children];
+                cells[cells.indexOf(on) + by]?.focus();
+                return;
+            }
+            const [y, m, d] = on.dataset.set.split('-').map(Number);
+            const next = new Date(y, m - 1, d + by);
+            cursor = ui.ymd(next);
+            month = new Date(next.getFullYear(), next.getMonth(), 1);
+            draw();
+        });
         pop.addEventListener('click', (e) => {
             const b = e.target.closest('button');
             if (!b) return;
@@ -510,7 +632,8 @@ const ui = {
                 ui.emit(button, v);
                 return;
             } else return;
-            draw();
+            cursor = ui.ymd(month);
+            draw(b.dataset.nav && `[data-nav="${b.dataset.nav}"]`);
         });
         draw();
     },
@@ -707,6 +830,7 @@ const ui = {
         if (el && !el.isConnected) {
             const name = el.closest('[data-name]')?.dataset.name;
             const to = name && root.querySelector(`[data-name="${CSS.escape(name)}"]`);
+            if (to && el.selectionStart != null) to.setSelectionRange?.(el.selectionStart, el.selectionEnd, el.selectionDirection);
             el = to && (to.querySelector('[role="radio"][aria-checked="true"]') || to);
         }
         el?.focus?.({ preventScroll: true });
@@ -885,7 +1009,7 @@ const ui = {
     menu(anchor, items, { align = 'end' } = {}) {
         anchor.setAttribute('aria-expanded', 'true');
         const el = ui.popover.open(anchor, `<div data-scroll class="max-h-72 overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
-            <button type="button" data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${item.danger ? 'text-red hover:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text'}">
+            <button type="button" role="menuitem" data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${item.danger ? 'text-red hover:bg-red/15 focus-visible:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text focus-visible:bg-surface0 focus-visible:text-text'}">
                 <i data-icon="${item.icon}" class="size-4 shrink-0"></i><span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}
             </button>`)).join('')}</div>`, { align, width: 260, onClose: () => anchor.setAttribute('aria-expanded', 'false') });
         el.addEventListener('click', (e) => {
@@ -894,6 +1018,17 @@ const ui = {
             ui.popover.close();
             items[Number(b.dataset.menuIndex)].onSelect?.();
         });
+        el.setAttribute('role', 'menu');
+        const rows = [...el.querySelectorAll('[data-menu-index]:not([disabled])')];
+        el.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab') return ui.popover.close();
+            const at = rows.indexOf(document.activeElement);
+            const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[e.key];
+            if (to === undefined) return;
+            e.preventDefault();
+            rows.at(to % rows.length)?.focus();
+        });
+        rows[0]?.focus({ preventScroll: true });
         return el;
     },
 
@@ -2106,7 +2241,11 @@ Object.assign(ui, {
         before: null,
         mark: null,
         after: null,
+        prev: null,
         field: null,
+        aim: null,
+        next: null,
+        last: -1,
         jump: false,
         follow: false,
         animating: false,
@@ -2131,24 +2270,44 @@ Object.assign(ui, {
             k.mark.textContent = '\u200b';
             k.after = document.createTextNode('');
             k.mirror.append(k.before, k.mark, k.after);
+            k.prev = document.createRange();
             ui.layer().append(k.el, k.mirror);
 
             document.addEventListener('focusin', (e) => k.attach(e.target));
-            document.addEventListener('focusout', () => k.attach(null));
+            document.addEventListener('focusout', () => {
+                if (document.activeElement !== k.field) k.last = -1;
+                k.attach(null);
+            });
             document.addEventListener('fullscreenchange', () => ui.layer().append(k.el, k.mirror));
             const q = () => k.request();
             k.watch = new ResizeObserver(q);
             document.addEventListener('selectionchange', q);
             document.addEventListener('input', (e) => {
-                if (e.target === k.field) k.follow = true;
+                if (e.target === k.field) {
+                    k.follow = true;
+                    k.last = -1;
+                    k.next = e.data?.endsWith(' ') ? { x: Infinity } : null;
+                }
                 k.request();
             }, true);
             document.addEventListener('keydown', (e) => {
                 if (k.modifiers.has(e.key)) return;
+                k.next = e.target === k.field ? k.heading(e) : null;
                 if (e.target === k.field && k.moves.has(e.key)) k.follow = true;
                 k.request();
             }, true);
-            document.addEventListener('pointerup', q, true);
+            document.addEventListener('pointerdown', (e) => {
+                const f = e.target;
+                k.next = f.matches?.(k.drawable) ? { y: e.clientY - f.getBoundingClientRect().top + f.scrollTop } : null;
+                if (f === k.field) k.aim = k.next;
+            }, true);
+            document.addEventListener('pointerup', (e) => {
+                if (e.target === k.field) {
+                    k.settle();
+                    k.next = null;
+                }
+                k.request();
+            }, true);
             document.addEventListener('scroll', (e) => {
                 if (e.target === document || e.target.contains(k.field)) k.request();
             }, { capture: true, passive: true });
@@ -2186,6 +2345,41 @@ Object.assign(ui, {
             });
         },
 
+        heading(e) {
+            const k = ui.caret;
+            k.settle();
+            if (e.key === 'End' || (e.key === 'ArrowRight' && e.metaKey)) return { x: Infinity };
+            if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key)) return null;
+            return { x: Number.isFinite(k.aim?.x) ? k.aim.x : k.measure(k.field).x };
+        },
+
+        settle() {
+            const k = ui.caret;
+            const { selectionStart, selectionEnd } = k.field;
+            if (selectionStart !== selectionEnd) {
+                k.last = -1;
+                k.aim = null;
+            } else if (selectionEnd !== k.last) {
+                k.last = selectionEnd;
+                k.aim = k.next;
+                k.next = null;
+            }
+        },
+
+        lineEnd(start, box) {
+            const k = ui.caret;
+            k.settle();
+            const at = k.last;
+            if (!k.aim || at < 1 || k.field.value[at - 1] === '\n') return null;
+            k.prev.setStart(k.before, at - 1);
+            k.prev.setEnd(k.before, at);
+            const end = k.prev.getBoundingClientRect();
+            if (end.top + end.height / 2 > start.top) return null;
+            const right = k.aim.x > (end.right + start.left) / 2 - box.left;
+            const above = k.aim.y < (end.bottom + start.top) / 2 - box.top;
+            return right || above ? end : null;
+        },
+
         measure(f) {
             const k = ui.caret;
             const cs = getComputedStyle(f);
@@ -2202,9 +2396,12 @@ Object.assign(ui, {
             k.mark.textContent = next || '\u200b';
             k.after.nodeValue = text.slice(at + next.length);
             const mr = m.getBoundingClientRect();
-            const kr = k.mark.getBoundingClientRect();
+            const start = k.mark.getBoundingClientRect();
+            const end = area && f === k.field ? k.lineEnd(start, mr) : null;
+            const kr = end ?? start;
+            const edge = mr.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
             return {
-                x: kr.left - mr.left - f.scrollLeft,
+                x: (end ? Math.min(end.right, edge) : start.left) - mr.left - f.scrollLeft,
                 y: area ? kr.top - mr.top - f.scrollTop : (f.offsetHeight - kr.height) / 2,
                 h: kr.height,
             };

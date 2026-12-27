@@ -2,25 +2,42 @@ views.snippets = (() => {
     let cache = null;
 
     const KINDS = {
-        text: { icon: 'scroll-text', tone: 'lavender', label: 'Text' },
-        sequence: { icon: 'list-ordered', tone: 'teal', label: 'Sequence' },
+        text: { icon: 'scroll-text', tone: 'lavender', label: 'Prompt' },
+        sequence: { icon: 'list-ordered', tone: 'teal', label: 'Playbook' },
     };
     const kindOf = (s) => (s.prompts ? 'sequence' : 'text');
     const flat = (text) => text.replace(/\s+/g, ' ');
     const step = (n) => `<span class="grid size-6 shrink-0 place-items-center rounded-full bg-teal/15 font-mono text-[11px] text-teal tabular-nums">${n}</span>`;
 
+    const load = async () => {
+        try {
+            return cache = await api.snippets();
+        } catch (err) {
+            if (err.status !== 401) ui.toast(`Loading the saved prompts failed: ${err.message}`, { kind: 'error' });
+            return null;
+        }
+    };
+
+    const select = (name, value, list) => ui.select({
+        name,
+        value,
+        placeholder: 'Pick a prompt or playbook',
+        searchable: list.length > 7,
+        options: list.map((s) => ({ value: s.id, label: s.title, hint: s.prompts ? fmt.plural(s.prompts.length, 'prompt') : flat(s.text).slice(0, 80), icon: KINDS[kindOf(s)].icon })),
+    });
+
     const edit = (snippet, done, start = 'text') => {
         let kind = snippet ? kindOf(snippet) : start;
         let prompts = snippet?.prompts ? [...snippet.prompts] : [snippet?.text || ''];
         const m = ui.modal.open({
-            title: snippet ? 'Edit snippet' : 'New snippet',
+            title: !snippet ? 'New prompt or playbook' : kind === 'text' ? 'Edit prompt' : 'Edit playbook',
             icon: snippet ? 'pencil' : 'plus',
             body: `<form id="snippet-form" novalidate class="grid gap-4 pt-1">
                 ${snippet ? '' : ui.segmented({ name: 'kind', value: kind, full: true, options: Object.entries(KINDS).map(([value, k]) => ({ value, label: k.label, icon: k.icon })) })}
                 ${ui.field('Title', ui.input({ name: 'title', value: snippet?.title || '', placeholder: 'Review the diff', attrs: 'autofocus' }))}
                 <div data-snippet-content></div>
             </form>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button(snippet ? 'Save' : 'Add snippet', { icon: 'check', variant: 'primary', type: 'submit', attrs: 'form="snippet-form"' })}`,
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button(snippet ? 'Save' : 'Add', { icon: 'check', variant: 'primary', type: 'submit', attrs: 'form="snippet-form"' })}`,
         });
         const form = m.el.querySelector('form');
         const content = form.querySelector('[data-snippet-content]');
@@ -36,7 +53,7 @@ views.snippets = (() => {
         </div></li>`;
         const draw = (focus) => {
             content.innerHTML = kind === 'text'
-                ? ui.field('Text', ui.textarea({ name: 'text', rows: 8, value: prompts[0], placeholder: 'The prompt to insert' }))
+                ? ui.field('Prompt', ui.textarea({ name: 'text', rows: 8, value: prompts[0], placeholder: 'The prompt to insert' }))
                 : `<div class="flex flex-col gap-2"><span class="${ui.cls.label} px-1">Prompts</span><ol class="flex flex-col gap-2">${prompts.map(promptHtml).join('')}</ol><span>${ui.button('Add prompt', { icon: 'plus', size: 'sm', attrs: 'data-prompt-add' })}</span></div>`;
             ui.icons(content);
             if (focus !== undefined) field(`prompt-${focus}`).focus();
@@ -75,13 +92,13 @@ views.snippets = (() => {
             read();
             const title = field('title').value.trim();
             if (!title) {
-                ui.invalid(field('title'), 'Name the snippet');
+                ui.invalid(field('title'), 'Write a title');
                 return field('title').focus();
             }
             const filled = (kind === 'text' ? prompts.slice(0, 1) : prompts).map((p) => p.trim()).filter(Boolean);
             if (!filled.length) {
                 const first = field(kind === 'text' ? 'text' : 'prompt-0');
-                ui.invalid(first, kind === 'text' ? "Write the snippet's text" : 'Write at least one prompt');
+                ui.invalid(first, kind === 'text' ? 'Write the prompt' : 'Write at least one prompt');
                 return first.focus();
             }
             const body = kind === 'text' ? { title, text: filled[0] } : { title, prompts: filled };
@@ -100,30 +117,31 @@ views.snippets = (() => {
         </li>`;
     };
 
-    const previewHtml = (s) => {
+    const previewHtml = (s, notice) => {
         const seq = Boolean(s.prompts);
         const body = seq
-            ? `<ol class="flex flex-col">${s.prompts.map((p, i) => `<li class="group/step relative flex gap-3 pb-5 last:pb-0"><span class="absolute top-7 bottom-1 left-3 w-px -translate-x-1/2 bg-surface1 group-last/step:hidden"></span>${step(i + 1)}<p class="min-w-0 flex-1 pt-0.5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-subtext1">${ui.esc(p)}</p></li>`).join('')}</ol>`
+            ? `<ol class="flex flex-col">${s.prompts.map((p, i) => `<li class="group/step relative flex gap-3 pb-5 last:pb-0"><span class="absolute top-7 bottom-1 left-3 w-px -translate-x-1/2 bg-surface1 group-last/step:hidden"></span>${step(i + 1)}<p class="min-w-0 flex-1 text-sm leading-6 whitespace-pre-wrap wrap-anywhere text-subtext1">${ui.esc(p)}</p></li>`).join('')}</ol>`
             : `<p class="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-subtext1">${ui.esc(s.text)}</p>`;
         return `<h3 class="shrink-0 px-5 pt-4 pb-3 font-display text-[16px] font-medium wrap-anywhere text-text">${ui.esc(s.title)}</h3>
             <div data-scroll class="min-h-0 flex-1 overflow-y-auto px-5 pb-4">${body}</div>
-            <footer class="flex shrink-0 items-center justify-between gap-3 p-3 pl-5"><span class="min-w-0 truncate text-xs text-overlay1">${s.uses ? `Used ${fmt.plural(s.uses, 'time')} · ${ui.timeAgo(s.usedAt)}` : 'Not used yet'}</span>${ui.button(seq ? `Send ${fmt.plural(s.prompts.length, 'prompt')}` : 'Insert', { icon: seq ? 'play' : 'corner-down-right', variant: 'primary', size: 'sm', attrs: 'data-snippet-pick' })}</footer>`;
+            ${seq && notice ? `<div class="shrink-0 px-4 pt-1">${notice}</div>` : ''}
+            <footer class="flex shrink-0 items-center justify-between gap-3 p-3 pl-5"><span class="min-w-0 truncate text-xs text-overlay1">${s.uses ? `Used ${fmt.plural(s.uses, 'time')} · ${ui.timeAgo(s.usedAt)}` : 'Not used yet'}</span>${ui.button(seq ? 'Send playbook' : 'Insert', { icon: seq ? 'play' : 'corner-down-right', variant: 'primary', size: 'sm', attrs: 'data-snippet-pick' })}</footer>`;
     };
 
-    const open = ({ insert, run }) => {
+    const open = ({ insert, run, notice }) => {
         let list = cache;
         let failed = '';
         let hits = [];
         let active = 0;
         let kind = 'all';
         const m = ui.modal.open({
-            title: 'Snippets',
+            title: 'Prompts and Playbooks',
             icon: 'scroll-text',
             size: 'lg',
             body: `<div class="flex h-[min(68dvh,34rem)] flex-col gap-3 pt-1">
-                <div class="flex flex-wrap items-center gap-2"><span class="min-w-0 flex-1">${ui.search({ name: 'find-snippet', placeholder: 'Search snippets', attrs: 'autofocus' })}</span><span data-snippet-kinds class="flex min-w-0 max-sm:order-last max-sm:basis-full empty:hidden"></span>${ui.iconButton('plus', { tip: 'New snippet', variant: 'secondary', attrs: 'data-snippet-add' })}</div>
+                <div class="flex flex-wrap items-center gap-2"><span class="min-w-0 flex-1">${ui.search({ name: 'find-snippet', placeholder: 'Search prompts and playbooks', attrs: 'autofocus' })}</span><span data-snippet-kinds class="flex min-w-0 max-sm:order-last max-sm:basis-full empty:hidden"></span>${ui.iconButton('plus', { tip: 'New prompt or playbook', variant: 'secondary', attrs: 'data-snippet-add' })}</div>
                 <div data-snippet-panes class="grid min-h-0 flex-1 gap-2 data-split:md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-                    <ul role="listbox" aria-label="Snippets" data-scroll="lane" class="min-h-0 overflow-y-auto"></ul>
+                    <ul role="listbox" aria-label="Prompts and playbooks" data-scroll="lane" class="min-h-0 overflow-y-auto"></ul>
                     <section data-snippet-preview aria-label="Preview" class="hidden min-h-0 min-w-0 flex-col ${ui.cls.well} in-data-split:md:flex"></section>
                 </div>
             </div>`,
@@ -146,23 +164,23 @@ views.snippets = (() => {
             box.querySelectorAll('[data-index]').forEach((li) => li.setAttribute('aria-selected', String(Number(li.dataset.index) === active)));
             box.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
             panes.toggleAttribute('data-split', hits.length > 0);
-            preview.innerHTML = hits[active] ? previewHtml(hits[active]) : '';
+            preview.innerHTML = hits[active] ? previewHtml(hits[active], notice) : '';
             ui.icons(preview);
         };
         const drawKinds = () => {
             const n = (k) => list?.filter((s) => kindOf(s) === k).length ?? 0;
-            kinds.innerHTML = list?.length ? ui.segmented({ name: 'snippet-kind', value: kind, options: [{ value: 'all', label: 'All', count: list.length }, { value: 'text', label: 'Text', count: n('text') }, { value: 'sequence', label: 'Sequences', count: n('sequence') }] }) : '';
+            kinds.innerHTML = list?.length ? ui.segmented({ name: 'snippet-kind', value: kind, options: [{ value: 'all', label: 'All', count: list.length }, { value: 'text', label: 'Prompts', count: n('text') }, { value: 'sequence', label: 'Playbooks', count: n('sequence') }] }) : '';
         };
         const draw = () => {
-            const add = ui.button('New snippet', { icon: 'plus', size: 'sm', attrs: 'data-snippet-add' });
+            const add = ui.button('New prompt or playbook', { icon: 'plus', size: 'sm', attrs: 'data-snippet-add' });
             if (!list) {
-                box.innerHTML = `<li class="h-full">${failed ? ui.empty({ icon: 'circle-alert', title: 'Snippets did not load', hint: ui.esc(failed) }) : `<span class="flex h-full items-center justify-center gap-2 text-sm text-overlay1">${ui.spinner()}Loading snippets</span>`}</li>`;
+                box.innerHTML = `<li class="h-full">${failed ? ui.empty({ icon: 'circle-alert', title: 'Saved prompts did not load', hint: ui.esc(failed) }) : `<span class="flex h-full items-center justify-center gap-2 text-sm text-overlay1">${ui.spinner()}Loading</span>`}</li>`;
             } else if (!hits.length) {
                 box.innerHTML = `<li class="h-full">${input.value.trim()
                     ? ui.empty({ icon: 'search-x', title: 'No matches' })
                     : kind === 'sequence'
-                        ? ui.empty({ icon: 'list-ordered', title: 'No sequences yet', hint: 'A sequence sends its prompts one after another, each when the turn before it ends.', action: add })
-                        : ui.empty({ icon: 'scroll-text', title: 'No snippets yet', hint: 'Save a prompt to insert, or a sequence of prompts to send in order.', action: add })}</li>`;
+                        ? ui.empty({ icon: 'list-ordered', title: 'No playbooks yet', hint: 'A playbook sends its prompts one after another, each when the turn before it ends.', action: add })
+                        : ui.empty({ icon: 'scroll-text', title: 'Nothing saved yet', hint: 'Save a prompt to insert, or a playbook of prompts to send in order.', action: add })}</li>`;
             } else {
                 box.innerHTML = hits.map(rowHtml).join('');
             }
@@ -182,14 +200,14 @@ views.snippets = (() => {
             m.close();
             if (s.prompts) return run(s);
             insert(s.text);
-            api.useSnippet(s.id).then((next) => { cache = next; }).catch((err) => ui.toast(`Counting the snippet's use failed: ${err.message}`, { kind: 'error' }));
+            api.useSnippet(s.id).then((next) => { cache = next; }).catch((err) => ui.toast(`Counting the prompt's use failed: ${err.message}`, { kind: 'error' }));
         };
         const saved = (next) => {
             take(next);
             input.focus();
         };
         const remove = async (s) => {
-            const yes = await ui.confirm({ title: `Delete ${s.title}?`, icon: 'trash-2', danger: true, confirmLabel: 'Delete', message: 'The snippet is removed from every device.' });
+            const yes = await ui.confirm({ title: `Delete ${s.title}?`, icon: 'trash-2', danger: true, confirmLabel: 'Delete', message: 'It is removed from every device.' });
             if (!yes) return input.focus();
             try {
                 saved(await api.deleteSnippet(s.id));
@@ -242,11 +260,11 @@ views.snippets = (() => {
         drawKinds();
         draw();
         api.snippets().then(take).catch((err) => {
-            if (list) return ui.toast(`Refreshing snippets failed: ${err.message}`, { kind: 'error' });
+            if (list) return ui.toast(`Refreshing the saved prompts failed: ${err.message}`, { kind: 'error' });
             failed = err.message;
             if (m.el.isConnected) draw();
         });
     };
 
-    return { open, kind: (s) => KINDS[kindOf(s)] };
+    return { open, load, select, none: "Save one with the chat's Prompts and Playbooks button to send it instead." };
 })();

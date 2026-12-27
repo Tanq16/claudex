@@ -15,18 +15,19 @@ func (s *Server) compaction(c *schedule.Compact) *attached.Compaction {
 	if c == nil || c.Off {
 		return nil
 	}
-	return &attached.Compaction{Threshold: c.Threshold, Prompts: func() []string {
+	c = c.Filled()
+	return &attached.Compaction{Threshold: c.Threshold, StopAt: c.StopAt, Prompts: func() []string {
 		if c.Snippet == "" {
 			return []string{c.Command}
 		}
 		list, err := snippets.Load(paths.SnippetsFile(s.config))
 		if err != nil {
-			slog.Warn("could not load the auto-compaction snippet", "err", err)
+			slog.Warn("could not load the auto-compaction prompt", "err", err)
 		}
 		i, err := snippetIndex(list, c.Snippet)
 		switch {
 		case err != nil:
-			return []string{schedule.DefaultReset}
+			return []string{schedule.DefaultCommand}
 		case len(list[i].Prompts) > 0:
 			return list[i].Prompts
 		}

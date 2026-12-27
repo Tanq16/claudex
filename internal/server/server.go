@@ -212,6 +212,7 @@ func (s *Server) Setup() error {
 	s.route("DELETE /api/projects/{name}/later/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveLater)))
 	s.route("POST /api/projects/{name}/sequences", auth.Account, s.api(s.handleAddSequence))
 	s.route("POST /api/projects/{name}/sequences/{id}/resume", auth.Account, s.api(s.handleWaiting((*attached.Session).ResumeSequence)))
+	s.route("POST /api/projects/{name}/sequences/{id}/skip", auth.Account, s.api(s.handleWaiting((*attached.Session).SkipSequence)))
 	s.route("DELETE /api/projects/{name}/sequences/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveSequence)))
 
 	s.route("GET /api/projects/{name}/tree", auth.Account, s.api(s.handleTree))
@@ -380,7 +381,7 @@ func statusOf(err error) int {
 	if _, ok := errors.AsType[*workspace.StopError](err); ok {
 		return http.StatusConflict
 	}
-	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing, attached.ErrScheduleRunning, attached.ErrSequencePending} {
+	for _, target := range []error{attached.ErrRunning, attached.ErrNotRunning, attached.ErrClosing, attached.ErrScheduleRunning} {
 		if errors.Is(err, target) {
 			return http.StatusConflict
 		}

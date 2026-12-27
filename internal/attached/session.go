@@ -3,6 +3,7 @@ package attached
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -31,6 +32,7 @@ const (
 	stderrTail     = 8 << 10
 	contextTimeout = 30 * time.Second
 	thinkingEvery  = time.Second
+	nativeCompact  = 90
 )
 
 var (
@@ -63,7 +65,7 @@ var ignored = map[string]bool{
 var (
 	stripped  = []string{"CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT"}
 	claudeEnv = []string{"CLAUDE_CODE_ENTRYPOINT=claudex", "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1"}
-	agyEnv    = []string{agy.NoAutoUpdate, "AGY_CLI_AUTO_COMPACT_OVERRIDE=100%"}
+	agyEnv    = []string{agy.NoAutoUpdate, "AGY_CLI_AUTO_COMPACT_OVERRIDE=" + strconv.Itoa(nativeCompact) + "%"}
 )
 
 type Config struct {
@@ -132,16 +134,23 @@ type Session struct {
 	thinkingSent  time.Time
 	thinkingTimer *time.Timer
 
-	awaiting bool
-	ending   int
+	ending  int
+	sending bool
+	stopped bool
+
+	runOpen   bool
+	runFailed bool
 
 	laterTimer   *time.Timer
 	laterGen     uint64
 	laterSending string
-	laterTurn    bool
 
-	compact      *Compaction
-	compactStuck bool
+	compact       *Compaction
+	compactStuck  bool
+	compactUnread bool
+	cut           cutState
+	unfinished    bool
+	nativePercent int
 }
 
 func spawn(h *Host, cfg Config) (*Session, error) {
@@ -175,8 +184,10 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 			PermissionMode: cfg.PermissionMode,
 			Tasks:          []Task{},
 		},
+		tools: map[string]struct{}{},
 	}
 	if cfg.Antigravity {
+		s.r.snap.NativeCompact = nativeCompact
 		s.acp = newACP(cfg)
 		s.log.complete = true
 	}
@@ -211,6 +222,7 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 	s.background(func() { s.read(stdout) })
 	s.background(func() { s.wait(stdout) })
 	if s.acp != nil {
+		s.acp.turn.Lock()
 		s.background(s.acpStart)
 	} else {
 		s.background(s.initialize)
@@ -429,17 +441,25 @@ func (s *Session) ingestLocked(kind string, line []byte) change {
 	s.thinkingLine = nil
 	open := s.r.snap.Turn
 	c := s.r.reduce(kind, line)
+	if !s.r.snap.Turn {
+		s.stopped = false
+	}
 	switch {
 	case kind == "result":
 		s.ending++
-		if s.compact != nil {
-			s.r.snap.Settling, c.snapshot = true, true
-		}
-	case open && !s.r.snap.Turn:
-		s.laterTurn = false
-		s.sequenceHoldLocked()
+		c.snapshot = c.snapshot || s.compact != nil
+	case c.tokens > 0 && s.r.snap.Context != nil && s.r.snap.Context.TotalTokens != c.tokens:
+		next := *s.r.snap.Context
+		next.TotalTokens, c.snapshot = c.tokens, true
+		s.contextLocked(&next)
+	case kind == "system/session_state_changed" && s.r.snap.State == StateIdle && s.acp == nil && s.ending == 0:
+		s.idleLocked(open)
 	}
 	s.publishLocked(s.log.append("message", line, c.anchor))
+	if c.toolsDone {
+		s.stopOverLimitLocked()
+		c.snapshot = c.snapshot || s.cut.open
+	}
 	if c.reset {
 		s.resetAt = s.log.last
 	}
@@ -625,6 +645,7 @@ func (s *Session) publishLocked(ev Event) {
 }
 
 func (s *Session) changedLocked() {
+	s.r.snap.Settling = s.cut.open || s.unfinished || (s.compact != nil && s.ending > 0) || (s.sending && s.ending == 0 && !s.r.snap.Turn)
 	s.version++
 }
 
@@ -798,6 +819,10 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 
 func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {
 	s.holdSequence()
+	return s.interrupt(ctx)
+}
+
+func (s *Session) interrupt(ctx context.Context) (jsontext.Value, error) {
 	if s.acp != nil {
 		return s.acpInterrupt(ctx)
 	}
@@ -827,6 +852,7 @@ func (s *Session) SetModel(ctx context.Context, model string) error {
 	}
 	s.update(func(r *reduced) { r.snap.Model = model })
 	s.background(s.refreshSettings)
+	s.background(s.refreshContext)
 	return nil
 }
 
@@ -863,14 +889,22 @@ func (s *Session) refreshContext() {
 		}
 		return
 	}
-	var usage Context
+	var usage struct {
+		Context
+		Native    bool  `json:"isAutoCompactEnabled"`
+		Threshold int64 `json:"autoCompactThreshold"`
+	}
 	if err := json.Unmarshal(raw, &usage, lenient); err != nil {
 		s.report(ContextRefreshFailed, err)
 		return
 	}
+	native := 0
 	s.mu.Lock()
-	s.r.snap.Context = &usage
-	s.changedLocked()
+	if usage.Native && usage.MaxTokens > 0 {
+		native = cmp.Or(s.nativePercent, int(usage.Threshold*100/usage.MaxTokens))
+	}
+	s.r.snap.NativeCompact = native
+	s.contextLocked(&usage.Context)
 	s.mu.Unlock()
 	s.host.notify()
 }
@@ -889,13 +923,19 @@ func (s *Session) refreshSettings() {
 		Applied struct {
 			Effort string `json:"effort"`
 		} `json:"applied"`
+		Effective struct {
+			Env struct {
+				CompactPercent string `json:"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"`
+			} `json:"env"`
+		} `json:"effective"`
 	}
 	if err := json.Unmarshal(raw, &m, lenient); err != nil {
 		s.report(SettingsRefreshFailed, err)
 		return
 	}
+	percent, _ := strconv.Atoi(m.Effective.Env.CompactPercent)
 	s.mu.Lock()
-	s.r.snap.AppliedEffort = m.Applied.Effort
+	s.r.snap.AppliedEffort, s.nativePercent = m.Applied.Effort, percent
 	s.changedLocked()
 	s.mu.Unlock()
 	s.host.notify()

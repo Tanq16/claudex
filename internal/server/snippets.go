@@ -32,7 +32,7 @@ func (s *Server) changeSnippets(change func([]snippets.Snippet) ([]snippets.Snip
 func snippetIndex(list []snippets.Snippet, id string) (int, error) {
 	i := slices.IndexFunc(list, func(x snippets.Snippet) bool { return x.ID == id })
 	if i < 0 {
-		return -1, fail(http.StatusNotFound, "no snippet with id %s", id)
+		return -1, fail(http.StatusNotFound, "no saved prompt or playbook with id %s", id)
 	}
 	return i, nil
 }
@@ -68,13 +68,13 @@ func decodeSnippet(r *http.Request) (snippets.Snippet, error) {
 	}
 	switch {
 	case out.Title == "":
-		return snippets.Snippet{}, failField(http.StatusBadRequest, "title", "name the snippet")
+		return snippets.Snippet{}, failField(http.StatusBadRequest, "title", "a title is required")
 	case req.Prompts != nil && len(out.Prompts) == 0:
 		return snippets.Snippet{}, failField(http.StatusBadRequest, "prompts", "write at least one prompt")
 	case len(out.Prompts) > 0 && out.Text != "":
-		return snippets.Snippet{}, failField(http.StatusBadRequest, "text", "a snippet holds either text or prompts, not both")
+		return snippets.Snippet{}, failField(http.StatusBadRequest, "text", "send either text or a list of prompts, not both")
 	case len(out.Prompts) == 0 && out.Text == "":
-		return snippets.Snippet{}, failField(http.StatusBadRequest, "text", "write the snippet's text")
+		return snippets.Snippet{}, failField(http.StatusBadRequest, "text", "write the prompt")
 	}
 	return out, nil
 }

@@ -250,6 +250,7 @@ func (s *Session) acpReceive(line []byte) {
 }
 
 func (s *Session) acpStart() {
+	defer s.acp.turn.Unlock()
 	ctx := context.Background()
 	a := s.acp
 	raw, err := s.call(ctx, "initialize", map[string]any{
@@ -570,7 +571,7 @@ func (s *Session) acpTurn(text string, blocks []any) {
 	s.acpBeginLocked()
 	compactFrom := int64(-1)
 	if words := strings.Fields(text); len(words) > 0 && words[0] == compactCommand && s.r.snap.Context != nil {
-		compactFrom = s.r.snap.Context.TotalTokens
+		compactFrom, s.r.snap.Status = s.r.snap.Context.TotalTokens, statusCompacting
 	}
 	sid := a.sessionID
 	s.mu.Unlock()
@@ -599,7 +600,7 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	for _, id := range a.agents {
 		s.acpEmitLocked("system/task_notification", map[string]any{"type": "system", "subtype": "task_notification", "task_id": id, "tool_use_id": id, "status": "completed"})
 	}
-	a.agents = nil
+	a.agents, s.r.snap.Status = nil, ""
 	clear(a.tools)
 	var r struct {
 		StopReason string `json:"stopReason"`
@@ -630,8 +631,10 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 		subtype = "error_during_execution"
 	case r.StopReason == "max_turn_requests":
 		subtype = "error_max_turns"
-	case compactFrom >= 0 && s.r.snap.Context != nil:
-		s.acpEmitLocked("system/compact_boundary", map[string]any{"type": "system", "subtype": "compact_boundary", "compact_metadata": map[string]any{"trigger": "manual", "pre_tokens": compactFrom, "post_tokens": s.r.snap.Context.TotalTokens}})
+	case compactFrom >= 0:
+		// agy 1.6.4 reports the size from before a /compact until its next turn.
+		s.r.snap.Context = nil
+		s.acpEmitLocked("system/compact_boundary", map[string]any{"type": "system", "subtype": "compact_boundary", "compact_metadata": map[string]any{"trigger": "manual", "pre_tokens": compactFrom}})
 	}
 	s.acpEmitLocked("result", map[string]any{
 		"type":        "result",
@@ -646,7 +649,7 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	a.prompting = false
 	if a.plan != nil && subtype == "success" {
 		s.acpPlanCardLocked(a.plan)
-		s.sequenceHoldLocked()
+		s.holdLocked(false)
 	}
 	a.plan = nil
 	s.acpSettleLocked()
@@ -675,14 +678,16 @@ func (s *Session) acpClear() {
 	s.mu.Unlock()
 	s.host.notify()
 
-	if _, err := s.call(ctx, "session/close", map[string]any{"sessionId": old}); errors.Is(err, ErrNotRunning) {
-		return
-	}
-	s.mu.Lock()
-	a.closed = old
-	clear(a.tools)
-	s.mu.Unlock()
 	err := s.acpOpen(ctx, "", model, effort, mode)
+	if err == nil {
+		s.mu.Lock()
+		a.closed = old
+		clear(a.tools)
+		s.mu.Unlock()
+		if _, closing := s.call(ctx, "session/close", map[string]any{"sessionId": old}); errors.Is(closing, ErrNotRunning) {
+			return
+		}
+	}
 	if errors.Is(err, ErrNotRunning) {
 		return
 	}

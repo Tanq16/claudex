@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
+	"strings"
 
 	"github.com/tanq16/claudex/internal/schedule"
 )
@@ -32,6 +33,12 @@ type Context struct {
 	Categories  jsontext.Value `json:"categories,omitzero"`
 }
 
+type contentBlock struct {
+	Type      string `json:"type"`
+	ID        string `json:"id"`
+	ToolUseID string `json:"tool_use_id"`
+}
+
 type Exit struct {
 	Code   int    `json:"code"`
 	Error  string `json:"error,omitzero"`
@@ -49,8 +56,10 @@ type Snapshot struct {
 	AppliedEffort  string              `json:"appliedEffort,omitzero"`
 	PermissionMode string              `json:"permissionMode,omitzero"`
 	Context        *Context            `json:"context,omitzero"`
+	NativeCompact  int                 `json:"nativeCompact,omitzero"`
 	Limits         jsontext.Value      `json:"limits,omitzero"`
 	Tasks          []Task              `json:"tasks"`
+	Agents         int                 `json:"agents,omitzero"`
 	Pending        []jsontext.Value    `json:"pending"`
 	Exit           *Exit               `json:"exit,omitzero"`
 	Schedule       *schedule.Task      `json:"schedule,omitzero"`
@@ -75,14 +84,19 @@ type reduced struct {
 	init    jsontext.Value
 	models  []modelInfo
 	pending []pendingRequest
+	tools   map[string]struct{}
 }
 
 type change struct {
-	snapshot bool
-	settings bool
-	reset    bool
-	anchor   string
+	snapshot  bool
+	settings  bool
+	reset     bool
+	toolsDone bool
+	tokens    int64
+	anchor    string
 }
+
+var agentTasks = []string{"local_agent", "local_workflow", "remote_agent", "in_process_teammate"}
 
 var lenient = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
 
@@ -141,6 +155,7 @@ func (r *reduced) reduce(kind string, line []byte) change {
 			return change{snapshot: true}
 		}
 	case "result":
+		clear(r.tools)
 		if r.snap.Turn {
 			r.snap.Turn = false
 			return change{snapshot: true}
@@ -155,8 +170,35 @@ func (r *reduced) reduce(kind string, line []byte) change {
 		}
 	case "assistant":
 		return r.assistant(line)
+	case "user":
+		return change{toolsDone: r.toolResults(line)}
 	}
 	return change{}
+}
+
+func contentBlocks(raw jsontext.Value) []contentBlock {
+	if raw.Kind() != '[' {
+		return nil
+	}
+	var blocks []contentBlock
+	json.Unmarshal(raw, &blocks, lenient)
+	return blocks
+}
+
+func (r *reduced) toolResults(line []byte) bool {
+	var m struct {
+		ParentToolUseID *string `json:"parent_tool_use_id"`
+		Message         struct {
+			Content jsontext.Value `json:"content"`
+		} `json:"message"`
+	}
+	if len(r.tools) == 0 || json.Unmarshal(line, &m, lenient) != nil || m.ParentToolUseID != nil {
+		return false
+	}
+	for _, b := range contentBlocks(m.Message.Content) {
+		delete(r.tools, b.ToolUseID)
+	}
+	return len(r.tools) == 0
 }
 
 func (r *reduced) assistant(line []byte) change {
@@ -164,21 +206,44 @@ func (r *reduced) assistant(line []byte) change {
 		UUID            string  `json:"uuid"`
 		ParentToolUseID *string `json:"parent_tool_use_id"`
 		Message         struct {
-			Model string `json:"model"`
+			Model   string         `json:"model"`
+			Content jsontext.Value `json:"content"`
+			Usage   struct {
+				Input         int64 `json:"input_tokens"`
+				CacheCreation int64 `json:"cache_creation_input_tokens"`
+				CacheRead     int64 `json:"cache_read_input_tokens"`
+				Output        int64 `json:"output_tokens"`
+			} `json:"usage"`
 		} `json:"message"`
 	}
-	if json.Unmarshal(line, &m, lenient) != nil {
+	if json.Unmarshal(line, &m, lenient) != nil || m.ParentToolUseID != nil || m.Message.Model == "<synthetic>" {
 		return change{}
 	}
-	var c change
-	if m.ParentToolUseID == nil && m.Message.Model != "<synthetic>" {
-		c.anchor = m.UUID
+	for _, b := range contentBlocks(m.Message.Content) {
+		if b.Type == "tool_use" && !strings.Contains(b.ID, ":") {
+			r.tools[b.ID] = struct{}{}
+		}
 	}
-	return c
+	u := m.Message.Usage
+	return change{anchor: m.UUID, tokens: u.Input + u.CacheCreation + u.CacheRead + u.Output}
 }
 
 func (r *reduced) tasksRunning() bool {
 	return slices.ContainsFunc(r.snap.Tasks, func(t Task) bool { return !t.Ambient })
+}
+
+func (r *reduced) agentsRunning() bool {
+	return len(r.agentIDs()) > 0
+}
+
+func (r *reduced) agentIDs() []string {
+	var ids []string
+	for _, t := range r.snap.Tasks {
+		if !t.Ambient && slices.Contains(agentTasks, t.Type) {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids
 }
 
 func (r *reduced) setPermissionMode(mode string) bool {
@@ -239,7 +304,7 @@ func (r *reduced) takePending(id string) (pendingRequest, bool) {
 
 func (r *reduced) public() Snapshot {
 	s := r.snap
-	s.Tasks = slices.Clone(r.snap.Tasks)
+	s.Tasks, s.Agents = slices.Clone(r.snap.Tasks), len(r.agentIDs())
 	s.Schedule = cloneTask(r.snap.Schedule)
 	s.Later = slices.Clone(r.snap.Later)
 	s.Sequences = slices.Clone(r.snap.Sequences)
