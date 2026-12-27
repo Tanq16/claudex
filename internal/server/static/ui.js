@@ -1158,18 +1158,23 @@ const ui = {
 
     async submit(m, send, fields) {
         const go = m.el.querySelector('[type="submit"], [data-submit]');
+        const body = m.el.querySelector('[data-modal-body]');
+        const at = ui.focused(m.el);
         m.el.querySelector('[data-form-error]')?.remove();
         go.disabled = true;
+        body.inert = true;
         ui.cursor.busy(true, m);
         try {
             const result = await send();
             m.close();
             return { ok: true, result };
         } catch (err) {
+            go.disabled = false;
+            body.inert = false;
+            if (document.activeElement === document.body) ui.refocus(at, m.el);
             ui.formError(m, err, fields);
             return { ok: false, error: err };
         } finally {
-            go.disabled = false;
             ui.cursor.busy(false, m);
         }
     },

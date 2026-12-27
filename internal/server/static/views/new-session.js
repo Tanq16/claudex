@@ -361,6 +361,7 @@ views.newSession = (() => {
                 s.closed = true;
                 clearTimeout(commandTimer);
                 document.removeEventListener('store-change', onStore);
+                ['mouseup', 'dragend'].forEach((type) => document.removeEventListener(type, release, true));
             },
         });
         const el = m.el;
@@ -407,7 +408,12 @@ views.newSession = (() => {
 
         const regions = () => ({ source: sourceHtml(), session: sessionRegion(), 'footer-actions': actionsHtml() });
 
+        let pressed = false;
+        let stale = false;
+
         const onStore = () => {
+            stale = pressed || Boolean(ui.popover.current);
+            if (stale) return;
             const before = regions();
             data = store.state;
             if (!state().accounts.some((a) => a.dir === s.account)) s.account = defaultAccount();
@@ -416,6 +422,15 @@ views.newSession = (() => {
             refreshCommand();
         };
         document.addEventListener('store-change', onStore);
+
+        const catchUp = () => setTimeout(() => { if (stale && !s.closed) onStore(); });
+        const release = () => {
+            pressed = false;
+            catchUp();
+        };
+        el.addEventListener('mousedown', () => { pressed = true; });
+        el.addEventListener('focusin', catchUp);
+        ['mouseup', 'dragend'].forEach((type) => document.addEventListener(type, release, true));
 
         const loadRepos = async () => {
             s.reposError = '';

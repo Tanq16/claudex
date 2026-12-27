@@ -571,10 +571,10 @@ views.settings = (() => {
         ui.cursor.resolveAt();
     };
 
-    document.addEventListener('mouseup', () => {
+    ['mouseup', 'dragend'].forEach((type) => document.addEventListener(type, () => {
         s.pressed = false;
         catchUp();
-    }, true);
+    }, true));
 
     views.mcp.onChange(render);
 
@@ -950,17 +950,14 @@ views.settings = (() => {
         input.setSelectionRange(input.value.length, input.value.length);
     };
 
-    const saveValue = (key, value) => {
-        const agentName = current();
-        return run(`default:${key}`, 'Save default', () => api.setDefault(agentName, key, value), `${key} saved`);
-    };
+    const saveValue = (key, value, agentName = current()) => run(`default:${key}`, 'Save default', () => api.setDefault(agentName, key, value), `${key} saved`);
 
-    const saveInput = (el) => {
-        const row = s.defaults[current()]?.rows.find((r) => r.key === el.dataset.dv);
+    const saveInput = (el, agentName) => {
+        const row = s.defaults[agentName]?.rows.find((r) => r.key === el.dataset.dv);
         if (!row) return;
         const raw = el.value;
         if (row.kind === 'string') {
-            if (raw !== row.value) saveValue(row.key, raw);
+            if (raw !== row.value) saveValue(row.key, raw, agentName);
             return;
         }
         const n = Number(raw.trim());
@@ -968,7 +965,7 @@ views.settings = (() => {
             ui.invalid(el, `${row.key} takes ${row.kind === 'integer' ? 'a whole number' : 'a number'}`);
             return;
         }
-        if (n !== row.value) saveValue(row.key, n);
+        if (n !== row.value) saveValue(row.key, n, agentName);
     };
 
     const addToList = (input) => {
@@ -1403,7 +1400,9 @@ views.settings = (() => {
                     }
                 }],
                 ['change', (e) => {
-                    if (e.target.dataset.dv !== undefined) setTimeout(() => saveInput(e.target));
+                    if (e.target.dataset.dv === undefined) return;
+                    const agentName = current();
+                    setTimeout(() => saveInput(e.target, agentName));
                 }],
                 ['keydown', (e) => {
                     if (e.key !== 'Enter') return;
