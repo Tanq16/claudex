@@ -236,12 +236,14 @@ views.settings = (() => {
         </section>`;
     };
 
+    const changeValues = (d) => `<span data-tip="Current" class="break-all ${d.actual === 'missing' ? 'italic text-overlay1' : 'text-peach line-through decoration-peach/50'}">${esc(d.actual) || '""'}</span>
+            <i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
+            <span data-tip="Default" class="break-all text-green">${esc(d.expected) || '""'}</span>`;
+
     const driftRow = (d) => `<li class="rounded-xl bg-surface0/50 px-3 py-2 font-mono text-xs">
         <p class="break-all text-subtext1">${esc(d.key)}</p>
         <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span data-tip="Current" class="break-all ${d.actual === 'missing' ? 'italic text-overlay1' : 'text-peach line-through decoration-peach/50'}">${esc(d.actual)}</span>
-            <i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
-            <span data-tip="Default" class="break-all text-green">${esc(d.expected)}</span>
+            ${changeValues(d)}
         </p>
     </li>`;
 
@@ -369,13 +371,14 @@ views.settings = (() => {
     const defaultsSection = (agentName) => {
         const d = s.defaults[agentName];
         const err = s.defaultsError[agentName];
+        const pending = busy(`restore:${agentName}`);
         const title = agentName === 'claude' ? 'Defaults for every Claude account' : 'Antigravity defaults';
         let body = spinner();
         if (!d && err) body = ui.empty({ icon: 'circle-alert', title: 'Could not load defaults', hint: esc(err), action: ui.button('Retry', { icon: 'refresh-cw', action: 'settings-retry' }), fill: false });
         else if (d) body = `${agentName === 'claude' ? `<span class="min-w-40">${ui.search({ name: 'defaults-query', value: s.dquery, placeholder: 'Filter active keys', attrs: 'data-field="defaults.query" aria-label="Filter keys"' })}</span>` : ''}
             <div data-keys class="flex flex-col gap-4">${keysView(d)}</div>`;
         return `<section class="flex flex-col gap-2">
-            ${groupHeader(title, d ? d.rows.filter((r) => r.active).length : undefined, d ? ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true }) : '')}
+            ${groupHeader(title, d ? d.rows.filter((r) => r.active).length : undefined, d ? `${ui.button('Use claudex defaults', { icon: pending ? 'loader-circle' : 'undo-2', spin: pending, disabled: pending || !d.changes.length, size: 'sm', action: 'settings-defaults-restore', collapse: true, tip: d.changes.length ? '' : 'Already the claudex defaults' })}${ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true })}` : '')}
             ${body}
         </section>`;
     };
@@ -465,7 +468,7 @@ views.settings = (() => {
         return `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
             <td class="w-px py-1.5 pl-1">${ui.iconButton('pin', { tip: p.pinned ? 'Unpin' : 'Pin to the top', variant: 'pin', size: 'sm', action: 'settings-preset-pin', pressed: p.pinned, disabled: busy(`pin:${p.name}`), attrs })}</td>
             <td class="w-full px-3 py-1.5 lg:w-auto">
-                <span class="font-mono text-xs wrap-anywhere text-text">${esc(p.name)}</span>
+                <span class="block font-mono text-xs wrap-anywhere text-text">${esc(p.name)}</span>
                 <span class="mt-0.5 block text-xs text-overlay1 md:hidden">${fmt.holds(p)} · ${updated}</span>
                 ${err ? `<span role="alert" class="mt-1 flex items-start gap-1.5 text-xs text-red">${icon('circle-alert', 'size-3.5 mt-px')}<span class="min-w-0 wrap-anywhere">${esc(err)}</span></span>` : ''}
             </td>
@@ -1058,6 +1061,20 @@ views.settings = (() => {
             message: `Takes <span class="font-mono text-text">${esc(key)}</span> out of the active set. The next apply removes it from every account claudex wrote it to.`,
         });
         if (ok) await run(`default:${key}`, 'Reset default', () => api.resetDefault(agentName, key), `${key} reset`);
+    });
+
+    ui.on('settings-defaults-restore', async () => {
+        const agentName = current();
+        const { changes } = s.defaults[agentName];
+        const ok = await ui.confirm({
+            title: 'Use the claudex defaults?',
+            icon: 'undo-2',
+            size: 'md',
+            confirmLabel: 'Override',
+            message: `Overrides ${fmt.plural(changes.length, 'key')} in your saved defaults. Take a screenshot of this list if you may want your values back. ${agentName === 'claude' ? 'Each account' : 'Antigravity'} changes only when you click Apply defaults.`,
+            details: `<ul class="mt-3 flex flex-col gap-0.5 ${ui.cls.tile} p-2 font-mono text-xs">${changes.map((d) => `<li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 py-1"><span class="min-w-40 flex-1 break-all text-subtext1">${esc(d.key)}</span><span class="flex flex-wrap items-center gap-2">${changeValues(d)}</span></li>`).join('')}</ul>`,
+        });
+        if (ok) await run(`restore:${agentName}`, 'Use claudex defaults', () => api.restoreDefaults(agentName), 'Saved defaults match claudex');
     });
 
     ui.on('settings-schema-refresh', () => {

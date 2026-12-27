@@ -154,8 +154,9 @@ func (s *Server) handleDefaults(r *http.Request) (any, error) {
 		status["error"] = msg
 	}
 	return map[string]any{
-		"rows":   rows,
-		"schema": status,
+		"rows":    rows,
+		"schema":  status,
+		"changes": d.Changes(t.builtin),
 	}, nil
 }
 
@@ -264,6 +265,21 @@ func (s *Server) handleResetDefault(r *http.Request) (any, error) {
 		return nil, err
 	}
 	return map[string]string{"key": key}, nil
+}
+
+func (s *Server) handleRestoreDefaults(r *http.Request) (any, error) {
+	t := s.defaultsFor(r)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, err := t.load()
+	if err != nil {
+		return nil, err
+	}
+	d.Restore(t.builtin)
+	if err := d.Save(t.file); err != nil {
+		return nil, err
+	}
+	return map[string]int{"keys": len(d.Settings)}, nil
 }
 
 func (s *Server) handleRefreshSchema(r *http.Request) (any, error) {

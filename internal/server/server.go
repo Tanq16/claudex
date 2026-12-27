@@ -239,6 +239,7 @@ func (s *Server) Setup() error {
 	s.route("GET /api/defaults", auth.Account, s.api(s.handleDefaults))
 	s.route("PUT /api/defaults", auth.Account, s.api(s.handleSetDefault))
 	s.route("DELETE /api/defaults", auth.Account, s.api(s.handleResetDefault))
+	s.route("POST /api/defaults/restore", auth.Account, s.api(s.handleRestoreDefaults))
 	s.route("POST /api/defaults/refresh", auth.Account, s.api(s.handleRefreshSchema))
 	s.route("POST /api/presets/remote", auth.Account, s.api(s.handleAddRemotePreset))
 	s.route("POST /api/presets/remote/look", auth.Account, s.api(s.handleLookRemotePreset))

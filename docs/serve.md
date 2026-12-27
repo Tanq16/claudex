@@ -116,7 +116,7 @@ Two things can compact a chat: the agent itself, and claudex.
 The agent's own compaction is a safety net at 90%, on by default. It runs in the middle of a turn, and the turn carries on. Subagents compact themselves the same way.
 
 - **Claude:** the claudex defaults set `autoCompactEnabled` to `true` and `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` to `90`. Keep the two together, since without the percentage Claude also works with a smaller context window.
-- **Saved defaults:** defaults you have already saved keep their old values. Change both settings in Settings > Config, apply them, and restart the session.
+- **Saved defaults:** defaults you have already saved keep their old values. Click Use claudex defaults in Settings > Config, or change both settings there. Then apply them and restart the session.
 - **Antigravity:** sessions get `AGY_CLI_AUTO_COMPACT_OVERRIDE=90%`.
 
 claudex's compaction is off by default. The Auto-compaction button on a project page turns it on, and lets you pick the limits and what is sent. Its settings are saved per project and kept while it is off. It needs no open browser.
@@ -165,5 +165,7 @@ The new-session dialog picks Claude or Antigravity for a project, and a director
 ## Defaults editor
 
 Settings > Config lists each Claude account and Antigravity. Picking one shows its drift from the defaults, Apply defaults, and the defaults editor. Every Claude account shares one set of defaults.
+
+claudex ships its own defaults and saves yours the first time you change or apply them. A later version's new defaults do not reach a saved set. Use claudex defaults lists every key where yours differ, and replaces your set with the shipped one after you confirm. It changes no account until you click Apply defaults.
 
 The editor shows the active keys grouped by section, each with an inline control. A list of strings shows as chips, each with a remove button, beside a field that adds one on Enter. Add key searches the agent's published settings schema and also takes keys the schema does not list yet, environment variables included. Claude Code's schema (https://json.schemastore.org/claude-code-settings.json) is cached at `~/.config/claudex/settings-schema.json`, and Antigravity's (https://antigravity.google/schemas/v1/settings.json) at `~/.config/claudex/agy-settings-schema.json`. Refresh upstream schema fetches the selected agent's again. Each Claude account lists the keys in its `settings.json` that the defaults do not cover. Adopt copies one into the defaults, and Remove deletes it from that account.

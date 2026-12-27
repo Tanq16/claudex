@@ -1085,15 +1085,15 @@ const ui = {
         },
     },
 
-    confirm({ title, message, confirmLabel = 'Confirm', danger = false, icon = 'circle-help' }) {
+    confirm({ title, message, details = '', size = 'sm', confirmLabel = 'Confirm', danger = false, icon = 'circle-help' }) {
         return new Promise((resolve) => {
             let answered = false;
             const m = ui.modal.open({
                 title,
                 icon,
                 tone: danger ? 'red' : 'mauve',
-                size: 'sm',
-                body: `<p class="text-sm leading-relaxed text-subtext0">${message}</p>`,
+                size,
+                body: `<p class="text-sm leading-relaxed text-subtext0">${message}</p>${details}`,
                 footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-confirm="no"' })}${ui.button(confirmLabel, { variant: danger ? 'danger' : 'primary', attrs: 'data-confirm="yes"' })}`,
                 onClose: () => { if (!answered) resolve(false); },
             });

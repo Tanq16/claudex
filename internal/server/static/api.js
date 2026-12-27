@@ -138,6 +138,7 @@ const api = (() => {
         defaults: (agent) => get(`/api/defaults?agent=${enc(agent)}`),
         setDefault: (agent, key, value) => put(`/api/defaults?agent=${enc(agent)}`, { key, value }),
         resetDefault: (agent, key) => del(`/api/defaults?agent=${enc(agent)}&key=${enc(key)}`),
+        restoreDefaults: (agent) => post(`/api/defaults/restore?agent=${enc(agent)}`),
         refreshSchema: (agent) => post(`/api/defaults/refresh?agent=${enc(agent)}`),
         adoptKey: (dir, key) => post('/api/accounts/adopt', { dir, key }),
         removeKey: (dir, key) => post('/api/accounts/remove-key', { dir, key }),
