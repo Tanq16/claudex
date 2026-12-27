@@ -65,64 +65,74 @@ Sign in opens the service's page in a new tab, which returns to claudex at `/mcp
 - **Expiry:** claudex refreshes tokens on its own. A server whose sign-in can no longer be refreshed shows Signed out, and the agent's requests to it fail with a message to sign in.
 - **Sign out** deletes claudex's copy of the token and does not revoke it at the service.
 
-## Snippets
+## Prompts and Playbooks
 
-The snippets button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists saved snippets, most used first, beside a preview of the highlighted one. A snippet is either text or a sequence of prompts, and the list filters by kind. Search matches a snippet's title, then its content.
+The Prompts and Playbooks button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists what you saved, most used first, beside a preview of the highlighted one. The list filters by kind. Search matches a title, then the content.
 
-- **Text:** picking one puts it at the composer's caret, with a space where it would touch a word.
-- **Sequence:** picking one sends its first prompt, and each later prompt when the turn before it ends and its subagents and workflows are done. Picked mid-turn, it starts when that turn ends.
-- **Managing:** the plus button adds a snippet, and each row's menu has Edit and Delete.
-- **Storage:** snippets live in `~/.config/claudex/snippets.json`, shared by every project and every device.
+- **Prompt:** picking one puts its text at the composer's caret, with a space where it would touch a word.
+- **Playbook:** a list of prompts. Picking one sends its first prompt, and each later prompt when the turn before it ends and its subagents and workflows are done. Picked mid-turn, it starts when that turn ends.
+- **Managing:** the plus button adds one, and each row's menu has Edit and Delete.
+- **Storage:** both live in `~/.config/claudex/snippets.json`, shared by every project and every device.
 
-claudex sends a sequence itself, so closing the browser does not stop it. Its progress shows above the composer in every tab.
+claudex sends a playbook itself, so closing the browser does not stop it. Its progress shows above the composer in every tab.
 
-- **Waiting for subagents:** a turn can end while its background subagents or workflows still run. The next prompt waits until the last one has finished and the turn that takes its report has ended. The row shows how many it waits for, and Send now skips the wait. Background commands are not waited for, since a dev server never ends. Timed messages, scheduled tasks, and auto-compaction wait the same way.
-- **Pausing:** stopping a turn pauses the sequence, and so does a turn that fails or stops at a usage limit. An Antigravity turn that ends with a plan to approve pauses it too. Resume appears once the turn has ended, and continues with the next prompt.
-- **Restarts:** a sequence cut off by a stop or a restart comes back paused.
-- **Other messages:** a message typed while a sequence runs waits until it ends. A timed message that comes due sends between two prompts.
-- **Several at once:** a second sequence waits for the first to finish. Removing a paused sequence leaves the next one paused.
-- **Scheduled tasks:** a repeating task and a sequence cannot run in the same session together.
+- **Waiting for subagents:** a turn can end while its background subagents or workflows still run. The next prompt waits until the last one has finished and the turn that takes its report has ended. The row shows how many it waits for, and Send now skips the wait. Background commands are not waited for, since a dev server never ends. Timed messages, Repeat tasks, and auto-compaction wait the same way.
+- **Pausing:** a playbook pauses when you stop its turn, when a turn or a compaction fails, at a usage limit, and at a restart. The step it was on is marked as not finished.
+- **Resuming:** Resume asks the agent to finish that step, then sends the next one. Skip to next step leaves it as it is.
+- **Plans:** an Antigravity turn that ends with a plan to approve pauses the playbook too. Its step counts as finished, so Resume sends the next one.
+- **Other messages:** a message typed while a playbook runs waits until it ends. A timed message that comes due sends between two prompts.
+- **Several at once:** a second playbook waits for the first to finish. A timed one goes ahead of a paused one. Removing a paused playbook leaves the next one paused.
 
 ## Scheduling
 
-The schedule button between the context ring and Send opens a form prefilled with the composer's text. It schedules a single message or one of two repeating tasks. claudex sends both with no browser open, and both live in `state.json` with their project.
+The schedule button between the context ring and Send opens a form prefilled with the composer's text. It schedules a typed prompt, a saved prompt, or a playbook, either once or as one of two repeating tasks. claudex sends all of them with no browser open, and they live in `state.json` with their project. A saved prompt or playbook is copied when you schedule it, so later edits do not change the schedule.
 
-A single message sends once, in 15 minutes, 1 hour, or 3 hours, or at a picked date and time.
+Once sends in 15 minutes, 1 hour, or 3 hours, or at a picked date and time.
 
-- **Waiting:** a single message waits above the composer with a countdown, Send now, and Remove, in every tab. The composer stays usable.
-- **During a turn:** a message that comes due mid-turn sends when the turn and its subagents end, ahead of a repeating task's next prompt. Send now does not wait for the subagents.
+- **Waiting:** the message waits above the composer with a countdown, Send now, and Remove, in every tab. The composer stays usable.
+- **During a turn:** a message that comes due mid-turn sends when the turn and its subagents end, ahead of a repeating task's next run. Send now does not wait for the subagents.
 - **Missed:** a message that came due while claudex or the session was stopped comes back marked overdue and waits for Send now or Remove.
 - **Text only:** scheduling is unavailable while images are attached.
 
-A repeating task resends one prompt, which can be text, a slash command, or a skill. Each run shows in the chat.
+A repeating task sends the same prompt or playbook again and again. One run is the whole playbook. Each run shows in the chat.
 
-- **Repeat:** sends the prompt, then waits the set number of minutes after each turn and its subagents end. It suits work whose length varies, since the wait leaves room for usage limits.
-- **Every N hours:** sends the prompt at once, then on the hour every 1 to 168 hours, counted from the hour it was created. A run that falls while claudex is down or a turn is still going is skipped, and the next one sends on time.
+- **Repeat:** sends, then waits the set number of minutes after the run and its subagents end. 0 minutes starts the next run right away. It suits work whose length varies, since the wait leaves room for usage limits.
+- **Every N hours:** sends at once, then on the hour every 1 to 168 hours, counted from the hour it was created. A run is skipped when claudex is down, or when a turn, its subagents, or a playbook is still going. The next one sends on time.
 - **Run cap:** either kind ends after that many runs. 0 means no cap. Repeat starts at 20 and Every N hours at 0.
+- **Failed runs:** when a step fails or you stop its turn, the rest of that run is dropped. The next run starts at the first step. With 0 minutes, the next run waits one minute after a failed one.
 - **Timing:** claudex checks for due tasks once a minute, so a send lands up to a minute after its time.
-- **Context:** a task relies on the project's auto-compaction, or on Claude's own, and the form warns when the project's is off. With both off, a long task can fill the context, which ends the task.
-- **Composer:** stays locked while a task runs and shows the task's prompt, cadence, run count, and next send in place of the text box. Stop scheduled task sits beside the permission mode.
+- **Context:** the form says where the project compacts, and warns when both claudex's auto-compaction and the agent's own are off. A long task can then fill the context, which ends the task.
+- **Beside a playbook:** a Repeat run waits for a playbook that is sending, and an Every N hours run is skipped. A paused playbook holds back neither.
+- **Composer:** stays locked while a task runs and shows what it sends, its cadence, run count, and next send in place of the text box. Stop scheduled task sits beside the permission mode.
 - **Dashboard:** a session running a task leaves the header's session list and shows under Schedules on the Dashboard, with its cadence and next run.
-- **Interrupting:** Stop on a turn ends only that turn, and the task sends again at its next run.
+- **Interrupting:** Stop on a turn ends only that run, and the task sends again at its next one.
 - **Restarts:** a task survives a session restart and a claudex restart. A Repeat task sends again one interval after the session is back, and an Every N hours task at its next hour.
 - **Ending:** a task ends at its run cap, on Stop scheduled task, and when a turn ends because the context is full or a send fails. An Antigravity task also ends when its quota runs out and when one prompt is larger than the model's context window. The chat says why it ended.
 
 ## Auto-compaction
 
-The Auto-compaction button on a project page compacts the conversation once the context reaches a limit, from 10% to 95%. It is off by default. Its settings are saved per project and kept while it is off. claudex sends the compaction itself, so it needs no open browser.
+Two things can compact a chat: the agent itself, and claudex.
 
-- **At the limit:** the compaction waits for the turn and its subagents to end.
-- **Buffer:** a turn still running when the context is this far past the limit is stopped, and the compaction runs at once. A limit of 40% with the default 10% buffer stops a turn at 50%. The stop is never later than 95%.
-- **What a stop interrupts:** the tool call in progress, and any subagent the turn was waiting on. Claude's background subagents keep running and report afterwards. Antigravity's subagents stop with the turn.
-- **After a stop:** a command is followed by a prompt to continue the work. A snippet is sent as it is, so end it with a prompt that continues.
-- **Claude's own auto-compaction:** the claudex defaults turn it off. It compacts in the middle of a turn, but cannot run a snippet. To use it instead, turn on `autoCompactEnabled` in Settings > Config and leave this off.
-- **What it sends:** a command, `/compact` unless you edit it. You can add your own instructions after it, such as `/compact keep the decisions`.
-- **Snippets:** a snippet you pick is sent in place of the command. A sequence sends each of its prompts in turn. A deleted snippet falls back to `/compact`.
-- **Order:** it runs before queued messages, timed messages, and the next prompt of a running sequence.
-- **Skipped:** a turn that was stopped, failed, or left an approval waiting does not start one. The next turn that ends cleanly does.
-- **Stopped:** a compaction you stop, one that fails, and one cut off by a restart are dropped. A new one starts at the next turn that ends cleanly above the limit.
-- **Still full:** when compacting leaves the context at or above the limit, the chat says so. It does not run again until the context has dropped below the limit and filled back up.
-- **Checks:** claudex reads the context every few seconds while a turn works. One very large tool result can still jump past the buffer before the turn stops.
+The agent's own compaction is a safety net at 90%, on by default. It runs in the middle of a turn, and the turn carries on. Subagents compact themselves the same way.
+
+- **Claude:** the claudex defaults set `autoCompactEnabled` to `true` and `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` to `90`. Keep the two together, since without the percentage Claude also works with a smaller context window.
+- **Saved defaults:** defaults you have already saved keep their old values. Change both settings in Settings > Config, apply them, and restart the session.
+- **Antigravity:** sessions get `AGY_CLI_AUTO_COMPACT_OVERRIDE=90%`.
+
+claudex's compaction is off by default. The Auto-compaction button on a project page turns it on, and lets you pick the limits and what is sent. Its settings are saved per project and kept while it is off. It needs no open browser.
+
+One slider sets two limits. The lower one starts at 10%, and the upper one sits 5 to 40 points above it, up to 85%. They start at 60% and 70%.
+
+- **Below the lower limit:** nothing happens.
+- **Between the two:** nothing is interrupted. claudex compacts once the turn and its subagents have finished.
+- **From the upper limit:** claudex lets the current tool call finish, then stops the turn and every subagent. It compacts, then asks the agent to continue the stopped work. A subagent Claude is waiting on counts as the current tool call, so it finishes too.
+- **Stopped subagents:** they start over if their result is still needed. A wider gap between the limits makes this rarer.
+- **What it sends:** a command, `/compact` unless you edit it, or a saved prompt or playbook. You can add your own instructions after the command, such as `/compact keep the decisions`. A deleted prompt or playbook falls back to `/compact`.
+- **Order:** it runs before queued messages, timed messages, the next step of a playbook, and the next scheduled run.
+- **Skipped:** a turn that you stopped, that failed, or that left an approval waiting does not start one. The next turn that ends cleanly does.
+- **Failed:** a compaction that fails, that you stop, or that a restart cuts off is dropped. A playbook it interrupted pauses. Otherwise the chat says that the stopped work has not continued, except after a restart.
+- **Still full:** when compacting leaves the context at or above the lower limit, the chat says so. claudex does not try again until the context has dropped below the limit and filled back up. The agent's own compaction still covers it.
+- **Large results:** claudex reads the size from the agent's own messages. One very large tool result can still jump past the upper limit before the turn stops.
 
 ## Terminal
 
@@ -137,7 +147,7 @@ Settings > General shows the claudex version and checks GitHub for a newer relea
 The new-session dialog picks Claude or Antigravity for a project, and a directory runs one session of either kind at a time. An Antigravity session runs `agy acp --disable-telemetry`, and its chat, approval cards, and composer work as they do for Claude.
 
 - **Requirements:** `agy` 1.5.19 or newer on the `PATH`, signed in by running `agy` once in a terminal.
-- **Environment:** every `agy` run, including the `agy models` call behind the model list, gets `AGY_CLI_DISABLE_AUTO_UPDATE=true`. Sessions also get `AGY_CLI_AUTO_COMPACT_OVERRIDE=100%`.
+- **Environment:** every `agy` run, including the `agy models` call behind the model list, gets `AGY_CLI_DISABLE_AUTO_UPDATE=true`. Sessions also get `AGY_CLI_AUTO_COMPACT_OVERRIDE=90%`.
 - **Settings:** the model, effort, and permission mode apply after the session starts, because `agy acp` takes them only over the protocol. A stored model `agy` no longer offers falls back to its default.
 - **Bypass:** Bypass is the `--dangerously-skip-permissions` launch flag, so switching into or out of it restarts the session and continues the conversation. Plan mode works with or without it.
 - **Continue:** picks the newest `agy` conversation whose directory is the project, including ones started in a terminal.
