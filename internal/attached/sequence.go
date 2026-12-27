@@ -9,30 +9,29 @@ import (
 	"github.com/tanq16/claudex/internal/schedule"
 )
 
-var (
-	ErrNoSequence      = errors.New("no such prompt sequence")
-	ErrSequencePending = errors.New("stop the prompt sequence first")
-)
+var ErrNoSequence = errors.New("no such playbook")
 
 var cleanEndings = []string{"", "completed", "background_requested"}
 
 func restoredSequences(list []schedule.Sequence) []schedule.Sequence {
-	out := slices.DeleteFunc(slices.Clone(list), func(q schedule.Sequence) bool { return q.Compact || q.Done() })
+	out := slices.DeleteFunc(slices.Clone(list), func(q schedule.Sequence) bool { return q.Compact || q.Task })
 	if len(out) > 0 {
-		out[0].Held, out[0].Now = true, false
+		q := &out[0]
+		q.Unfinished = q.Unfinished || (!q.Held && q.Sent > 0)
+		q.Held, q.Now = true, false
 	}
 	return out
 }
 
+func newSequence(title string, prompts []string) schedule.Sequence {
+	return schedule.Sequence{ID: uuid.New().String(), Title: title, Prompts: prompts}
+}
+
 func (s *Session) AddSequence(title string, prompts []string, save Save) (schedule.Sequence, error) {
-	q := schedule.Sequence{ID: uuid.New().String(), Title: title, Prompts: prompts}
+	q := newSequence(title, prompts)
 	s.mu.Lock()
-	if s.r.snap.Schedule != nil {
-		s.mu.Unlock()
-		return schedule.Sequence{}, ErrScheduleRunning
-	}
 	next := append(slices.Clone(s.r.snap.Sequences), q)
-	if err := save(nil, s.r.snap.Later, next); err != nil {
+	if err := save(s.r.snap.Schedule, s.r.snap.Later, next); err != nil {
 		s.mu.Unlock()
 		return schedule.Sequence{}, err
 	}
@@ -45,6 +44,19 @@ func (s *Session) AddSequence(title string, prompts []string, save Save) (schedu
 func (s *Session) ResumeSequence(id string, save Save) error {
 	return s.sequenceEdit(id, save, func(list []schedule.Sequence, i int) []schedule.Sequence {
 		list[i].Held, list[i].Now = false, !list[i].Held
+		return list
+	})
+}
+
+func (s *Session) SkipSequence(id string, save Save) error {
+	return s.sequenceEdit(id, save, func(list []schedule.Sequence, i int) []schedule.Sequence {
+		if !list[i].Held {
+			return list
+		}
+		list[i].Held, list[i].Unfinished = false, false
+		if list[i].Done() {
+			return slices.Delete(list, i, i+1)
+		}
 		return list
 	})
 }
@@ -78,47 +90,24 @@ func (s *Session) sequenceEdit(id string, save Save, stage func(list []schedule.
 	return nil
 }
 
-func (s *Session) compactingLocked() bool {
-	return s.sequencingLocked() && s.r.snap.Sequences[0].Compact
-}
-
 func (s *Session) kickLocked() {
+	s.continueLocked()
 	if s.compactingLocked() {
 		s.sequenceKickLocked()
 	}
 	s.laterKickLocked()
 	s.sequenceKickLocked()
-}
-
-func (s *Session) agentsHoldLocked() bool {
-	if !s.r.agentsRunning() {
-		return false
+	if t := s.r.snap.Schedule; t != nil && t.NextAt == 0 {
+		s.taskFireLocked()
 	}
-	return !s.compactingLocked() || (!s.cut && s.r.snap.Sequences[0].Sent == 0)
 }
 
 func (s *Session) sequencingLocked() bool {
 	return len(s.r.snap.Sequences) > 0 && !s.r.snap.Sequences[0].Held
 }
 
-func (s *Session) sequenceKickLocked() {
-	if !s.sequencingLocked() || !s.readyLocked() {
-		return
-	}
-	q := &s.r.snap.Sequences[0]
-	if q.Done() || (!q.Now && s.agentsHoldLocked()) {
-		return
-	}
-	id, text, failed := q.ID, q.Prompts[q.Sent], "The prompt sequence paused: "
-	if q.Compact {
-		failed = "Auto-compaction stopped: "
-		if q.Sent == 0 {
-			s.cut, s.compactEased = false, false
-		}
-	}
-	q.Now = false
-	q.Sent++
-	s.laterTurn = true
+func (s *Session) sendLocked(text string, failed func(err error)) {
+	s.sending = true
 	s.background(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
 		defer cancel()
@@ -127,41 +116,89 @@ func (s *Session) sequenceKickLocked() {
 			return
 		}
 		s.mu.Lock()
-		s.laterTurn = false
-		if i := slices.IndexFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.ID == id }); i >= 0 {
-			s.r.snap.Sequences[i].Sent--
-			s.sequenceHoldLocked()
-		}
-		if !errors.Is(err, ErrNotRunning) {
-			s.noticeLocked("warning", failed+err.Error())
-		}
+		s.sending = false
+		failed(err)
 		s.taskChangedLocked()
 	})
 }
 
-func (s *Session) sequenceTurnEndedLocked(clean bool) {
-	s.r.snap.Sequences = slices.DeleteFunc(s.r.snap.Sequences, schedule.Sequence.Done)
-	if !clean {
-		s.sequenceHoldLocked()
+func (s *Session) sendFailedLocked(what string, err error) {
+	if !errors.Is(err, ErrNotRunning) {
+		s.noticeLocked("warning", what+err.Error())
 	}
 }
 
-func (s *Session) sequenceHoldLocked() bool {
-	s.cut = false
-	total := len(s.r.snap.Sequences)
-	s.r.snap.Sequences = slices.DeleteFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.Compact && !q.Done() })
-	dropped := len(s.r.snap.Sequences) < total
-	i := slices.IndexFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return !q.Done() })
-	if i < 0 || s.r.snap.Sequences[i].Held {
-		return dropped
+func (s *Session) sequenceKickLocked() {
+	if !s.sequencingLocked() || !s.readyLocked() || (s.unfinished && !s.compactingLocked()) {
+		return
 	}
-	s.r.snap.Sequences[i].Held = true
+	q := &s.r.snap.Sequences[0]
+	if q.Done() || (!q.Now && s.r.agentsRunning()) {
+		return
+	}
+	id, resumed, text := q.ID, q.Unfinished, continuePrompt
+	if !resumed {
+		text = q.Prompts[q.Sent]
+		q.Sent++
+	}
+	q.Now, q.Unfinished = false, false
+	failed := "The playbook paused: "
+	if q.Compact {
+		failed = "Auto-compaction stopped: "
+	}
+	s.sendLocked(text, func(err error) {
+		i := slices.IndexFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.ID == id })
+		if i < 0 {
+			return
+		}
+		q := &s.r.snap.Sequences[i]
+		if q.Task {
+			s.taskEndLocked("warning", "Sending the prompt failed: "+err.Error())
+			return
+		}
+		if resumed {
+			q.Unfinished = true
+		} else {
+			q.Sent--
+		}
+		s.holdLocked(false)
+		s.sendFailedLocked(failed, err)
+	})
+}
+
+func (s *Session) stepDoneLocked() (compacted bool) {
+	list := s.r.snap.Sequences
+	if len(list) == 0 || !list[0].Done() {
+		return false
+	}
+	compacted = list[0].Compact
+	s.r.snap.Sequences = slices.Delete(slices.Clone(list), 0, 1)
+	return compacted
+}
+
+func (s *Session) holdLocked(stopped bool) bool {
+	stopped = stopped && !s.compactingNowLocked()
+	lost := s.unfinished
+	s.cut, s.unfinished = cutState{}, false
+	total := len(s.r.snap.Sequences)
+	s.runFailed = s.runFailed || slices.ContainsFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.Task })
+	s.r.snap.Sequences = slices.DeleteFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.Compact || q.Task })
+	dropped := len(s.r.snap.Sequences) < total
+	if len(s.r.snap.Sequences) == 0 || s.r.snap.Sequences[0].Held {
+		if lost && !s.runOpen {
+			s.noticeLocked("warning", "Auto-compaction did not finish, so the work it stopped has not continued. Send a message to continue it.")
+		}
+		return dropped || lost
+	}
+	q := &s.r.snap.Sequences[0]
+	q.Held, q.Now, q.Unfinished = true, false, q.Unfinished || lost || (stopped && q.Sent > 0)
 	return true
 }
 
 func (s *Session) holdSequence() {
 	s.mu.Lock()
-	if !s.sequenceHoldLocked() {
+	s.stopped = s.r.snap.Turn
+	if !s.holdLocked(s.r.snap.Turn || s.ending > 0 || s.sending || s.r.agentsRunning()) {
 		s.mu.Unlock()
 		return
 	}

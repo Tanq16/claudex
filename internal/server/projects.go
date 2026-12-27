@@ -96,7 +96,7 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 			MCPPicked:  picked,
 			Connectors: p.Connectors,
 			Cleanable:  workspace.Applied(dir),
-			Compact:    p.Compact,
+			Compact:    p.Compact.Filled(),
 		}
 		if active {
 			v.StartedAt = millis(run.StartedAt)

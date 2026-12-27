@@ -631,8 +631,10 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 		subtype = "error_during_execution"
 	case r.StopReason == "max_turn_requests":
 		subtype = "error_max_turns"
-	case compactFrom >= 0 && s.r.snap.Context != nil:
-		s.acpEmitLocked("system/compact_boundary", map[string]any{"type": "system", "subtype": "compact_boundary", "compact_metadata": map[string]any{"trigger": "manual", "pre_tokens": compactFrom, "post_tokens": s.r.snap.Context.TotalTokens}})
+	case compactFrom >= 0:
+		// agy 1.6.4 reports the size from before a /compact until its next turn.
+		s.r.snap.Context = nil
+		s.acpEmitLocked("system/compact_boundary", map[string]any{"type": "system", "subtype": "compact_boundary", "compact_metadata": map[string]any{"trigger": "manual", "pre_tokens": compactFrom}})
 	}
 	s.acpEmitLocked("result", map[string]any{
 		"type":        "result",
@@ -647,7 +649,7 @@ func (s *Session) acpEndLocked(raw jsontext.Value, err error, compactFrom int64)
 	a.prompting = false
 	if a.plan != nil && subtype == "success" {
 		s.acpPlanCardLocked(a.plan)
-		s.sequenceHoldLocked()
+		s.holdLocked(false)
 	}
 	a.plan = nil
 	s.acpSettleLocked()

@@ -13,13 +13,15 @@ const (
 )
 
 type Task struct {
-	Prompt  string `json:"prompt"`
-	Every   int    `json:"every,omitzero"`
-	Hours   int    `json:"hours,omitzero"`
-	MaxRuns int    `json:"maxRuns,omitzero"`
-	Runs    int    `json:"runs"`
-	NextAt  int64  `json:"nextAt,omitzero"`
-	Anchor  int64  `json:"anchor,omitzero"`
+	Prompt  string   `json:"prompt,omitempty"`
+	Title   string   `json:"title,omitempty"`
+	Prompts []string `json:"prompts,omitempty"`
+	Every   int      `json:"every,omitzero"`
+	Hours   int      `json:"hours,omitzero"`
+	MaxRuns int      `json:"maxRuns,omitzero"`
+	Runs    int      `json:"runs"`
+	NextAt  int64    `json:"nextAt,omitzero"`
+	Anchor  int64    `json:"anchor,omitzero"`
 }
 
 type FieldError struct {
@@ -38,14 +40,14 @@ func invalid(field string, err error) error {
 func (t *Task) Normalize() error {
 	t.Prompt = strings.TrimSpace(t.Prompt)
 	switch {
-	case t.Prompt == "":
+	case t.Prompt == "" && len(t.Prompts) == 0:
 		return invalid("prompt", errors.New("the prompt is empty"))
 	case t.Hours != 0 && t.Every != 0:
 		return invalid("hours", errors.New("set either an interval in minutes or a cadence in hours, not both"))
 	case t.Hours != 0 && (t.Hours < 1 || t.Hours > maxHours):
 		return invalid("hours", fmt.Errorf("the cadence must be between 1 and %d hours", maxHours))
-	case t.Hours == 0 && t.Every < 1:
-		return invalid("every", errors.New("the interval must be at least 1 minute"))
+	case t.Every < 0:
+		return invalid("every", errors.New("the interval cannot be negative"))
 	case t.MaxRuns < 0 || t.MaxRuns > maxRunsCap:
 		return invalid("maxRuns", fmt.Errorf("the run cap must be between 0 and %d", maxRunsCap))
 	}
@@ -57,6 +59,13 @@ func (t *Task) Start(now time.Time) {
 	if t.Hours != 0 {
 		t.Anchor = time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), 0, 0, 0, now.Location()).UnixMilli()
 	}
+}
+
+func (t *Task) Steps() []string {
+	if len(t.Prompts) > 0 {
+		return t.Prompts
+	}
+	return []string{t.Prompt}
 }
 
 func (t *Task) Capped() bool {

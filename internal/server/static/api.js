@@ -104,11 +104,12 @@ const api = (() => {
         stopSchedule: (name) => del(`${project(name)}/schedule`),
         setCompaction: (name, compaction) => put(`${project(name)}/compaction`, compaction),
         stopCompaction: (name) => del(`${project(name)}/compaction`),
-        sendLater: (name, text, at) => post(`${project(name)}/later`, { text, at }),
+        sendLater: (name, message) => post(`${project(name)}/later`, message),
         sendLaterNow: (name, id) => post(`${project(name)}/later/${enc(id)}/send`),
         removeLater: (name, id) => del(`${project(name)}/later/${enc(id)}`),
         sendSequence: (name, snippet) => post(`${project(name)}/sequences`, { snippet }),
         resumeSequence: (name, id) => post(`${project(name)}/sequences/${enc(id)}/resume`),
+        skipSequence: (name, id) => post(`${project(name)}/sequences/${enc(id)}/skip`),
         removeSequence: (name, id) => del(`${project(name)}/sequences/${enc(id)}`),
 
         tree: (name, path = '') => get(`${project(name)}/tree${path ? `?path=${enc(path)}` : ''}`),

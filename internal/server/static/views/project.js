@@ -222,7 +222,7 @@
             kind === 'rail' ? railActions(p) : primary(p),
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
             act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: agy ? 'MCP servers' : 'Connectors and MCP servers', toggle: true, pressed: p.connectors || p.mcpPicked.length > 0 }),
-            act(null, views.compact.icon, 'Auto-compact', 'project-compact', { tip: compacts ? `Auto-compacts at ${p.compact.threshold}%` : 'Auto-compaction', toggle: true, pressed: compacts }),
+            act(null, views.compact.icon, 'Auto-compact', 'project-compact', { tip: compacts ? `Auto-compacts from ${p.compact.threshold}%, and stops a turn at ${p.compact.stopAt}%` : 'Auto-compaction', toggle: true, pressed: compacts }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
             kind === 'rail' && store.state.presets.length ? act('presets', 'layers', 'Apply presets', 'project-presets') : '',

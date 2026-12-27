@@ -8,15 +8,17 @@ import (
 
 const (
 	DefaultThreshold = 60
-	DefaultBuffer    = 10
 	DefaultCommand   = "/compact"
-	maxBuffer        = 50
-	maxContext       = 95
+	defaultGap       = 10
+	minThreshold     = 10
+	minGap           = 5
+	maxGap           = 40
+	maxStopAt        = 85
 )
 
 type Compact struct {
 	Threshold int    `json:"threshold"`
-	Buffer    int    `json:"buffer,omitzero"`
+	StopAt    int    `json:"stopAt,omitzero"`
 	Command   string `json:"command,omitempty"`
 	Snippet   string `json:"snippet,omitempty"`
 	Off       bool   `json:"off,omitzero"`
@@ -26,21 +28,29 @@ func (c *Compact) Normalize() error {
 	c.Command = strings.TrimSpace(c.Command)
 	switch {
 	case c.Command != "" && c.Snippet != "":
-		return invalid("command", errors.New("set either a command or a snippet, not both"))
+		return invalid("command", errors.New("set either a command or a saved prompt, not both"))
 	case c.Command == "" && c.Snippet == "":
 		c.Command = DefaultCommand
 	}
 	c.Threshold = cmp.Or(c.Threshold, DefaultThreshold)
-	c.Buffer = cmp.Or(c.Buffer, DefaultBuffer)
-	switch {
-	case c.Threshold < 10 || c.Threshold > maxContext:
-		return invalid("threshold", errors.New("the context limit must be between 10% and 95%"))
-	case c.Buffer < 1 || c.Buffer > maxBuffer:
-		return invalid("buffer", errors.New("the buffer must be between 1% and 50%"))
+	c.StopAt = cmp.Or(c.StopAt, min(c.Threshold+defaultGap, maxStopAt))
+	switch gap := c.StopAt - c.Threshold; {
+	case c.Threshold < minThreshold:
+		return invalid("limits", errors.New("the lower limit must be at least 10%"))
+	case c.StopAt > maxStopAt:
+		return invalid("limits", errors.New("the upper limit must be at most 85%"))
+	case gap < minGap || gap > maxGap:
+		return invalid("limits", errors.New("the upper limit must be 5 to 40 points above the lower one"))
 	}
 	return nil
 }
 
-func (c *Compact) StopAt() int {
-	return min(c.Threshold+cmp.Or(c.Buffer, DefaultBuffer), maxContext)
+func (c *Compact) Filled() *Compact {
+	if c == nil {
+		return nil
+	}
+	f := *c
+	f.Threshold = min(max(f.Threshold, minThreshold), maxStopAt-minGap)
+	f.StopAt = min(cmp.Or(f.StopAt, f.Threshold+defaultGap), maxStopAt)
+	return &f
 }

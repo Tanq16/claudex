@@ -1244,7 +1244,7 @@ views.chat = (() => {
         },
         compact_boundary(m) {
             const meta = m.compact_metadata || {};
-            notice('shrink', meta.pre_tokens ? `Compacted ${fmt.tokens(meta.pre_tokens)} to ${fmt.tokens(meta.post_tokens || 0)}` : 'Compacted');
+            notice('shrink', !meta.pre_tokens ? 'Compacted' : meta.post_tokens ? `Compacted ${fmt.tokens(meta.pre_tokens)} to ${fmt.tokens(meta.post_tokens)}` : `Compacted from ${fmt.tokens(meta.pre_tokens)}`);
         },
         task_started(m) {
             C.tasks.set(m.task_id, { description: m.description });
@@ -1812,9 +1812,11 @@ views.chat = (() => {
         const next = q.prompts[q.sent];
         const working = !q.held && q.sent > 0;
         const waiting = i > 0 && !q.held;
-        const agents = !i && !q.held && next && !turnOf(C.name) ? C.snap.agents : 0;
+        const agents = !i && !q.held && (next || q.unfinished) && !turnOf(C.name) ? C.snap.agents : 0;
+        const resumable = q.held && ok && !turnOf(C.name);
+        const button = (name, tip, action) => ui.iconButton(name, { tip, size: 'sm', action, attrs: `data-id="${ui.esc(q.id)}"` });
         const state = q.held ? ui.chip('Paused', { tone: 'peach' }) : agents ? ui.chip(`Waiting for ${fmt.plural(agents, 'agent')}`) : waiting || !q.sent ? ui.chip('Queued') : '';
-        const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve in-[.light]:bg-mauve/75' : 'bg-mauve in-[.light]:bg-mauve/75'}"></span>`).join('');
+        const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : q.unfinished && n === q.sent - 1 ? 'bg-peach' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve in-[.light]:bg-mauve/75' : 'bg-mauve in-[.light]:bg-mauve/75'}"></span>`).join('');
         return `<li class="flex flex-col gap-1.5 rounded-2xl bg-surface0/50 pr-1 pl-3 text-sm ${waiting ? 'py-0.5' : 'pt-1 pb-2.5'}">
             <div class="flex min-h-8 items-center gap-2">
                 <i data-icon="${q.compact ? views.compact.icon : 'list-ordered'}" class="size-3.5 shrink-0 text-overlay1"></i>
@@ -1822,12 +1824,14 @@ views.chat = (() => {
                 <span class="shrink-0 text-xs text-overlay1 tabular-nums">${waiting ? fmt.plural(total, 'prompt') : `${q.sent} of ${total}`}</span>
                 ${state}
                 <span class="ml-auto flex shrink-0">
-                    ${q.held && ok && !turnOf(C.name) ? ui.iconButton('play', { tip: next ? `Resume with prompt ${q.sent + 1}` : 'Resume', size: 'sm', action: 'chat-sequence-resume', attrs: `data-id="${ui.esc(q.id)}"` }) : ''}
-                    ${agents && ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-sequence-resume', attrs: `data-id="${ui.esc(q.id)}"` }) : ''}
-                    ${ui.iconButton('x', { tip: next ? 'Drop the remaining prompts' : 'Remove', size: 'sm', action: 'chat-sequence-remove', attrs: `data-id="${ui.esc(q.id)}"` })}
+                    ${resumable ? button('play', !q.unfinished ? `Resume with step ${q.sent + 1}` : q.sent ? `Resume step ${q.sent}` : 'Resume the stopped work', 'chat-sequence-resume') : ''}
+                    ${resumable && q.unfinished && next ? button('skip-forward', q.sent ? 'Skip to next step' : 'Start with step 1', 'chat-sequence-skip') : ''}
+                    ${agents && ok ? button('arrow-up', 'Send now', 'chat-sequence-resume') : ''}
+                    ${q.task ? '' : button('x', next ? 'Drop the remaining prompts' : 'Remove', 'chat-sequence-remove')}
                 </span>
             </div>
             ${waiting ? '' : `<div class="flex gap-1 pr-2">${bars}</div>`}
+            ${q.unfinished ? `<p class="truncate pr-2 text-xs text-overlay1">${q.sent ? `Step ${q.sent} did not finish: <span class="text-subtext0">${ui.esc(q.prompts[q.sent - 1].replace(/\s+/g, ' '))}</span>` : 'The work stopped for compaction did not finish'}</p>` : ''}
             ${next && !waiting ? `<p class="truncate pr-2 text-xs text-overlay1">Next: <span class="text-subtext0">${ui.esc(next.replace(/\s+/g, ' '))}</span></p>` : ''}
         </li>`;
     };
@@ -1840,13 +1844,14 @@ views.chat = (() => {
         const later = (C.snap?.later || []).toSorted((x, y) => x.at - y.at);
         const timed = later.map((m) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
             <span data-tip="${m.held ? 'Overdue. Send it now or remove it' : `Sends ${fmt.when(m.at)}`}" class="flex shrink-0"><i data-icon="${m.held ? 'alarm-clock-off' : 'alarm-clock'}" class="size-3.5 ${m.held ? 'text-peach' : 'text-overlay1'}"></i></span>
-            <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(m.text)}</span>
+            <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(m.title || m.text)}</span>
+            ${m.prompts ? `<span class="shrink-0 text-xs text-overlay1 tabular-nums">${fmt.plural(m.prompts.length, 'prompt')}</span>` : ''}
             ${m.held ? ui.chip('Overdue', { tone: 'peach' }) : `<span data-later-at="${m.at}" class="shrink-0 text-xs text-overlay1 tabular-nums"></span>`}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-later-send', attrs: `data-id="${ui.esc(m.id)}"` }) : ''}
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-later-remove', attrs: `data-id="${ui.esc(m.id)}"` })}
         </li>`).join('');
-        const sequences = C.snap?.sequences || [];
-        const waits = sequencingOf(C.name) ? 'Sends when the prompt sequence ends' : 'Sends when the current turn ends';
+        const sequences = (C.snap?.sequences || []).filter((q) => !q.task || q.prompts.length > 1);
+        const waits = !sequencingOf(C.name) ? 'Sends when the current turn ends' : C.snap?.settling || C.snap?.sequences?.[0]?.compact ? 'Sends after the compaction' : 'Sends when the playbook ends';
         const el = paint('[data-chat-outbox]', sequences.map((q, i) => sequenceHtml(q, i, ok)).join('') + b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
             <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : waits}" class="flex shrink-0"><i data-icon="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
@@ -1862,18 +1867,26 @@ views.chat = (() => {
         if (!C) return;
         const name = C.name;
         if (draftOf(name).files.length) return ui.toast('Scheduling takes text only. Remove the images first.', { kind: 'warning', icon: 'image-off' });
-        views.schedule.open(name, C.input.value.trim(), (text) => {
-            if (C?.name !== name || C.input.value.trim() !== text) return;
-            C.input.value = '';
-            saveDraft();
-            slash.close();
+        views.schedule.open({
+            name,
+            prompt: C.input.value.trim(),
+            native: nativeOf(),
+            sent(text) {
+                if (C?.name !== name || C.input.value.trim() !== text) return;
+                C.input.value = '';
+                saveDraft();
+                slash.close();
+            },
         });
     };
+
+    const nativeOf = () => C.snap?.nativeCompact ?? (C.snap?.context ? 0 : null);
 
     const openSnippets = () => {
         if (!C || C.input.disabled) return;
         const name = C.name;
         views.snippets.open({
+            notice: views.compact.notice(name, nativeOf()),
             insert(text) {
                 if (C?.name !== name || C.input.disabled) return;
                 const t = C.input;
@@ -1948,7 +1961,7 @@ views.chat = (() => {
         const sending = boxOf(C.name).sending;
         const send = ui.iconButton(sending ? 'loader-circle' : 'arrow-up', { tip: snap?.turn ? 'Queue' : 'Send', variant: 'primary', size: 'sm', spin: sending, action: 'chat-send', disabled: !ok });
         paint('[data-chat-send]', busy ? `<span class="flex items-center gap-1.5">${ui.iconButton('square', { tip: 'Stop', variant: 'danger', size: 'sm', action: 'chat-interrupt' })}${send}</span>` : send);
-        paint('[data-chat-snippets]', ui.iconButton('scroll-text', { tip: 'Snippets', variant: 'secondary', size: 'sm', action: 'chat-snippets', disabled: !ok }));
+        paint('[data-chat-snippets]', ui.iconButton('scroll-text', { tip: 'Prompts and Playbooks', variant: 'secondary', size: 'sm', action: 'chat-snippets', disabled: !ok }));
         paint('[data-chat-schedule]', ui.iconButton('calendar-clock', { tip: 'Schedule', variant: 'secondary', size: 'sm', action: 'chat-schedule', disabled: !ok }));
         paint('[data-chat-task]', locked ? ui.button('Stop scheduled task', { icon: 'square', variant: 'danger', size: 'sm', collapse: true, action: 'schedule-stop', attrs: `data-project="${ui.esc(C.name)}"` }) : '');
         const list = models();
@@ -2349,6 +2362,10 @@ views.chat = (() => {
     ui.on('chat-sequence-resume', (b) => {
         if (!C) return;
         api.resumeSequence(C.name, b.dataset.id).catch((err) => ui.toast(`Resume failed: ${err.message}`, { kind: 'error' }));
+    });
+    ui.on('chat-sequence-skip', (b) => {
+        if (!C) return;
+        api.skipSequence(C.name, b.dataset.id).catch((err) => ui.toast(`Skipping failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-sequence-remove', (b) => {
         if (!C) return;

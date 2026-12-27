@@ -22,8 +22,8 @@ func restoredLater(list []schedule.Later, now time.Time) []schedule.Later {
 	return out
 }
 
-func (s *Session) AddLater(text string, at time.Time, save Save) (schedule.Later, error) {
-	m := schedule.Later{ID: uuid.New().String(), Text: text, At: at.UnixMilli()}
+func (s *Session) AddLater(m schedule.Later, save Save) (schedule.Later, error) {
+	m.ID = uuid.New().String()
 	s.mu.Lock()
 	next := append(slices.Clone(s.r.snap.Later), m)
 	if err := save(s.r.snap.Schedule, next, s.r.snap.Sequences); err != nil {
@@ -71,14 +71,14 @@ func (s *Session) laterEdit(id string, save Save, stage func(list []schedule.Lat
 }
 
 func (s *Session) readyLocked() bool {
-	return s.running() && s.r.snap.State != StateStarting && !s.r.snap.Turn && s.ending == 0 && !s.awaiting && !s.laterTurn && (s.acp == nil || !s.acp.prompting)
+	return s.running() && s.r.snap.State != StateStarting && !s.r.snap.Turn && s.ending == 0 && !s.sending && !s.cut.open && (s.acp == nil || !s.acp.prompting)
 }
 
 func (s *Session) laterKickLocked() {
-	if s.laterSending != "" || !s.readyLocked() {
+	if s.laterSending != "" || s.unfinished || !s.readyLocked() {
 		return
 	}
-	now, agents := time.Now().UnixMilli(), s.agentsHoldLocked()
+	now, agents := time.Now().UnixMilli(), s.r.agentsRunning()
 	var due *schedule.Later
 	for i, m := range s.r.snap.Later {
 		if !m.Held && m.At <= now && (m.Now || !agents) && (due == nil || m.At < due.At) {
@@ -89,7 +89,20 @@ func (s *Session) laterKickLocked() {
 		return
 	}
 	id, text := due.ID, due.Text
-	s.laterSending, s.laterTurn = id, true
+	if len(due.Prompts) > 0 {
+		q := newSequence(due.Title, due.Prompts)
+		q.Now = due.Now
+		s.r.snap.Later = slices.DeleteFunc(slices.Clone(s.r.snap.Later), func(m schedule.Later) bool { return m.ID == id })
+		at := slices.IndexFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.Held })
+		if at < 0 {
+			at = len(s.r.snap.Sequences)
+		}
+		s.r.snap.Sequences = slices.Insert(slices.Clone(s.r.snap.Sequences), at, q)
+		s.laterArmLocked()
+		s.sequenceKickLocked()
+		return
+	}
+	s.laterSending, s.sending = id, true
 	s.background(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
 		defer cancel()
@@ -103,9 +116,9 @@ func (s *Session) laterKickLocked() {
 				s.r.snap.Later = slices.Delete(s.r.snap.Later, i, i+1)
 			}
 		case errors.Is(err, ErrNotRunning):
-			s.laterTurn = false
+			s.sending = false
 		default:
-			s.laterTurn = false
+			s.sending = false
 			if i >= 0 {
 				s.r.snap.Later[i].Held = true
 			}
@@ -131,10 +144,12 @@ func (s *Session) laterArmLocked() {
 	s.laterTimer = time.AfterFunc(time.Until(time.UnixMilli(next)), func() {
 		defer s.host.recovered(s.name)
 		s.mu.Lock()
-		defer s.mu.Unlock()
-		if gen == s.laterGen {
-			s.laterKickLocked()
+		if gen != s.laterGen {
+			s.mu.Unlock()
+			return
 		}
+		s.laterKickLocked()
+		s.taskChangedLocked()
 	})
 }
 
