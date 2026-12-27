@@ -36,7 +36,7 @@ views.compact = (() => {
             subtitle: ui.esc(p.name),
             size: 'sm',
             body: `<form id="compact-form" novalidate class="flex flex-col gap-4 pt-1">
-                <span class="-mx-3 block">${ui.switch({ name: 'compact-on', label: 'Compact with claudex', checked: on })}</span>
+                <span class="-mr-3 -ml-2 block">${ui.switch({ name: 'compact-on', label: 'Compact with claudex', checked: on })}</span>
                 <p class="px-1 text-xs text-overlay1">${net} That safety net works whether this is on or off.</p>
                 <div data-compact-fields class="flex flex-col gap-4" ${on ? '' : 'hidden'}>
                     <div class="flex flex-col gap-2">

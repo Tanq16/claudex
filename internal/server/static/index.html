@@ -64,9 +64,9 @@
       .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider { width: 6px !important; left: 4px !important; border-radius: 9999px; transition: width .3s, left .3s, background-color .3s; }
       .xterm .xterm-scrollable-element > .scrollbar.vertical:hover > .slider { width: 8px !important; left: 3px !important; }
 
-      .markdown-body { color: var(--ctp-subtext0); line-height: 1.7; font-size: 15px; }
+      .markdown-body { contain: layout paint; color: var(--ctp-subtext0); line-height: 1.7; font-size: 15px; }
       .markdown-body > :first-child { margin-top: 0; }
-      .markdown-body h1, .markdown-body h2, .markdown-body h3 { margin-top: 28px; margin-bottom: 14px; font-family: 'Google Sans', sans-serif; font-weight: 500; line-height: 1.25; padding-bottom: 0.3em; scroll-margin-top: 16px; }
+      .markdown-body h1, .markdown-body h2, .markdown-body h3 { margin-top: 28px; margin-bottom: 14px; font-family: var(--font-display); font-weight: 500; line-height: 1.25; padding-bottom: 0.3em; scroll-margin-top: 16px; }
       .markdown-body h1 { font-size: 2em; color: var(--ctp-lavender); border-bottom: 1px solid var(--ctp-surface0); }
       .markdown-body h2 { font-size: 1.5em; color: var(--ctp-mauve); border-bottom: 1px solid color-mix(in oklab, var(--ctp-surface0) 50%, transparent); }
       .markdown-body h3 { font-size: 1.25em; color: var(--ctp-blue); }
@@ -82,7 +82,7 @@
       .markdown-body li { margin-bottom: 0.25em; }
       .markdown-body li::marker { color: var(--ctp-overlay1); }
       .markdown-body li:has(> [role=checkbox], > p > [role=checkbox]) { list-style: none; }
-      .markdown-body code { font-family: 'JetBrains Mono', monospace; color: var(--ctp-peach); background-color: var(--ctp-surface0); border-radius: 6px; padding: 0.15em 0.4em; font-size: 0.875em; }
+      .markdown-body code { font-family: var(--font-mono); color: var(--ctp-peach); background-color: var(--ctp-surface0); border-radius: 6px; padding: 0.15em 0.4em; font-size: 0.875em; }
       .markdown-body pre { position: relative; background-color: var(--ctp-base); border-radius: 1rem; padding: 1rem 1.25rem; margin-bottom: 16px; overflow: auto; }
       .markdown-body pre code { color: var(--ctp-text); background-color: transparent; padding: 0; font-size: 0.8125rem; line-height: 1.65; }
 
@@ -101,12 +101,12 @@
       .hljs-emphasis { font-style: italic; }
       .hljs-strong { font-weight: 600; }
 
-      .markdown-body table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid color-mix(in oklab, var(--ctp-surface1) 50%, transparent); border-radius: 1rem; overflow: hidden; margin-bottom: 1.5rem; font-size: 14px; }
+      .markdown-body table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid color-mix(in oklab, var(--ctp-surface1) 50%, transparent); border-radius: 1rem; overflow: hidden; margin-bottom: 1.5rem; font-size: 14px; text-align: left; }
       .markdown-body [data-table] > table { margin-bottom: 0; }
       .markdown-body thead { background-color: color-mix(in oklab, var(--ctp-mauve) 10%, transparent); }
       .markdown-body tr:nth-child(2n) { background-color: color-mix(in oklab, var(--ctp-surface0) 30%, transparent); }
-      .markdown-body th { color: var(--ctp-mauve); font-weight: 600; border-bottom: 1px solid color-mix(in oklab, var(--ctp-surface1) 50%, transparent); border-right: 1px solid color-mix(in oklab, var(--ctp-surface0) 50%, transparent); padding: 10px 16px; text-align: left; }
-      .markdown-body td { border-bottom: 1px solid color-mix(in oklab, var(--ctp-surface0) 30%, transparent); border-right: 1px solid color-mix(in oklab, var(--ctp-surface0) 30%, transparent); padding: 10px 16px; text-align: left; }
+      .markdown-body th { color: var(--ctp-mauve); font-weight: 600; border-bottom: 1px solid color-mix(in oklab, var(--ctp-surface1) 50%, transparent); border-right: 1px solid color-mix(in oklab, var(--ctp-surface0) 50%, transparent); padding: 10px 16px; }
+      .markdown-body td { border-bottom: 1px solid color-mix(in oklab, var(--ctp-surface0) 30%, transparent); border-right: 1px solid color-mix(in oklab, var(--ctp-surface0) 30%, transparent); padding: 10px 16px; }
       .markdown-body th:last-child, .markdown-body td:last-child { border-right: none; }
       .markdown-body tr:last-child td { border-bottom: none; }
       .markdown-body blockquote { border-left: 0.25em solid color-mix(in oklab, var(--ctp-surface1) 60%, transparent); padding: 0 1em; margin-bottom: 16px; }
@@ -133,7 +133,8 @@
       .mermaid > svg { margin-inline: auto; }
       .mermaid:not([data-processed]) { color: transparent; min-height: 8rem; }
       .mermaid[data-failed] { color: var(--ctp-overlay1); }
-      .mermaid .grid .tick line { stroke: var(--ctp-surface0) !important; stroke-width: 0.5px !important; opacity: 0.5 !important; }
+      .mermaid .grid .tick { opacity: 1 !important; }
+      .mermaid .grid .tick line { stroke: var(--ctp-surface0) !important; stroke-width: 0.5px !important; opacity: 0.4 !important; }
       .mermaid .grid .tick text { fill: var(--ctp-subtext0) !important; }
       .mermaid .grid path { stroke: var(--ctp-surface0) !important; stroke-width: 0.5px !important; }
       .mermaid .section { stroke: none !important; }
@@ -182,7 +183,7 @@
         <nav id="nav-links" class="ml-auto flex gap-1 rounded-full bg-mantle p-1"></nav>
     </header>
 
-    <main id="view" class="flex-1 min-h-0 px-3 py-3 sm:px-4 sm:py-4 lg:px-5 lg:py-5"></main>
+    <main id="view" class="flex-1 min-h-0 min-w-0 px-3 py-3 sm:px-4 sm:py-4 lg:px-5 lg:py-5"></main>
 
     <div id="layer-root"></div>
 

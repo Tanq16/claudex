@@ -52,7 +52,7 @@ views.dashboard = {
         const active = projects.filter((p) => p.active).length;
         const inactive = projects.length - active;
         const header = this.root.querySelector('[data-dash-header]');
-        header.innerHTML = `
+        ui.redraw(header, `
             <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-mantle text-mauve"><i data-icon="folder-tree" class="size-5"></i></span>
             <div class="min-w-0 flex-1">
                 <h1 data-tip="${ui.esc(root)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(root)}</h1>
@@ -71,7 +71,7 @@ views.dashboard = {
                     { value: 'active', label: 'Active', icon: 'activity', count: active },
                     { value: 'inactive', label: 'Inactive', icon: 'folders', count: inactive },
                 ],
-            })}</span>` : ''}`;
+            })}</span>` : ''}`);
     },
 
     renderBody() {
@@ -105,7 +105,7 @@ views.dashboard = {
             </section>
             <section data-region="inactive" class="flex min-h-0 flex-col rounded-3xl bg-mantle">
                 <header class="flex shrink-0 flex-col gap-3 p-3 md:p-4 md:pb-3">
-                    <h2 class="px-1 font-display text-[16px] font-medium text-text max-md:hidden">Inactive</h2>
+                    <h2 class="flex min-h-8 items-center px-1 font-display text-[16px] font-medium text-text max-md:hidden">Inactive</h2>
                     <div class="flex items-center gap-2">
                         <span class="relative block min-w-0 flex-1">
                             ${ui.search({ name: 'dash-filter', placeholder: 'Filter', value: this.local.filter, attrs: 'data-dash-filter' })}
@@ -166,8 +166,7 @@ views.dashboard = {
         const host = this.root.querySelector(`[data-list="${name}"]`);
         if (host._html === html) return;
         host._html = html;
-        host.innerHTML = html;
-        ui.icons(host);
+        ui.redraw(host, html);
         this.fitTables();
     },
 
@@ -256,19 +255,19 @@ views.dashboard = {
             : inactive;
         list.classList.toggle('h-full', !rows.length);
         if (!inactive.length) {
-            list.innerHTML = `<li class="h-full">${ui.empty({ icon: 'check-check', title: 'Everything is running', hint: 'Every project has an active session.' })}</li>`;
+            ui.redraw(list, `<li class="h-full">${ui.empty({ icon: 'check-check', title: 'Everything is running', hint: 'Every project has an active session.' })}</li>`);
             return;
         }
         if (!rows.length) {
-            list.innerHTML = `<li class="h-full">${ui.empty({
+            ui.redraw(list, `<li class="h-full">${ui.empty({
                 icon: 'search-x',
                 title: 'No matches',
                 hint: `No directory matches <span class="font-mono text-subtext0">${ui.esc(q)}</span>.`,
                 action: ui.button('Clear filter', { icon: 'x', size: 'sm', variant: 'ghost', action: 'dash-clear-filter' }),
-            })}</li>`;
+            })}</li>`);
             return;
         }
-        list.innerHTML = rows.slice(0, LIST_CAP).map((p) => this.row(p)).join('') + moreRow(rows);
+        ui.redraw(list, rows.slice(0, LIST_CAP).map((p) => this.row(p)).join('') + moreRow(rows));
     },
 
     row(p) {

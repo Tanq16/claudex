@@ -28,8 +28,8 @@ views.schedule = (() => {
             icon: 'calendar-clock',
             subtitle: ui.esc(name),
             body: `<form id="schedule-form" novalidate class="grid gap-4 pt-1 sm:grid-cols-2">
-                <div class="sm:col-span-2">${ui.field('Kind', ui.segmented({ name: 's-kind', value: 'once', full: true, options: [{ value: 'once', label: 'Once', icon: 'alarm-clock', compact: true }, { value: 'repeat', label: 'Repeat', icon: 'repeat', compact: true }, { value: 'hours', label: 'Every N hours', icon: 'clock', compact: true }] }), { group: true })}</div>
-                <div class="sm:col-span-2">${ui.field('Send', ui.segmented({ name: 's-send', value: 'prompt', full: true, options: [{ value: 'prompt', label: 'Typed prompt', icon: 'pencil', compact: true }, { value: 'snippet', label: 'Prompt or playbook', icon: 'scroll-text', compact: true, disabled: !list.length }] }), { group: true, hint: list.length ? '' : views.snippets.none })}</div>
+                <div class="sm:col-span-2">${ui.field('Kind', ui.segmented({ name: 's-kind', value: 'once', full: true, options: [{ value: 'once', label: 'Once' }, { value: 'repeat', label: 'Repeat' }, { value: 'hours', label: 'Every N hrs' }] }), { group: true })}</div>
+                <div class="sm:col-span-2">${ui.field('Send', ui.segmented({ name: 's-send', value: 'prompt', full: true, options: [{ value: 'prompt', label: 'Typed prompt' }, { value: 'snippet', label: 'Prompt or playbook', disabled: !list.length }] }), { group: true, hint: list.length ? '' : views.snippets.none })}</div>
                 <div data-send="prompt" class="sm:col-span-2">${ui.field('Prompt', ui.textarea({ name: 'prompt', rows: 4, value: prompt, placeholder: 'Text, a slash command, or a skill', attrs: 'autofocus' }))}</div>
                 <div data-send="snippet" class="sm:col-span-2">${ui.field('Prompt or playbook', views.snippets.select('snippet', '', list), { hint: 'Each run sends a whole playbook. Later edits to it do not change this schedule.' })}</div>
                 <div data-for="once" class="sm:col-span-2">${ui.field('When', ui.segmented({ name: 's-when', value: '15', full: true, options: [{ value: '15', label: '15 min' }, { value: '60', label: '1 hour' }, { value: '180', label: '3 hours' }, { value: 'at', label: 'Pick', icon: 'calendar-clock' }] }), { group: true })}</div>
@@ -77,9 +77,9 @@ views.schedule = (() => {
                 if (when === 'at') {
                     const date = ui.value(form, 's-date');
                     const time = ui.value(form, 's-time');
-                    if (!date || !time) return ui.invalid(picker, 'Pick a date and a time');
+                    if (!date || !time) return refuse('s-date', 'Pick a date and a time');
                     at = new Date(`${date}T${time}`).getTime();
-                    if (at <= Date.now()) return ui.invalid(picker, 'That time has passed');
+                    if (at <= Date.now()) return refuse('s-date', 'That time has passed');
                 }
                 const r = await ui.submit(m, () => api.sendLater(name, { [saved ? 'snippet' : 'text']: what, at }));
                 if (!r.ok) return;
