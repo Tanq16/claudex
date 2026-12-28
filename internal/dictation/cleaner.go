@@ -22,8 +22,8 @@ import (
 const (
 	cleanTimeout = 45 * time.Second
 	exitWait     = 3 * time.Second
-	claudeModel  = "haiku"
-	agyModel     = "gemini-helium"
+	claudeModel  = "sonnet"
+	agyModel     = "gemini-4-neon"
 	effort       = "low"
 )
 

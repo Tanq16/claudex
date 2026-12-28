@@ -43,7 +43,7 @@ under 15 seconds     recording -> speech model -> message box
 
 ## Cleanup
 
-Haiku cleans up for a Claude project and Helium for an Antigravity one, billed to the project's account. It fixes misheard words and punctuation, and removes filler and repeats. It never answers the text or acts on it.
+Sonnet cleans up for a Claude project and Neon for an Antigravity one, both on low thinking and billed to the project's account. It fixes misheard words and punctuation, and removes filler and repeats. It never answers the text or acts on it.
 
 - **Corrections:** when you say "make it red, no wait, blue", cleanup should keep only the blue. It works on one piece at a time, so a correction that lands in the next piece usually leaves both versions in.
 - **Names:** cleanup knows only the names in your dictionary, and does not read the project. Add a file or product name it keeps getting wrong.
