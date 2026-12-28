@@ -1,10 +1,10 @@
 views.dictation = (() => {
-    const VERBS = { engine: 'Downloading the speech engine for', model: 'Downloading', check: 'Checking' };
+    const VERBS = { engine: 'Downloading the speech engine', model: 'Downloading', check: 'Checking' };
     const WORKING = Object.keys(VERBS);
 
     let changed = () => {};
     let source = null;
-    let link = '';
+    let pick = '';
     let rules = null;
     let speeds = {};
 
@@ -59,28 +59,61 @@ views.dictation = (() => {
         return r;
     };
 
-    const modelRow = (m) => {
+    const chosen = (v) => v.models.find((m) => m.id === pick) || v.models.find((m) => m.selected) || v.models[0];
+
+    const standing = (m) => {
+        if (m.selected) return 'In use';
+        if (m.state === 'ready') return 'Downloaded';
+        if (m.state === 'failed') return 'Download failed';
+        if (WORKING.includes(m.state)) return 'Downloading';
+        return m.size ? size(m.size) : 'Not downloaded';
+    };
+
+    const picker = (v) => {
+        const m = chosen(v);
         const attrs = `data-id="${esc(m.id)}"`;
-        const remove = ui.iconButton('trash-2', { tip: 'Remove', size: 'sm', variant: 'danger', action: 'speech-remove', attrs });
-        if (WORKING.includes(m.state)) {
-            return `<li class="flex items-center gap-3 rounded-2xl bg-surface0/50 p-3 pl-4">
-                <div data-speech-job="${esc(m.id)}" class="min-w-0 flex-1">${ui.job({ verb: VERBS[m.state], name: m.name })}</div>
-                ${ui.iconButton('x', { tip: 'Cancel', size: 'sm', action: 'speech-cancel', attrs })}
-            </li>`;
-        }
-        const state = m.state === 'ready'
-            ? `${m.selected ? ui.status('In use', 'green') : ui.button('Use', { size: 'sm', action: 'speech-use', attrs })}${remove}`
-            : `${ui.button(m.state === 'failed' ? 'Try again' : 'Download', { icon: m.state === 'failed' ? 'rotate-cw' : 'download', size: 'sm', variant: dictation.ready() ? 'secondary' : 'primary', action: 'speech-download', attrs })}${m.custom ? remove : ''}`;
-        const facts = [m.size && size(m.size), m.state === 'ready' && (m.dictionary ? 'Uses your dictionary' : 'Ignores your dictionary, so only cleanup uses it')].filter(Boolean).join(' · ');
-        return `<li class="flex flex-wrap items-center gap-3 rounded-2xl bg-surface0/50 p-3 pl-4">
-            <div class="min-w-40 flex-1">
-                <h4 class="text-sm font-medium wrap-anywhere text-text">${esc(m.name)}</h4>
-                <p class="text-xs text-subtext0">${esc(m.note)}</p>
-                ${facts ? `<p class="mt-0.5 text-xs text-overlay1 tabular-nums">${facts}</p>` : ''}
-                ${m.error ? `<p role="alert" class="mt-1 text-xs wrap-anywhere text-red">${esc(m.error)}</p>` : ''}
+        const working = WORKING.includes(m.state);
+        const remove = m.state === 'ready' || m.custom ? ui.iconButton('trash-2', { tip: 'Remove', variant: 'danger', action: 'speech-remove', attrs }) : '';
+        const action = working
+            ? ui.iconButton('x', { tip: 'Cancel download', action: 'speech-cancel', attrs })
+            : m.state === 'ready'
+                ? (m.selected ? '' : ui.button('Use', { action: 'speech-use', attrs }))
+                : ui.button(m.state === 'failed' ? 'Try again' : 'Download', { icon: m.state === 'failed' ? 'rotate-cw' : 'download', variant: 'primary', action: 'speech-download', attrs });
+        const field = (key, cls = '') => `<span data-job-${key} class="empty:hidden ${cls}"></span>`;
+        const about = working
+            ? `<p data-speech-job="${esc(m.id)}" class="flex min-h-4 items-center gap-2 px-1 font-mono text-xs tabular-nums text-overlay1">${ui.spinner('size-3.5 shrink-0 text-blue')}<span class="font-sans">${VERBS[m.state]}</span><span data-job-bar hidden class="w-32 shrink">${ui.meter(0, 'blue', 'h-1.5')}</span>${field('pct', 'text-subtext0')}${field('amount')}${field('rate')}${field('eta')}</p>`
+            : m.error
+                ? `<p role="alert" class="px-1 text-xs wrap-anywhere ink-red">${esc(m.error)}</p>`
+                : `<p class="px-1 text-xs text-overlay1">${esc([m.note, m.size && size(m.size), m.state === 'ready' && !m.dictionary && 'Ignores your dictionary'].filter(Boolean).join(' · '))}</p>`;
+        const using = v.models.find((x) => x.selected);
+        return `<div class="flex items-center gap-2">
+                <span class="min-w-0 flex-1">${ui.select({ name: 'speech-model', value: m.id, options: v.models.map((x) => ({ value: x.id, label: x.name, hint: [standing(x), x.note].filter(Boolean).join(' · ') })) })}</span>
+                ${action}${remove}
             </div>
-            <span class="ml-auto flex shrink-0 items-center gap-2">${state}</span>
-        </li>`;
+            ${about}
+            <p class="px-1 text-xs text-overlay1">${using ? `In use: <span class="text-text">${esc(using.name)}</span>` : 'No model in use yet'}</p>`;
+    };
+
+    const addModel = () => {
+        const m = ui.modal.open({
+            title: 'Add a model',
+            icon: 'link-2',
+            size: 'sm',
+            body: `<form id="speech-link-form" novalidate class="flex flex-col gap-4 pt-1">
+                ${ui.field('Hugging Face link', ui.input({ name: 'url', placeholder: 'https://huggingface.co/…/model.gguf', mono: true, attrs: 'autofocus inputmode="url"' }), { hint: 'A GGUF file that transcribe.cpp supports' })}
+            </form>`,
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Download', { icon: 'download', variant: 'primary', type: 'submit', attrs: 'form="speech-link-form"' })}`,
+        });
+        m.el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) m.close(); });
+        m.el.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target); });
+        m.el.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const before = new Set(dictation.view().models.map((x) => x.id));
+            const r = await ui.submit(m, () => api.addSpeechModel(m.el.querySelector('[data-name="url"]').value));
+            if (!r.ok) return;
+            pick = r.result.models.find((x) => !before.has(x.id))?.id ?? pick;
+            take(r.result);
+        });
     };
 
     const wordRow = (w) => {
@@ -102,11 +135,8 @@ views.dictation = (() => {
         return `<div class="grid items-start gap-6 lg:grid-cols-2">
             <div class="flex min-w-0 flex-col gap-6">
                 <section class="flex flex-col gap-2">
-                    ${heading('Speech model')}
-                    <ul class="flex flex-col gap-2">${v.models.map(modelRow).join('')}</ul>
-                    <form data-speech-link novalidate class="mt-2 flex flex-col gap-2">
-                        ${ui.field('Another model', `<span class="flex gap-2"><span class="min-w-0 flex-1">${ui.input({ name: 'url', value: link, placeholder: 'https://huggingface.co/…/model.gguf', mono: true, attrs: 'data-dictation-field inputmode="url"' })}</span>${ui.button('Download', { icon: 'download', type: 'submit' })}</span>`, { group: true, hint: 'A Hugging Face link to a GGUF file that transcribe.cpp supports' })}
-                    </form>
+                    ${heading('Speech model', 0, ui.button('Add model', { icon: 'plus', size: 'sm', action: 'speech-add' }))}
+                    ${picker(v)}
                 </section>
                 <section class="flex flex-col gap-2">
                     ${heading('Cleanup rules')}
@@ -177,28 +207,19 @@ views.dictation = (() => {
 
     document.addEventListener('input', (e) => {
         if (!e.target.hasAttribute?.('data-dictation-field')) return;
-        if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target);
-        if (e.target.dataset.name === 'url') {
-            link = e.target.value;
-            return;
-        }
         rules = e.target.value;
         document.querySelector('[data-action="dictation-rules-save"]').disabled = rules.trim() === dictation.view().rules;
     });
 
-    document.addEventListener('submit', async (e) => {
-        if (!e.target.matches('[data-speech-link]')) return;
-        e.preventDefault();
-        const input = e.target.querySelector('input');
-        try {
-            const next = await api.addSpeechModel(link);
-            link = input.value = input.defaultValue = '';
-            take(next);
-        } catch (err) {
-            if (err.status !== 401) ui.invalid(input, err.message[0].toUpperCase() + err.message.slice(1));
-        }
+    document.addEventListener('ui-change', (e) => {
+        if (e.detail.name !== 'speech-model') return;
+        pick = e.detail.value;
+        const m = dictation.view().models.find((x) => x.id === pick);
+        if (m?.state === 'ready' && !m.selected) act('Switching the model', () => api.pickSpeechModel(m.id));
+        else changed();
     });
 
+    ui.on('speech-add', addModel);
     ui.on('speech-download', (b) => act('Download', () => api.downloadSpeechModel(b.dataset.id)));
     ui.on('speech-cancel', (b) => act('Cancel', () => api.cancelSpeechModel(b.dataset.id)));
     ui.on('speech-use', (b) => act('Switching the model', () => api.pickSpeechModel(b.dataset.id)));

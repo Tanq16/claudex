@@ -190,9 +190,7 @@ func (m *Manager) install(ctx context.Context, model Model, j *job) error {
 	}
 	next := m.settings
 	next.Checked = cloneWith(next.Checked, model.ID, w.Info)
-	if !m.downloaded(next.Model) {
-		next.Model = model.ID
-	}
+	next.Model = model.ID
 	return m.saveLocked(next)
 }
 
