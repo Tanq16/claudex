@@ -18,6 +18,7 @@ views.dictation = (() => {
     const heading = (title, count, extra = '') => `<header class="flex min-h-8 items-center gap-2 pl-1">
         <h3 class="flex-1 ${ui.cls.label}">${title}${count ? ` <span class="tabular-nums text-overlay0">${count}</span>` : ''}</h3>${extra}
     </header>`;
+    const region = (key, html, cls = '') => `<div data-scroll="lane" data-scroll-key="dictation-${key}" class="-mr-3.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto ${cls}">${html}</div>`;
     const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
     const shape = (v) => JSON.stringify(v && { ...v, models: v.models.map((m) => ({ ...m, done: 0, total: 0 })) });
 
@@ -171,11 +172,11 @@ views.dictation = (() => {
     };
 
     const pastBody = () => {
-        if (pastError) return `<p role="alert" class="px-1 text-sm wrap-anywhere ink-red">${esc(pastError)}</p>`;
+        if (pastError) return `<p role="alert" class="px-3 text-sm wrap-anywhere ink-red">${esc(pastError)}</p>`;
         if (!past) return `<p class="flex justify-center py-6 text-overlay1">${ui.spinner('size-5')}</p>`;
         if (!past.entries.length) return ui.empty({ icon: 'mic', title: 'No dictations yet', fill: false });
-        const older = past.older ? `<p class="px-1 py-2 text-xs wrap-anywhere text-overlay1">Older dictations are in <span class="font-mono">${esc(past.older)}</span></p>` : '';
-        return `<ul data-past class="-mx-2 flex flex-col">${past.entries.slice(0, shown).map(pastRow).join('')}</ul><div data-past-end class="h-px"></div>${older}`;
+        const older = past.older ? `<p class="px-3 py-2 text-xs wrap-anywhere text-overlay1">Older dictations are in <span class="font-mono">${esc(past.older)}</span></p>` : '';
+        return `<ul data-past class="flex flex-col">${past.entries.slice(0, shown).map(pastRow).join('')}</ul><div data-past-end class="h-px"></div>${older}`;
     };
 
     const mount = (root) => {
@@ -192,7 +193,7 @@ views.dictation = (() => {
             shown = list.children.length;
             measurePast([...list.children].slice(from));
             if (shown >= past.entries.length) more.disconnect();
-        }, { root: list.closest('[data-scroll]'), rootMargin: '0px 0px 600px 0px' });
+        }, { scrollMargin: '0px 0px 600px 0px' });
         more.observe(root.querySelector('[data-past-end]'));
     };
 
@@ -203,20 +204,20 @@ views.dictation = (() => {
         if (!v) return `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${ui.spinner('size-5')}</p>`;
         if (!v.enabled) return ui.empty({ icon: 'mic', title: 'Dictation is off', hint: 'Turn it on to add a mic to the message box' });
         const add = `${v.wispr ? ui.button('Import from Wispr Flow', { icon: 'import', size: 'sm', variant: 'ghost', collapse: true, action: 'dictation-import' }) : ''}${ui.button('Add word', { icon: 'plus', size: 'sm', action: 'dictation-word-add' })}`;
-        return `<div class="grid items-start gap-6 lg:grid-cols-2">
+        return `<div class="grid gap-6 lg:min-h-80 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
             <div class="flex min-w-0 flex-col gap-6">
-                <section class="flex flex-col gap-2">
+                <section class="flex shrink-0 flex-col gap-2">
                     ${heading('Speech model', 0, ui.button('Add model', { icon: 'plus', size: 'sm', action: 'speech-add' }))}
                     ${picker(v)}
                 </section>
-                <section class="flex flex-col gap-2">
+                <section class="flex flex-col gap-2 lg:min-h-0 lg:flex-1">
                     ${heading('Dictionary', v.words.length, add)}
-                    ${v.words.length ? `<ul class="flex flex-col">${v.words.map(wordRow).join('')}</ul>` : ui.empty({ icon: 'book-marked', title: 'No words yet', hint: 'Add the names and terms that dictation gets wrong.', fill: false })}
+                    ${region('words', v.words.length ? `<ul class="flex flex-col">${v.words.map(wordRow).join('')}</ul>` : ui.empty({ icon: 'book-marked', title: 'No words yet', hint: 'Add the names and terms that dictation gets wrong.', fill: false }))}
                 </section>
             </div>
             <section class="flex min-w-0 flex-col gap-2">
                 ${heading('History', past?.entries.length)}
-                ${pastBody()}
+                ${region('past', pastBody(), '-ml-2')}
             </section>
         </div>`;
     };
