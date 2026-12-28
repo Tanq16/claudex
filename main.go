@@ -13,11 +13,18 @@ import (
 	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/paths"
 	"github.com/tanq16/claudex/internal/server"
+	"github.com/tanq16/claudex/internal/speech"
 )
 
 var Version = server.DevBuild
 
 func main() {
+	if len(os.Args) == 4 && os.Args[1] == speech.WorkerArg {
+		if speech.RunWorker(os.Args[2], os.Args[3]) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "."

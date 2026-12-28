@@ -178,6 +178,7 @@ func (s *Server) resumeAttached() error {
 func (s *Server) shutdown() {
 	s.cancel()
 	s.syncAttached()
+	s.dictation.Close()
 	s.host.Shutdown()
 	s.lock.Close()
 }

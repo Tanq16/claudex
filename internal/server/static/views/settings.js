@@ -5,6 +5,7 @@ views.settings = (() => {
         { id: 'config', label: 'Config', icon: 'sliders-horizontal' },
         { id: 'presets', label: 'Presets', icon: 'package' },
         { id: 'mcp', label: 'MCP', icon: 'plug' },
+        { id: 'dictation', label: 'Dictation', icon: 'mic' },
         { id: 'machine', label: 'Machine', icon: 'server' },
     ];
 
@@ -516,6 +517,7 @@ views.settings = (() => {
     const body = (id) => {
         if (id === 'machine') return machineBody();
         if (id === 'mcp') return views.mcp.body();
+        if (id === 'dictation') return views.dictation.body();
         if (!s.data && s.error) {
             return ui.empty({ icon: 'circle-alert', title: 'Could not load settings', hint: esc(s.error), action: ui.button('Retry', { icon: 'refresh-cw', action: 'settings-retry' }) });
         }
@@ -552,7 +554,7 @@ views.settings = (() => {
 
     const held = () => {
         const el = document.activeElement;
-        return s.pressed || ui.popover.current || (s.el.contains(el) && el.matches('[data-dv], [data-list-input]') && el.value !== el.defaultValue);
+        return s.pressed || ui.popover.current || (s.el.contains(el) && el.matches('[data-dv], [data-list-input], [data-dictation-field]') && el.value !== el.defaultValue);
     };
 
     const catchUp = () => setTimeout(() => { if (s.el && s.stale) render(); });
@@ -568,6 +570,7 @@ views.settings = (() => {
         s.el.querySelectorAll('[data-scroll-key]').forEach((n) => {
             n.scrollTop = s.scroll[n.dataset.scrollKey] || 0;
         });
+        views.dictation.progress(s.el);
         ui.cursor.resolveAt();
     };
 
@@ -577,6 +580,7 @@ views.settings = (() => {
     }, true));
 
     views.mcp.onChange(render);
+    views.dictation.onChange(render);
 
     const loadSettings = async () => {
         const before = JSON.stringify([s.data, s.error]);
@@ -670,6 +674,7 @@ views.settings = (() => {
     const sectionOf = (id) => (sections.some((x) => x.id === id) ? id : 'general');
 
     const enter = (id, fresh = false) => {
+        views.dictation.follow(id === 'dictation');
         if (id === 'general') {
             loadUsage();
             loadLog();
@@ -1433,6 +1438,7 @@ views.settings = (() => {
             s.listeners = [];
             s.machineSeq++;
             s.pending.delete('machine');
+            views.dictation.follow(false);
             s.pressed = s.stale = false;
             s.el = null;
         },

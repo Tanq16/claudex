@@ -65,6 +65,19 @@ Sign in opens the service's page in a new tab, which returns to claudex at `/mcp
 - **Expiry:** claudex refreshes tokens on its own. A server whose sign-in can no longer be refreshed shows Signed out, and the agent's requests to it fail with a message to sign in.
 - **Sign out** deletes claudex's copy of the token and does not revoke it at the service.
 
+## Dictation
+
+The mic beside Send, or ⌥+D (Alt+D), starts dictating into the project's message box, and the same again stops it. Pauses do not end a recording. It stops at 2 hours.
+
+- **Setup:** Settings > Dictation downloads the speech engine, transcribe.cpp `v0.6.0`, and a model into `~/.config/claudex/speech/`. The presets are Parakeet Ultra, Qwen3-ASR 1.7B, and Whisper Large v3 Turbo, and Another model takes a Hugging Face link to any GGUF file transcribe.cpp supports. The engine has builds for macOS and for Linux on x86_64 and arm64. Until a model is ready, the mic opens that tab.
+- **Transcribing:** claudex cuts the audio at a pause after about a minute of speech and transcribes each piece in a child process while you talk. The model leaves memory after 10 idle minutes.
+- **Cleanup:** each piece then goes to the project's own agent, Haiku for a Claude project and Helium for an Antigravity one, billed to the project's account. It fixes misheard words and punctuation and never acts on the text. It gets the dictionary, your cleanup rules, uncommon words from the project's tracked Markdown files, up to 50 recently changed file names, and names from the last replies in the chat. It runs in `~/.config/claudex/speech/cleanup/`, and Antigravity keeps those chats there.
+- **Failed cleanup:** a piece whose cleanup fails, or comes back much shorter, keeps its raw text, and the bar above the message box says how many pieces were not cleaned up.
+- **Landing:** the text lands at the cursor in the project where the recording started, even after switching projects, and is never sent by itself. Undo takes it back out, and Raw transcript shows what the model heard.
+- **Dictionary:** one list for every project. A word can carry a note, such as how it is misheard, which only cleanup reads. Models that accept a dictionary get the words too, and the tab says which ones do. Selecting text in the message box offers Add to dictionary, which also fixes the selection. Import from Wispr Flow reads the dictionary in Wispr Flow's database on a Mac.
+- **One at a time:** a second dictation, from any tab or device, is refused while one runs.
+- **Dropped connection:** the browser keeps the audio and sends it again once the connection comes back, within a minute.
+
 ## Prompts and Playbooks
 
 The Prompts and Playbooks button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists what you saved, most used first, beside a preview of the highlighted one. The list filters by kind. Search matches a title, then the content.
