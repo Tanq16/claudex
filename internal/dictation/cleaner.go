@@ -23,7 +23,7 @@ const (
 	cleanTimeout = 45 * time.Second
 	exitWait     = 3 * time.Second
 	claudeModel  = "sonnet"
-	agyModel     = "gemini-4-neon"
+	agyModel     = "gemini-helium"
 	effort       = "low"
 )
 
