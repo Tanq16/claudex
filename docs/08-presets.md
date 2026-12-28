@@ -69,3 +69,17 @@ Each of these stops the apply before anything is written, and the message names 
 Clean deletes exactly what apply writes plus the ClaudeX block in `.git/info/exclude`. `.agents/` and `.claude/` go only when left empty, so the resume file and old-files zips stay, and they show in `git status` once the block is gone.
 
 The Clean button shows only when `AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, and `.claude/skills/` all exist and, in a git repository, the ClaudeX block is present.
+
+## Another repository's agent files
+
+`.git/info/exclude` only hides untracked files. A `GEMINI.md` or a `.cursor/rules/` that the repository itself tracks stays in your working tree. Sparse-checkout removes them, on a fresh clone or one you already have:
+
+```bash
+git sparse-checkout set --no-cone '/*' '!/GEMINI.md' '!/.cursor/' '!/.github/copilot-instructions.md'
+```
+
+`git pull` still updates everything else, and `git status` stays clean. `git sparse-checkout disable` puts the files back.
+
+- **Deprecated mode:** git deprecates `--no-cone`, but no other mode can exclude a single file.
+- **`--skip-worktree`:** `git update-index --skip-worktree` is not a substitute, because it does not survive a pull that touches the file.
+- **Tracked `AGENTS.md`:** a repository that tracks a path ClaudeX also writes shows it as modified after presets are applied. Sparse-checkout cannot prevent that.

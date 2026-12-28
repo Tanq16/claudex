@@ -1,0 +1,50 @@
+# Projects and sessions
+
+Every folder under the root that does not start with a dot is a project. A project runs one session at a time, and every session is a chat.
+
+## Starting a session
+
+The new-session dialog starts from an existing directory under the root, a new empty one, or a clone from `gh`. It then picks:
+
+- Claude or Antigravity
+- the account, for Claude
+- the model, effort, and permission mode
+- the MCP servers
+- whether to continue the last conversation
+
+A new empty directory starts as a git repository on `main` unless its Initialize git switch is off. Launching never touches the project's AI files. `~/.config/claudex/state.json` keeps each project's launch settings from its first launch on.
+
+- **Permissions:** a session starts in Bypass unless the project has a saved permission mode.
+- **Accounts:** picking another account later starts new conversations there. Old transcripts stay with the old account.
+
+## How sessions run
+
+ClaudeX hosts each Claude session itself, as a `claude -p` stream-json process. Closing the browser does not stop it. [Antigravity](10-antigravity.md) sessions run `agy acp`.
+
+- **Active:** a project shows as active while its session runs.
+- **Restarting ClaudeX:** sessions stop with it and come back with `claude --continue` at its next start.
+- **Restarting a session** continues its conversation the same way.
+- **Ctrl+C** exits at once when every session is idle. Otherwise it lists what is still running, and a second Ctrl+C stops those sessions and exits.
+- **`SIGTERM`**, or ClaudeX running without a terminal, stops them without asking.
+
+## The project page
+
+The page holds the chat, the project's files, and the session's controls.
+
+- **Files:** browse and render them, create new ones, and upload up to 1 GiB at a time.
+- **Previews:** PDFs and images open full screen. CSV and TSV files show as a table with a Source view.
+- **Deleted files:** a file that `git status` reports as deleted shows in red with any missing parent folders, and does not open.
+- **Shell commands** run in the project directory.
+- **Copy session** copies the conversation as Markdown.
+- **Session details** open from the agent mark in the session rail. They show the status, start time, last activity, account, context use, and limits. Claude reports context by category, and Antigravity reports only the total.
+- **Restart** and **Stop** act on the session.
+- **Apply presets** shows once Settings tracks a [preset](08-presets.md), and **Clean** removes applied ones.
+- **Switching sessions** from the header keeps the page's layout. Each project's expanded folders and chat scroll come back when its page opens again in the same tab.
+
+## Terminal
+
+The Terminal page runs one login shell, `$SHELL -l`, in the home directory.
+
+- **Starting:** no shell runs until Start is pressed. Start and Stop float at the top right and fade while a shell runs.
+- **Leaving the page** keeps the shell running for up to an hour.
+- **A dropped connection** ends it.
