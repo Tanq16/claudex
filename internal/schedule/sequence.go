@@ -7,6 +7,7 @@ type Sequence struct {
 	Sent       int      `json:"sent"`
 	Held       bool     `json:"held,omitzero"`
 	Unfinished bool     `json:"unfinished,omitzero"`
+	Request    []string `json:"request,omitempty"`
 	Now        bool     `json:"now,omitzero"`
 	Compact    bool     `json:"compact,omitzero"`
 	Task       bool     `json:"task,omitzero"`

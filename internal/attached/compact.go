@@ -14,7 +14,6 @@ import (
 const (
 	statusCompacting = "compacting"
 	toolCallGrace    = time.Second
-	continuePrompt   = "The task in progress was interrupted so that this conversation could be compacted, and it may not be finished. Any subagents that were running were stopped too. The summary or notes above say where it stopped. Continue that task from there, launch again any subagent whose result is still needed, and stop once the task is finished. Do not start any later step. If it was already finished, say so in one line."
 )
 
 type Compaction struct {
@@ -91,11 +90,12 @@ func (s *Session) stopOverLimitLocked() {
 		if s.compactStuck || !s.overStopLocked() || s.compactingNowLocked() {
 			return
 		}
-		s.cut.open, s.unfinished = true, true
+		s.cut.open, s.unfinished, s.agentsStopped = true, true, false
 		s.noticeLocked("info", fmt.Sprintf("Stopping here to compact. The context reached %.0f%%, and the upper limit is %d%%. The work continues afterwards.", s.r.snap.Context.Percentage, s.compact.StopAt))
 	}
 	turn, agents := s.r.snap.Turn, s.r.agentIDs()
 	s.cut.asked, s.cut.agents = true, s.cut.agents || len(agents) > 0
+	s.agentsStopped = s.cut.agents
 	s.background(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
 		defer cancel()
@@ -119,7 +119,7 @@ func (s *Session) stopOverLimitLocked() {
 func (s *Session) cutTurnEndedLocked(clean bool) {
 	s.cut.asked = false
 	if clean && !s.cut.agents {
-		s.unfinished = false
+		s.unfinished, s.answered = false, true
 		s.stepDoneLocked()
 	}
 	switch {
@@ -171,7 +171,7 @@ func (s *Session) continueLocked() {
 		return
 	}
 	s.unfinished = false
-	s.sendLocked(continuePrompt, func(err error) {
+	s.sendLocked(continuePrompt(s.asked, s.agentsStopped), false, func(err error) {
 		s.unfinished = true
 		s.holdLocked(false)
 		s.sendFailedLocked("The stopped work was not continued: ", err)

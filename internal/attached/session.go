@@ -150,6 +150,9 @@ type Session struct {
 	compactUnread bool
 	cut           cutState
 	unfinished    bool
+	agentsStopped bool
+	asked         []string
+	answered      bool
 	nativePercent int
 }
 
@@ -247,7 +250,7 @@ func LaunchFor(cfg Config) Launch {
 		}
 		return Launch{Bin: agy.Binary, Args: args, Env: slices.Clone(agyEnv)}
 	}
-	args := streamArgs("--permission-prompt-tool=stdio", "--thinking-display", "summarized", "--allow-dangerously-skip-permissions")
+	args := StreamArgs("--permission-prompt-tool=stdio", "--thinking-display", "summarized", "--allow-dangerously-skip-permissions")
 	if cfg.Continue {
 		args = append(args, "--continue")
 	}
@@ -278,7 +281,7 @@ func command(cfg Config) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-func streamArgs(extra ...string) []string {
+func StreamArgs(extra ...string) []string {
 	return append([]string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}, extra...)
 }
 
@@ -289,7 +292,7 @@ func withoutNested(base []string) []string {
 	})
 }
 
-func environ(base []string) []string {
+func Environ(base []string) []string {
 	return append(withoutNested(base), claudeEnv...)
 }
 
@@ -693,6 +696,10 @@ func (s *Session) settings() (Settings, bool) {
 }
 
 func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string, error) {
+	return s.prompt(ctx, text, blocks, true)
+}
+
+func (s *Session) prompt(ctx context.Context, text string, blocks []any, asks bool) (string, error) {
 	if strings.TrimSpace(text) == "" && len(blocks) == 0 {
 		return "", fmt.Errorf("%w: the prompt is empty", ErrBadAnswer)
 	}
@@ -729,6 +736,9 @@ func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string
 		return "", ErrNotRunning
 	}
 	s.mu.Lock()
+	if asks {
+		s.askLocked(text)
+	}
 	if s.acp != nil && !s.acp.prompting {
 		s.acpFlushLocked()
 	}

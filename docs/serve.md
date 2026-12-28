@@ -78,7 +78,7 @@ claudex sends a playbook itself, so closing the browser does not stop it. Its pr
 
 - **Waiting for subagents:** a turn can end while its background subagents or workflows still run. The next prompt waits until the last one has finished and the turn that takes its report has ended. The row shows how many it waits for, and Send now skips the wait. Background commands are not waited for, since a dev server never ends. Timed messages, Repeat tasks, and auto-compaction wait the same way.
 - **Pausing:** a playbook pauses when you stop its turn, when a turn or a compaction fails, at a usage limit, and at a restart. The step it was on is marked as not finished.
-- **Resuming:** Resume asks the agent to finish that step, then sends the next one. Skip to next step leaves it as it is.
+- **Resuming:** Resume asks the agent to finish that step, quoting the messages you sent it, then sends the next one. Skip to next step leaves it as it is.
 - **Plans:** an Antigravity turn that ends with a plan to approve pauses the playbook too. Its step counts as finished, so Resume sends the next one.
 - **Other messages:** a message typed while a playbook runs waits until it ends. A timed message that comes due sends between two prompts.
 - **Several at once:** a second playbook waits for the first to finish. A timed one goes ahead of a paused one. Removing a paused playbook leaves the next one paused.
@@ -125,7 +125,7 @@ One slider sets two limits. The lower one starts at 10%, and the upper one sits 
 
 - **Below the lower limit:** nothing happens.
 - **Between the two:** nothing is interrupted. claudex compacts once the turn and its subagents have finished.
-- **From the upper limit:** claudex lets the current tool call finish, then stops the turn and every subagent. It compacts, then asks the agent to continue the stopped work. A subagent Claude is waiting on counts as the current tool call, so it finishes too.
+- **From the upper limit:** claudex lets the current tool call finish, then stops the turn and every subagent. It compacts, then asks the agent to continue the stopped work, quoting the messages you sent it since your last request was answered. claudex's own prompts are left out of the quote. A subagent Claude is waiting on counts as the current tool call, so it finishes too.
 - **Stopped subagents:** they start over if their result is still needed. A wider gap between the limits makes this rarer.
 - **What it sends:** a command, `/compact` unless you edit it, or a saved prompt or playbook. You can add your own instructions after the command, such as `/compact keep the decisions`. A deleted prompt or playbook falls back to `/compact`.
 - **Order:** it runs before queued messages, timed messages, the next step of a playbook, and the next scheduled run.
