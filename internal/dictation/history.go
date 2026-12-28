@@ -29,6 +29,27 @@ type Entry struct {
 	Raw     string    `json:"raw,omitempty"`
 }
 
+type Totals struct {
+	Dictations int `json:"dictations"`
+	Words      int `json:"words"`
+	Seconds    int `json:"seconds"`
+}
+
+func (t *Totals) add(o Totals) {
+	t.Dictations += o.Dictations
+	t.Words += o.Words
+	t.Seconds += o.Seconds
+}
+
+func sum(entries []Entry) Totals {
+	t := Totals{Dictations: len(entries)}
+	for _, e := range entries {
+		t.Words += e.Words
+		t.Seconds += e.Seconds
+	}
+	return t
+}
+
 func (m *Manager) remember(r *Recording) {
 	var raw, text []string
 	for _, piece := range r.Status(0).Pieces {
@@ -72,12 +93,12 @@ func (m *Manager) record(e Entry) error {
 	return fsutil.WriteJSON(file, append(entries, e))
 }
 
-func (m *Manager) History() (entries []Entry, older bool, err error) {
+func (m *Manager) History() (entries []Entry, totals Totals, older bool, err error) {
 	m.historyMu.Lock()
 	defer m.historyMu.Unlock()
 	files, err := os.ReadDir(m.cfg.HistoryDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, false, err
+		return nil, Totals{}, false, err
 	}
 	var months []string
 	for _, f := range files {
@@ -90,10 +111,31 @@ func (m *Manager) History() (entries []Entry, older bool, err error) {
 	for _, name := range months[first:] {
 		var month []Entry
 		if err := fsutil.ReadJSON(filepath.Join(m.cfg.HistoryDir, name), &month); err != nil {
-			return nil, false, err
+			return nil, Totals{}, false, err
 		}
 		entries = append(entries, month...)
 	}
+	totals = sum(entries)
+	for _, name := range months[:first] {
+		t, err := m.monthTotals(name)
+		if err != nil {
+			slog.Warn("failed to count a month of dictations", "err", err)
+			continue
+		}
+		totals.add(t)
+	}
 	slices.Reverse(entries)
-	return entries, first > 0, nil
+	return entries, totals, first > 0, nil
+}
+
+func (m *Manager) monthTotals(name string) (Totals, error) {
+	if t, ok := m.months[name]; ok {
+		return t, nil
+	}
+	var month []Entry
+	if err := fsutil.ReadJSON(filepath.Join(m.cfg.HistoryDir, name), &month); err != nil {
+		return Totals{}, err
+	}
+	m.months[name] = sum(month)
+	return m.months[name], nil
 }

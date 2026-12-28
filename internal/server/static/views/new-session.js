@@ -257,8 +257,7 @@ views.newSession = (() => {
                     <div data-region="mode-fields" class="flex flex-col gap-3">${modeFieldsHtml()}</div>
                     <span class="-mr-3 -ml-2 -my-2 flex flex-col">
                         ${ui.switch({ name: 'ns-continue', label: 'Continue the last conversation', hint: canContinue() ? 'Picks up the newest agy conversation in this directory' : 'Needs an existing directory', checked: continuing(), disabled: !canContinue() })}
-                    </span>
-                    ${mcpHtml()}`;
+                    </span>`;
             }
             const accountField = agent.multi()
                 ? ui.field('Account', ui.select({ name: 'ns-account', value: s.account, icon: 'fa-claude', options: state().accounts.map((a) => ({ value: a.dir, label: `Account ${a.n}`, hint: [a.label, a.dir, a.isDefault ? 'default' : ''].filter(Boolean).join(' · '), icon: 'fa-claude' })) }))
@@ -270,9 +269,10 @@ views.newSession = (() => {
                 <span class="-mr-3 -ml-2 -my-2 flex flex-col">
                     ${ui.switch({ name: 'ns-continue', label: 'Continue the last conversation', hint: canContinue() ? 'Picks up the newest conversation in this directory' : 'Needs an existing directory', checked: continuing(), disabled: !canContinue() })}
                     ${ui.switch({ name: 'ns-connectors', label: 'claude.ai connectors', hint: 'Sets ENABLE_CLAUDEAI_MCP_SERVERS for this session', checked: s.connectors })}
-                </span>
-                ${mcpHtml()}`;
+                </span>`;
         };
+
+        const sessionRegion = () => section({ icon: 'terminal', title: 'Session', body: sessionHtml(), cls: 'lg:col-start-2 lg:row-span-2 lg:row-start-1' });
 
         const launchRequest = () => {
             const req = {
@@ -352,9 +352,10 @@ views.newSession = (() => {
             title: 'New session',
             icon: 'square-terminal',
             size: 'xl',
-            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
+            body: `<form id="new-session-form" novalidate class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8">
                 <div data-region="source" class="contents">${sourceHtml()}</div>
-                <div data-region="session" class="contents">${section({ icon: 'terminal', title: 'Session', body: sessionHtml() })}</div>
+                <div data-region="session" class="contents">${sessionRegion()}</div>
+                <div data-region="mcp" class="min-w-0 empty:hidden">${mcpHtml()}</div>
             </form>`,
             footer: footerHtml(),
             onClose: () => {
@@ -400,13 +401,14 @@ views.newSession = (() => {
         const paintTargetDependents = () => {
             applyDefaults();
             paintSession();
+            paintServers();
         };
-
-        const sessionRegion = () => section({ icon: 'terminal', title: 'Session', body: sessionHtml() });
 
         const paintSession = () => paint('session', sessionRegion());
 
-        const regions = () => ({ source: sourceHtml(), session: sessionRegion(), 'footer-actions': actionsHtml() });
+        const paintServers = () => paint('mcp', mcpHtml());
+
+        const regions = () => ({ source: sourceHtml(), session: sessionRegion(), mcp: mcpHtml(), 'footer-actions': actionsHtml() });
 
         let pressed = false;
         let stale = false;
@@ -577,7 +579,7 @@ views.newSession = (() => {
         const known = views.mcp.stamp();
         views.mcp.load().then(() => {
             if (s.closed || views.mcp.stamp() === known) return;
-            paintSession();
+            paintServers();
             paintFooter();
         });
         return m;
