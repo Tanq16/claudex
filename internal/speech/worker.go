@@ -3,6 +3,7 @@ package speech
 import (
 	"bufio"
 	"cmp"
+	"context"
 	"encoding/binary"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -152,38 +153,45 @@ type Worker struct {
 	out  *bufio.Reader
 }
 
-type firstBytes struct{ data []byte }
+type Stderr struct {
+	mu   sync.Mutex
+	data []byte
+}
 
-func (f *firstBytes) Write(p []byte) (int, error) {
-	f.data = append(f.data, p[:min(len(p), 1024-len(f.data))]...)
+func (s *Stderr) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data = append(s.data, p[:min(len(p), 1024-len(s.data))]...)
 	return len(p), nil
 }
 
-func (f *firstBytes) line(err error) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(string(f.data)), "\n")
-	return cmp.Or(first, err.Error())
+func (s *Stderr) Line(fallback string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first, _, _ := strings.Cut(strings.TrimSpace(string(s.data)), "\n")
+	return cmp.Or(first, fallback)
 }
 
 type CrashError struct{ detail string }
 
 func (e *CrashError) Error() string { return "the speech engine stopped: " + e.detail }
 
-func Start(engineDir, modelPath string) (*Worker, error) {
-	w, err := start(engineDir, modelPath)
+func Start(ctx context.Context, engineDir, modelPath string) (*Worker, error) {
+	w, err := start(ctx, engineDir, modelPath)
 	if _, crashed := errors.AsType[*CrashError](err); crashed {
-		return start(engineDir, modelPath, "TRANSCRIBE_BACKENDS=cpu")
+		return start(ctx, engineDir, modelPath, "TRANSCRIBE_BACKENDS=cpu")
 	}
 	return w, err
 }
 
-func start(engineDir, modelPath string, env ...string) (*Worker, error) {
+func start(ctx context.Context, engineDir, modelPath string, env ...string) (*Worker, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(exe, WorkerArg, engineDir, modelPath)
 	cmd.Env = append(os.Environ(), env...)
-	logged := &firstBytes{}
+	logged := &Stderr{}
 	cmd.Stderr = logged
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -197,12 +205,18 @@ func start(engineDir, modelPath string, env ...string) (*Worker, error) {
 		return nil, err
 	}
 	w := &Worker{cmd: cmd, in: in, out: bufio.NewReaderSize(out, 64<<10)}
-	slow := time.AfterFunc(startWait, func() { cmd.Process.Kill() })
+	kill := func() { cmd.Process.Kill() }
+	slow := time.AfterFunc(startWait, kill)
+	stop := context.AfterFunc(ctx, kill)
 	r, err := w.read()
 	slow.Stop()
+	if !stop() {
+		w.Close()
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		w.Close()
-		return nil, &CrashError{detail: logged.line(err)}
+		return nil, &CrashError{detail: logged.Line(err.Error())}
 	}
 	if r.Error != "" {
 		w.Close()

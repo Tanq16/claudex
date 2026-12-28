@@ -11,12 +11,12 @@ import (
 	"io"
 	"os/exec"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/attached"
+	"github.com/tanq16/claudex/internal/speech"
 )
 
 const (
@@ -82,24 +82,7 @@ type process struct {
 	in     io.WriteCloser
 	out    *bufio.Reader
 	dead   bool
-	mu     sync.Mutex
-	stderr strings.Builder
-}
-
-func (p *process) Write(data []byte) (int, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if room := 1024 - p.stderr.Len(); room > 0 {
-		p.stderr.Write(data[:min(room, len(data))])
-	}
-	return len(data), nil
-}
-
-func (p *process) reason() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	first, _, _ := strings.Cut(strings.TrimSpace(p.stderr.String()), "\n")
-	return cmp.Or(first, "the cleanup model stopped")
+	stderr speech.Stderr
 }
 
 func launch(dir string, env []string, name string, args ...string) (*process, error) {
@@ -108,7 +91,7 @@ func launch(dir string, env []string, name string, args ...string) (*process, er
 		return nil, err
 	}
 	p := &process{cmd: exec.Command(bin, args...)}
-	p.cmd.Dir, p.cmd.Env, p.cmd.Stderr = dir, env, p
+	p.cmd.Dir, p.cmd.Env, p.cmd.Stderr = dir, env, &p.stderr
 	p.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	p.cmd.WaitDelay = exitWait
 	if p.in, err = p.cmd.StdinPipe(); err != nil {
@@ -144,7 +127,7 @@ func (p *process) limited(work func() (string, error)) (string, error) {
 	}
 	if errors.Is(err, io.EOF) {
 		p.dead = true
-		err = errors.New(p.reason())
+		err = errors.New(p.stderr.Line("the cleanup model stopped"))
 	}
 	return strings.TrimSpace(text), err
 }

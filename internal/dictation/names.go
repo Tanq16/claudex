@@ -151,8 +151,14 @@ func recentFiles(ctx context.Context, dir string) []string {
 func projectNames(ctx context.Context, dir, replies string) []string {
 	var docs, files []string
 	var wg sync.WaitGroup
-	wg.Go(func() { docs = namesIn(markdown(ctx, dir), markdownNames) })
-	wg.Go(func() { files = recentFiles(ctx, dir) })
+	wg.Go(func() {
+		defer logPanic()
+		docs = namesIn(markdown(ctx, dir), markdownNames)
+	})
+	wg.Go(func() {
+		defer logPanic()
+		files = recentFiles(ctx, dir)
+	})
 	wg.Wait()
 	var out []string
 	for _, name := range slices.Concat(docs, files, namesIn(replies, replyNames)) {

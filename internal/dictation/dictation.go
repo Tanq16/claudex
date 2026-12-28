@@ -161,7 +161,7 @@ func (m *Manager) SaveWord(was string, w Word) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	next := m.settings
-	next.Words = slices.DeleteFunc(slices.Clone(next.Words), func(x Word) bool { return x.Word == was || x.Word == w.Word })
+	next.Words = slices.DeleteFunc(slices.Clone(next.Words), func(x Word) bool { return x.Word == was || strings.EqualFold(x.Word, w.Word) })
 	next.Words = append(next.Words, w)
 	sortWords(next.Words)
 	return m.saveLocked(next)
@@ -207,7 +207,7 @@ func (m *Manager) SetRules(rules string) error {
 	return m.saveLocked(next)
 }
 
-func (m *Manager) speechWorker(model string) (*speech.Worker, error) {
+func (m *Manager) speechWorker(ctx context.Context, model string) (*speech.Worker, error) {
 	m.workerMu.Lock()
 	defer m.workerMu.Unlock()
 	if m.idle != nil {
@@ -217,7 +217,7 @@ func (m *Manager) speechWorker(model string) (*speech.Worker, error) {
 		return m.worker, nil
 	}
 	m.unloadLocked()
-	w, err := speech.Start(speech.EngineDir(m.cfg.Dir), m.path(model))
+	w, err := speech.Start(ctx, speech.EngineDir(m.cfg.Dir), m.path(model))
 	if err != nil {
 		return nil, err
 	}

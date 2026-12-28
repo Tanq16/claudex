@@ -69,7 +69,7 @@ func linked(raw string) (Model, error) {
 	owner, repo, revision, file := m[1], m[2], m[3], m[4]
 	name := strings.TrimSuffix(filepath.Base(file), ".gguf")
 	return Model{
-		ID:   strings.Join([]string{owner, repo, name}, "--"),
+		ID:   strings.Join([]string{owner, repo, strings.ReplaceAll(strings.TrimSuffix(file, ".gguf"), "/", "--")}, "--"),
 		Name: name,
 		Note: owner + "/" + repo,
 		URL:  "https://huggingface.co/" + owner + "/" + repo + "/resolve/" + revision + "/" + file,
@@ -176,7 +176,7 @@ func (m *Manager) install(ctx context.Context, model Model, j *job) error {
 		os.Remove(file)
 		return errors.New("the file is not a GGUF model")
 	}
-	w, err := speech.Start(speech.EngineDir(m.cfg.Dir), file)
+	w, err := speech.Start(ctx, speech.EngineDir(m.cfg.Dir), file)
 	if err != nil {
 		os.Remove(file)
 		return err

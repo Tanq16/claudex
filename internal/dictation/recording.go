@@ -242,7 +242,7 @@ func (r *Recording) use(work func(*speech.Worker) error) error {
 			return err
 		}
 		var w *speech.Worker
-		if w, err = r.manager.speechWorker(r.model); err != nil {
+		if w, err = r.manager.speechWorker(r.ctx, r.model); err != nil {
 			return err
 		}
 		if err = work(w); err == nil {
