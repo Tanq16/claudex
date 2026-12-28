@@ -221,7 +221,7 @@
         return [
             kind === 'rail' ? railActions(p) : primary(p),
             kind === 'sheet' ? '' : act(null, 'fold-horizontal', 'Narrow', 'column-toggle', { tip: 'Narrow column', toggle: true, pressed: column.confined, disabled: false }),
-            act('connectors', 'cable', 'Connectors', 'project-connectors', { tip: agy ? 'MCP servers' : 'Connectors and MCP servers', toggle: true, pressed: p.connectors || p.mcpPicked.length > 0 }),
+            act(null, 'cable', 'Connectors', 'project-connectors', { tip: agy ? 'MCP servers' : 'Connectors and MCP servers', toggle: true, pressed: p.connectors || p.mcpPicked.length > 0 }),
             act(null, views.compact.icon, 'Auto-compact', 'project-compact', { tip: compacts ? `Auto-compacts from ${p.compact.threshold}%, and stops a turn at ${p.compact.stopAt}%` : 'Auto-compaction', toggle: true, pressed: compacts }),
             act(null, 'clipboard-copy', 'Copy', 'project-copy-session', { tip: 'Copy session' }),
             act(null, 'square-terminal', 'Command', 'project-shell'),
@@ -263,9 +263,7 @@
         const p = project();
         if (!p) return;
         const paint = (el, html) => {
-            if (!el) return;
-            el.innerHTML = html;
-            ui.icons(el);
+            if (el) ui.redraw(el, html);
         };
         paint($('[data-p-rail-agent]'), agent.mark(p, { size: 'sm', tip: '' }));
         paint($('[data-p-rail-actions]'), actionStrip(p, 'rail'));
@@ -285,7 +283,7 @@
     const treeRow = (c) => {
         const pad = `style="padding-left:${(c.path.split('/').length - 1) * 14 + 8}px"`;
         const selected = c.path === S.selected ? 'data-selected' : '';
-        const base = `group flex h-8 w-full items-center gap-2 rounded-xl pr-2 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 ${ui.cls.focus} data-selected:bg-surface0 data-selected:text-text data-drop:bg-mauve/15 data-drop:text-mauve ${c.ignored ? 'opacity-60' : ''}`;
+        const base = `group flex min-h-8 w-full items-center py-1.5 gap-2 rounded-xl pr-2 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 ${ui.cls.focus} data-selected:bg-surface0 data-selected:text-text data-drop:bg-mauve/15 data-drop:text-mauve ${c.ignored ? 'opacity-60' : ''}`;
         const [label, tone] = CHANGES[c.change] || [];
         const name = `<span class="${ui.cls.rowText} ${tone ? `text-${tone}` : ''}">${ui.esc(c.name)}</span>`;
         if (c.type === 'dir') {
@@ -912,7 +910,10 @@
         const aside = $('[data-p-tree]');
         const scrim = $('[data-p-scrim]');
         if (!aside) return;
+        const held = aside.contains(document.activeElement);
         aside.style.transform = open ? '' : 'translateX(calc(-100% - 1.5rem))';
+        aside.inert = !open;
+        if (held && !open) $('[data-p-bar] [data-action="project-toggle-tree"]')?.focus({ preventScroll: true });
         scrim.hidden = !open;
         if (open) gitCatchUp();
     };
@@ -982,7 +983,7 @@
                     ${mobile
                         ? '<button type="button" data-p-scrim data-action="project-drawer-close" aria-label="Close files" hidden class="fixed inset-0 z-30 bg-crust/70 backdrop-blur-sm [animation:fade-in_.15s_ease-out]"></button>'
                         : rail('left', '-mr-10', ui.iconButton('panel-left-open', { tip: 'Show files', action: 'project-toggle-tree' }))}
-                    <aside data-p-tree aria-label="Files" class="${treeCls}" ${mobile ? 'style="transform:translateX(calc(-100% - 1.5rem))"' : ''}>
+                    <aside data-p-tree aria-label="Files" class="${treeCls}" ${mobile ? 'inert style="transform:translateX(calc(-100% - 1.5rem))"' : ''}>
                         <header class="flex h-14 shrink-0 items-center gap-0.5 pr-2 md:h-16 ${mobile ? 'pl-5' : 'pl-2'}">
                             ${mobile ? '' : panelBtn('panel-left-close', 'Hide files', 'project-toggle-tree')}
                             <h2 data-p-title data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-text">${ui.esc(p.name)}</h2>
@@ -1313,11 +1314,6 @@
         return runBusy('restart', 'Restart', () => api.restart(p.name), { success: `Restarted ${p.name} with --continue` });
     };
 
-    const setConnectors = (name, connectors, servers) => {
-        const args = ['Connectors', () => api.setConnectors(name, connectors, servers), { success: (r) => (r.restarted ? `Connectors changed, restarted ${name} with --continue` : `Connectors saved for ${name}`) }];
-        return S?.name === name ? runBusy('connectors', ...args) : app.act(...args);
-    };
-
     const offerRestart = async (what) => {
         const p = project();
         if (!p?.active) return;
@@ -1349,10 +1345,14 @@
             const folder = ui.value(m.el, 'nf-folder');
             const name = nameInput.value.trim();
             const content = ui.value(m.el, 'nf-content');
-            if (!name) return ui.invalid(nameInput, 'Enter a file name');
-            if (name.includes('/')) return ui.invalid(nameInput, 'Pick the folder above; the name cannot contain a slash');
+            const refuse = (message) => {
+                ui.invalid(nameInput, message);
+                nameInput.focus();
+            };
+            if (!name) return refuse('Enter a file name');
+            if (name.includes('/')) return refuse('Pick the folder above; the name cannot contain a slash');
             const path = folder ? `${folder}/${name}` : name;
-            if (onDisk(path)) return ui.invalid(nameInput, `${path} already exists`);
+            if (onDisk(path)) return refuse(`${path} already exists`);
             const cur = S;
             const r = await ui.submit(m, () => api.createFile(S.name, path, content), { path: 'nf-name' });
             if (!r.ok) return;
@@ -1527,7 +1527,7 @@
         { icon: 'clipboard-copy', label: 'Copy without tags', hint: 'Messages separated by blank lines', onSelect: () => views.chat.copySession(S.name, false) },
     ]));
     ui.on('project-shell', () => views.shell.open(S.name));
-    ui.on('project-connectors', () => views.mcp.pick(project(), setConnectors));
+    ui.on('project-connectors', () => views.mcp.pick(project()));
     ui.on('project-compact', () => views.compact.open(project()));
     ui.on('project-restart', restart);
     ui.on('project-stop', async () => {

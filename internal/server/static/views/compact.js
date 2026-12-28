@@ -16,7 +16,7 @@ views.compact = (() => {
 
     const zonesHtml = ([threshold, stopAt]) => `
         <p><span class="text-subtext0 tabular-nums">From ${threshold}%:</span> compacts once the turn and its subagents have finished.</p>
-        <p><span class="text-subtext0 tabular-nums">From ${stopAt}%:</span> stops the turn and its subagents, compacts, then continues the work.</p>`;
+        <p><span class="text-subtext0 tabular-nums">From ${stopAt}%:</span> stops the turn and its subagents, compacts, then sends a prompt to continue the stopped work.</p>`;
 
     const open = async (p) => {
         if (opening) return;
@@ -36,7 +36,7 @@ views.compact = (() => {
             subtitle: ui.esc(p.name),
             size: 'sm',
             body: `<form id="compact-form" novalidate class="flex flex-col gap-4 pt-1">
-                <span class="-mx-3 block">${ui.switch({ name: 'compact-on', label: 'Compact with claudex', hint: 'At the limits you pick, with your own command or playbook', checked: on })}</span>
+                <span class="-mr-3 -ml-2 block">${ui.switch({ name: 'compact-on', label: 'Compact with claudex', checked: on })}</span>
                 <p class="px-1 text-xs text-overlay1">${net} That safety net works whether this is on or off.</p>
                 <div data-compact-fields class="flex flex-col gap-4" ${on ? '' : 'hidden'}>
                     <div class="flex flex-col gap-2">
@@ -45,7 +45,7 @@ views.compact = (() => {
                     </div>
                     ${ui.field('Compact with', ui.segmented({ name: 'send', value: picked ? 'snippet' : 'command', full: true, options: [{ value: 'command', label: 'Command' }, { value: 'snippet', label: 'Prompt or playbook', disabled: !list.length }] }), { group: true, hint: list.length ? '' : views.snippets.none })}
                     <div data-send="command" ${picked ? 'hidden' : ''}>${ui.field('Command', ui.textarea({ name: 'command', rows: 3, value: now?.command || '/compact', placeholder: '/compact' }), { hint: 'Add instructions after /compact to say what to keep.' })}</div>
-                    <div data-send="snippet" ${picked ? '' : 'hidden'}>${ui.field('Prompt or playbook', views.snippets.select('snippet', picked, list), { hint: 'Sent in place of /compact. claudex asks for stopped work to continue, so it needs no line for that.' })}</div>
+                    <div data-send="snippet" ${picked ? '' : 'hidden'}>${ui.field('Prompt or playbook', views.snippets.select('snippet', picked, list))}</div>
                 </div>
             </form>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Save', { icon: 'check', variant: 'primary', type: 'submit', attrs: 'form="compact-form"' })}`,

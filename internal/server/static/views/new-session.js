@@ -48,7 +48,8 @@ views.newSession = (() => {
             closed: false,
         };
 
-        const state = () => store.state;
+        let data = store.state;
+        const state = () => data;
         const root = () => state().root;
         const project = () => (s.source === 'existing' ? state().projects.find((p) => p.name === s.dir) : undefined);
         const target = () => ({ existing: s.dir, empty: s.emptyName.trim(), clone: s.cloneName.trim() })[s.source];
@@ -175,7 +176,7 @@ views.newSession = (() => {
             }
             if (s.source === 'empty') {
                 return `${nameField('empty-name', s.emptyName, 'my-new-project')}
-                    <span class="-mx-3 block">${ui.switch({ name: 'ns-init-git', label: 'Initialize git', hint: 'Runs git init -b main in the new directory', checked: s.initGit })}</span>`;
+                    <span class="-mr-3 -ml-2 block">${ui.switch({ name: 'ns-init-git', label: 'Initialize git', hint: 'Runs git init -b main in the new directory', checked: s.initGit })}</span>`;
             }
             return `
                 <p class="flex items-center gap-2.5 px-1 text-sm text-subtext0">
@@ -238,7 +239,7 @@ views.newSession = (() => {
 
         const mcpHtml = () => {
             if (views.mcp.failure()) return note('red', 'circle-alert', `The MCP servers failed to load: ${ui.esc(views.mcp.failure())}`);
-            return views.mcp.count() ? `<section class="-mx-3 flex flex-col gap-1"><h4 class="${ui.cls.label} px-3">MCP servers</h4><div class="grid sm:grid-cols-2">${views.mcp.checklist(s.servers)}</div></section>` : '';
+            return views.mcp.count() ? `<section class="-mr-3 -ml-2 flex flex-col gap-1"><h4 class="${ui.cls.label} px-3">MCP servers</h4><div class="grid sm:grid-cols-2">${views.mcp.checklist(s.servers)}</div></section>` : '';
         };
 
         const sessionHtml = () => {
@@ -254,7 +255,7 @@ views.newSession = (() => {
             if (agy()) {
                 return `${agentChoice}
                     <div data-region="mode-fields" class="flex flex-col gap-3">${modeFieldsHtml()}</div>
-                    <span class="-mx-3 -my-2 flex flex-col">
+                    <span class="-mr-3 -ml-2 -my-2 flex flex-col">
                         ${ui.switch({ name: 'ns-continue', label: 'Continue the last conversation', hint: canContinue() ? 'Picks up the newest agy conversation in this directory' : 'Needs an existing directory', checked: continuing(), disabled: !canContinue() })}
                     </span>
                     ${mcpHtml()}`;
@@ -266,7 +267,7 @@ views.newSession = (() => {
                 ${agentChoice}
                 <div data-region="mode-fields" class="flex flex-col gap-3">${modeFieldsHtml()}</div>
                 ${accountField}
-                <span class="-mx-3 -my-2 flex flex-col">
+                <span class="-mr-3 -ml-2 -my-2 flex flex-col">
                     ${ui.switch({ name: 'ns-continue', label: 'Continue the last conversation', hint: canContinue() ? 'Picks up the newest conversation in this directory' : 'Needs an existing directory', checked: continuing(), disabled: !canContinue() })}
                     ${ui.switch({ name: 'ns-connectors', label: 'claude.ai connectors', hint: 'Sets ENABLE_CLAUDEAI_MCP_SERVERS for this session', checked: s.connectors })}
                 </span>
@@ -312,8 +313,9 @@ views.newSession = (() => {
                 try {
                     const c = await api.command({ ...launchRequest(), name: target() || 'NAME' });
                     if (seq !== commandSeq || s.closed) return;
+                    const before = commandHtml();
                     s.command = c;
-                    paint('command', commandHtml());
+                    if (commandHtml() !== before) paint('command', commandHtml());
                 } catch {}
             }, 120);
         };
@@ -359,6 +361,7 @@ views.newSession = (() => {
                 s.closed = true;
                 clearTimeout(commandTimer);
                 document.removeEventListener('store-change', onStore);
+                ['mouseup', 'dragend'].forEach((type) => document.removeEventListener(type, release, true));
             },
         });
         const el = m.el;
@@ -399,19 +402,35 @@ views.newSession = (() => {
             paintSession();
         };
 
-        const paintSession = () => paint('session', section({ icon: 'terminal', title: 'Session', body: sessionHtml() }));
+        const sessionRegion = () => section({ icon: 'terminal', title: 'Session', body: sessionHtml() });
 
-        const paintAll = () => {
-            paint('source', sourceHtml());
-            paintTargetDependents();
-            paintFooter();
-        };
+        const paintSession = () => paint('session', sessionRegion());
+
+        const regions = () => ({ source: sourceHtml(), session: sessionRegion(), 'footer-actions': actionsHtml() });
+
+        let pressed = false;
+        let stale = false;
 
         const onStore = () => {
+            stale = pressed || Boolean(ui.popover.current);
+            if (stale) return;
+            const before = regions();
+            data = store.state;
             if (!state().accounts.some((a) => a.dir === s.account)) s.account = defaultAccount();
-            paintAll();
+            applyDefaults();
+            for (const [region, html] of Object.entries(regions())) if (html !== before[region]) paint(region, html);
+            refreshCommand();
         };
         document.addEventListener('store-change', onStore);
+
+        const catchUp = () => setTimeout(() => { if (stale && !s.closed) onStore(); });
+        const release = () => {
+            pressed = false;
+            catchUp();
+        };
+        el.addEventListener('mousedown', () => { pressed = true; });
+        el.addEventListener('focusin', catchUp);
+        ['mouseup', 'dragend'].forEach((type) => document.addEventListener(type, release, true));
 
         const loadRepos = async () => {
             s.reposError = '';
@@ -441,10 +460,10 @@ views.newSession = (() => {
             body.inert = true;
             body.classList.add('opacity-60');
             paintFooter();
-            ui.cursor.busy(true);
+            ui.cursor.busy(true, m);
             m.el.querySelector('[data-form-error]')?.remove();
             const r = await app.act('Launch', () => api.start(req), { success: `${req.name} is starting`, fail: () => {} });
-            ui.cursor.busy(false);
+            ui.cursor.busy(false, m);
             s.launching = false;
             if (r.ok) {
                 const wasClosed = s.closed;

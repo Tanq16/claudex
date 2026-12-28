@@ -93,6 +93,31 @@ func (d *Defaults) Reset(key string) bool {
 	return ok
 }
 
+func (d *Defaults) Changes(builtin map[string]any) []Drift {
+	all := maps.Clone(builtin)
+	maps.Copy(all, d.Settings)
+	changes := []Drift{}
+	for _, key := range slices.Sorted(maps.Keys(all)) {
+		want, shipped := builtin[key]
+		got, saved := d.Settings[key]
+		change := Drift{Key: key, Expected: "unset", Actual: "missing"}
+		if shipped {
+			change.Expected = display(want)
+		}
+		if saved {
+			change.Actual = display(got)
+		}
+		if shipped != saved || change.Expected != change.Actual {
+			changes = append(changes, change)
+		}
+	}
+	return changes
+}
+
+func (d *Defaults) Restore(builtin map[string]any) {
+	d.Settings = maps.Clone(builtin)
+}
+
 func (d *Defaults) Claim(dir string) {
 	settings, err := readSettings(dir)
 	if err != nil {

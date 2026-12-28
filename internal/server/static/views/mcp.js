@@ -205,7 +205,7 @@ views.mcp = (() => {
         else if (server) chosen.delete(server);
     };
 
-    const pick = async (p, save) => {
+    const pick = async (p) => {
         if (picking) return;
         picking = true;
         await load();
@@ -231,9 +231,15 @@ views.mcp = (() => {
                 <section class="flex flex-col gap-1">${agy ? '' : `<h3 class="${ui.cls.label} px-3">MCP servers</h3>`}${servers}</section>
                 ${p.active ? '<p class="px-3 text-sm text-subtext0">Saving restarts the session with --continue.</p>' : ''}
             </div>`,
-            footer: `${ui.button('Manage servers', { icon: 'settings-2', variant: 'ghost', attrs: 'data-manage' })}${ui.button(p.active ? 'Save and restart' : 'Save', { icon: 'check', variant: 'primary', disabled: true, attrs: 'data-save' })}`,
+            footer: `${ui.button('Manage servers', { icon: 'settings-2', variant: 'ghost', attrs: 'data-manage' })}${ui.button(p.active ? 'Save and restart' : 'Save', { icon: 'check', variant: 'primary', disabled: true, attrs: 'data-submit' })}`,
         });
-        const go = m.el.querySelector('[data-save]');
+        const go = m.el.querySelector('[data-submit]');
+        const submit = async () => {
+            const r = await ui.submit(m, () => api.setConnectors(p.name, connectors, picks(chosen)));
+            if (!r.ok) return;
+            ui.toast(r.result.restarted ? `Connectors changed, restarted ${p.name} with --continue` : `Connectors saved for ${p.name}`, { kind: 'success' });
+            app.refresh();
+        };
         m.el.addEventListener('ui-change', (e) => {
             if (e.detail.name === 'claude-connectors') connectors = e.detail.value;
             else toggle(chosen, e.detail);
@@ -243,9 +249,8 @@ views.mcp = (() => {
             if (e.target.closest('[data-manage]')) {
                 m.close();
                 app.go('#/settings/mcp');
-            } else if (e.target.closest('[data-save]') && !go.disabled) {
-                m.close();
-                save(p.name, connectors, picks(chosen));
+            } else if (e.target.closest('[data-submit]') && !go.disabled) {
+                submit();
             }
         });
     };

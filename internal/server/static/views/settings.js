@@ -29,6 +29,8 @@ views.settings = (() => {
         loading: Promise.resolve(),
         scroll: {},
         pending: new Set(),
+        pressed: false,
+        stale: false,
         pquery: '',
         presetErrors: {},
         listeners: [],
@@ -37,7 +39,7 @@ views.settings = (() => {
     const esc = ui.esc;
     const busy = (key) => s.pending.has(key);
     const icon = (name, size = 'size-5') => `<i data-icon="${name}" class="${size} shrink-0"></i>`;
-    const groupHeader = (title, count, extra = '') => `<header class="flex items-center gap-2 px-1">
+    const groupHeader = (title, count, extra = '') => `<header class="flex items-center gap-2 pl-1">
         <h3 class="flex-1 ${ui.cls.label}">${title}${count === undefined ? '' : ` <span class="tabular-nums text-overlay0">${count}</span>`}</h3>${extra}
     </header>`;
     const spinner = () => `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${icon('loader-circle', 'size-5 animate-spin')}</p>`;
@@ -236,12 +238,14 @@ views.settings = (() => {
         </section>`;
     };
 
+    const changeValues = (d) => `<span data-tip="Current" class="break-all ${d.actual === 'missing' ? 'italic text-overlay1' : 'text-peach line-through decoration-peach/50'}">${esc(d.actual) || '""'}</span>
+            <i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
+            <span data-tip="Default" class="break-all text-green">${esc(d.expected) || '""'}</span>`;
+
     const driftRow = (d) => `<li class="rounded-xl bg-surface0/50 px-3 py-2 font-mono text-xs">
         <p class="break-all text-subtext1">${esc(d.key)}</p>
         <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span data-tip="Current" class="break-all ${d.actual === 'missing' ? 'italic text-overlay1' : 'text-peach line-through decoration-peach/50'}">${esc(d.actual)}</span>
-            <i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
-            <span data-tip="Default" class="break-all text-green">${esc(d.expected)}</span>
+            ${changeValues(d)}
         </p>
     </li>`;
 
@@ -318,7 +322,7 @@ views.settings = (() => {
         case 'string':
         case 'number':
         case 'integer':
-            return `<input name="dv:${esc(r.key)}" data-dv="${esc(r.key)}" value="${esc(r.value)}" ${r.kind === 'string' ? '' : 'inputmode="decimal"'} aria-label="${esc(r.key)}" autocomplete="off" spellcheck="false" class="${ui.cls.input} h-9 py-1.5 font-mono sm:w-72">`;
+            return `<input name="dv:${esc(r.key)}" data-dv="${esc(r.key)}" value="${esc(r.value)}" ${r.kind === 'string' ? '' : 'inputmode="decimal"'} aria-label="${esc(r.key)}" autocomplete="off" spellcheck="false" class="${ui.cls.input} h-10 font-mono sm:w-72">`;
         default:
             return isList(r.value) ? listField(r.key, r.value) : ui.button(summary(r.value), { icon: 'braces', size: 'sm', action: 'settings-default-edit', attrs });
         }
@@ -369,13 +373,14 @@ views.settings = (() => {
     const defaultsSection = (agentName) => {
         const d = s.defaults[agentName];
         const err = s.defaultsError[agentName];
+        const pending = busy(`restore:${agentName}`);
         const title = agentName === 'claude' ? 'Defaults for every Claude account' : 'Antigravity defaults';
         let body = spinner();
         if (!d && err) body = ui.empty({ icon: 'circle-alert', title: 'Could not load defaults', hint: esc(err), action: ui.button('Retry', { icon: 'refresh-cw', action: 'settings-retry' }), fill: false });
         else if (d) body = `${agentName === 'claude' ? `<span class="min-w-40">${ui.search({ name: 'defaults-query', value: s.dquery, placeholder: 'Filter active keys', attrs: 'data-field="defaults.query" aria-label="Filter keys"' })}</span>` : ''}
             <div data-keys class="flex flex-col gap-4">${keysView(d)}</div>`;
         return `<section class="flex flex-col gap-2">
-            ${groupHeader(title, d ? d.rows.filter((r) => r.active).length : undefined, d ? ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true }) : '')}
+            ${groupHeader(title, d ? d.rows.filter((r) => r.active).length : undefined, d ? `${ui.button('Use claudex defaults', { icon: pending ? 'loader-circle' : 'undo-2', spin: pending, disabled: pending || !d.changes.length, size: 'sm', action: 'settings-defaults-restore', collapse: true, tip: d.changes.length ? '' : 'Already the claudex defaults' })}${ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true })}` : '')}
             ${body}
         </section>`;
     };
@@ -410,9 +415,9 @@ views.settings = (() => {
     const targetRow = (t, on) => {
         const c = compliance(t.account);
         return `<li><button type="button" data-action="settings-target" data-target="${esc(t.id)}" ${on ? 'aria-current="true"' : ''} class="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors ${on ? 'bg-surface0 text-text' : 'text-subtext0 hover:bg-surface0/50 hover:text-text'} ${ui.cls.focus}">
-            <span class="${on ? 'text-mauve' : 'text-overlay1'}">${agent.mark(t.mark, { tip: '' })}</span>
+            <span class="flex ${on ? 'text-mauve' : 'text-overlay1'}">${agent.mark(t.mark, { tip: '' })}</span>
             <span class="min-w-0 flex-1 truncate">${esc(t.label)}</span>
-            <span data-tip="${esc(c.text)}">${ui.dot(c.tone)}</span>
+            <span data-tip="${esc(c.text)}" class="flex">${ui.dot(c.tone)}</span>
         </button></li>`;
     };
 
@@ -421,15 +426,15 @@ views.settings = (() => {
         if (!t) return ui.empty({ icon: 'users-round', title: 'No accounts' });
         const sc = s.defaults[t.agent]?.schema;
         const pending = busy(`schema:${t.agent}`);
-        return `<div class="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 md:flex-row md:gap-6 md:px-6 md:pb-6">
-            <nav aria-label="Accounts" class="flex shrink-0 flex-col gap-3 md:w-60">
+        return `<div class="flex min-h-0 flex-1 flex-col gap-4 pb-5 pl-5 md:flex-row md:gap-6 md:pb-6 md:pl-6">
+            <nav aria-label="Accounts" class="flex shrink-0 flex-col gap-3 max-md:pr-5 md:w-60">
                 <ul class="flex flex-col gap-0.5">${targets().map((x) => targetRow(x, x.id === t.id)).join('')}</ul>
                 ${sc ? `<footer class="flex flex-col gap-2 md:mt-auto">
                     ${schemaLine(sc)}
                     ${ui.button(pending ? 'Refreshing' : 'Refresh upstream schema', { icon: pending ? 'loader-circle' : 'cloud-download', spin: pending, disabled: pending, size: 'sm', action: 'settings-schema-refresh' })}
                 </footer>` : ''}
             </nav>
-            <div data-scroll="lane" data-scroll-key="config" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">${targetBody(t)}</div>
+            <div data-scroll="lane" data-scroll-key="config" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pr-5 md:pr-6">${targetBody(t)}</div>
         </div>`;
     };
 
@@ -445,12 +450,12 @@ views.settings = (() => {
     const presetsBusy = () => busy('update-all') || busy('update-pinned') || s.data.presets.some((p) => busy(`update:${p.name}`) || busy(`remove:${p.name}`));
 
     const presetActions = () => {
-        const updater = (key, label) => ui.button(busy(key) ? 'Updating' : label, { icon: busy(key) ? 'loader-circle' : key === 'update-all' ? 'refresh-cw' : 'pin', spin: busy(key), disabled: presetsBusy(), size: 'sm', action: `settings-preset-${key}`, collapse: true });
+        const updater = (key, label) => ui.button(busy(key) ? 'Updating' : label, { icon: busy(key) ? 'loader-circle' : key === 'update-all' ? 'refresh-cw' : 'pin', spin: busy(key), disabled: presetsBusy(), action: `settings-preset-${key}`, collapse: true });
         return `<span class="max-lg:order-last max-lg:basis-full lg:w-64">${ui.search({ name: 'presets-query', value: s.pquery, placeholder: 'Filter presets', attrs: 'data-field="presets.query" aria-label="Filter presets"' })}</span>
             <span class="flex items-center gap-2">
                 ${s.data.presets.some((p) => p.pinned) ? updater('update-pinned', 'Update pinned') : ''}
                 ${updater('update-all', 'Update all')}
-                ${ui.button('Add', { icon: 'plus', size: 'sm', variant: 'primary', action: 'settings-preset-add', collapse: true })}
+                ${ui.button('Add', { icon: 'plus', variant: 'primary', action: 'settings-preset-add', collapse: true })}
             </span>`;
     };
 
@@ -465,7 +470,7 @@ views.settings = (() => {
         return `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
             <td class="w-px py-1.5 pl-1">${ui.iconButton('pin', { tip: p.pinned ? 'Unpin' : 'Pin to the top', variant: 'pin', size: 'sm', action: 'settings-preset-pin', pressed: p.pinned, disabled: busy(`pin:${p.name}`), attrs })}</td>
             <td class="w-full px-3 py-1.5 lg:w-auto">
-                <span class="font-mono text-xs wrap-anywhere text-text">${esc(p.name)}</span>
+                <span class="block font-mono text-xs wrap-anywhere text-text">${esc(p.name)}</span>
                 <span class="mt-0.5 block text-xs text-overlay1 md:hidden">${fmt.holds(p)} · ${updated}</span>
                 ${err ? `<span role="alert" class="mt-1 flex items-start gap-1.5 text-xs text-red">${icon('circle-alert', 'size-3.5 mt-px')}<span class="min-w-0 wrap-anywhere">${esc(err)}</span></span>` : ''}
             </td>
@@ -545,30 +550,31 @@ views.settings = (() => {
         </section>`;
     };
 
+    const held = () => {
+        const el = document.activeElement;
+        return s.pressed || ui.popover.current || (s.el.contains(el) && el.matches('[data-dv], [data-list-input]') && el.value !== el.defaultValue);
+    };
+
+    const catchUp = () => setTimeout(() => { if (s.el && s.stale) render(); });
+
     const render = () => {
         if (!s.el) return;
+        s.stale = Boolean(held());
+        if (s.stale) return;
         s.el.querySelectorAll('[data-scroll-key]').forEach((n) => {
             if (n.offsetParent) s.scroll[n.dataset.scrollKey] = n.scrollTop;
         });
-        const active = document.activeElement;
-        let focus = null;
-        if (s.el.contains(active)) {
-            if (active.dataset.field) focus = { selector: `[data-field="${active.dataset.field}"]`, range: [active.selectionStart, active.selectionEnd] };
-            else if (active.dataset.listInput !== undefined) focus = { selector: `[data-list="${CSS.escape(active.closest('[data-list]').dataset.list)}"] [data-list-input]` };
-            else if (active.dataset.ui === 'radio') focus = { selector: `[data-name="${active.closest('[data-name]').dataset.name}"] [aria-checked="true"]` };
-        }
-        s.el.innerHTML = view();
-        ui.icons(s.el);
+        ui.redraw(s.el, view());
         s.el.querySelectorAll('[data-scroll-key]').forEach((n) => {
             n.scrollTop = s.scroll[n.dataset.scrollKey] || 0;
         });
-        if (focus) {
-            const target = s.el.querySelector(focus.selector);
-            target?.focus();
-            if (focus.range && target?.setSelectionRange) target.setSelectionRange(...focus.range);
-        }
         ui.cursor.resolveAt();
     };
+
+    ['mouseup', 'dragend'].forEach((type) => document.addEventListener(type, () => {
+        s.pressed = false;
+        catchUp();
+    }, true));
 
     views.mcp.onChange(render);
 
@@ -805,7 +811,7 @@ views.settings = (() => {
 
     const openDefault = (row, presetKey = '') => {
         const initial = row ? (row.active ? row.value : row.default) : undefined;
-        const ed = { kind: row?.kind ?? 'string', saving: false };
+        const ed = { kind: row?.kind ?? 'string' };
         if (ed.kind === 'json' && (initial === undefined || isList(initial))) ed.kind = 'list';
         if (ed.kind === 'string' && row?.enum && (initial === undefined || row.enum.includes(initial))) ed.kind = 'enum';
         const types = typeOptions(row);
@@ -817,28 +823,11 @@ views.settings = (() => {
                 ${row ? '' : ui.field('Key', ui.input({ name: 'default-key', value: presetKey, placeholder: 'env.MY_VARIABLE', mono: true, attrs: 'data-default-key' }))}
                 ${types ? ui.field('Type', `<span>${ui.segmented({ name: 'default-kind', value: ed.kind, options: types })}</span>`, { group: true }) : ''}
                 ${defaultField(ed.kind, initial, row?.enum)}
-                <p data-default-error role="alert" class="hidden px-1 text-sm text-red"></p>
             </form>`,
-            footer: ' ',
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Save', { icon: 'check', variant: 'primary', type: 'submit', attrs: 'form="settings-default-form"' })}`,
         });
         const form = m.el.querySelector('form');
-        const error = form.querySelector('[data-default-error]');
-        const footer = m.el.querySelector('[data-modal-footer]');
-        const renderFooter = () => {
-            footer.innerHTML = `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-default-cancel' })}
-                ${ui.button(ed.saving ? 'Saving' : 'Save', { icon: ed.saving ? 'loader-circle' : 'check', spin: ed.saving, disabled: ed.saving, variant: 'primary', type: 'submit', attrs: 'form="settings-default-form"' })}`;
-            ui.icons(footer);
-            ui.cursor.resolveAt();
-        };
-        const showError = (msg) => {
-            if (msg && !m.el.isConnected) return ui.toast(msg, { kind: 'error' });
-            error.textContent = msg;
-            error.classList.toggle('hidden', !msg);
-        };
-        renderFooter();
-        footer.addEventListener('click', (e) => {
-            if (e.target.closest('[data-default-cancel]')) m.close();
-        });
+        m.el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) m.close(); });
         const valueControl = () => form.querySelector('[data-default-field] :is([data-default-input], [data-list-input], [data-ui])');
         m.el.addEventListener('ui-change', (e) => {
             if (e.detail.name === 'default-value') ui.invalid(e.target);
@@ -846,7 +835,6 @@ views.settings = (() => {
             ed.kind = e.detail.value;
             form.querySelector('[data-default-field]').parentElement.outerHTML = defaultField(ed.kind, undefined, row?.enum);
             ui.icons(form);
-            showError('');
         });
         m.el.addEventListener('keydown', (e) => {
             if (e.key !== 'Enter' || e.target.dataset.listInput === undefined) return;
@@ -859,27 +847,20 @@ views.settings = (() => {
             ui.icons(host);
         });
         form.addEventListener('input', (e) => {
-            showError('');
             if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target);
         });
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (ed.saving) return;
             const keyInput = form.querySelector('[data-default-key]');
             const key = row ? row.key : keyInput.value.trim();
             if (!key) return reject(keyInput, 'Enter a key');
             const res = readValue(form, ed.kind, row?.enum);
             if (res.error) return reject(valueControl(), res.error);
-            ed.saving = true;
-            renderFooter();
             const agentName = current();
-            const out = await app.act('Save default', () => api.setDefault(agentName, key, res.value), { success: `${key} is active`, fail: (err) => showError(err.message) });
-            await s.loading;
-            if (out.ok) m.close();
-            else {
-                ed.saving = false;
-                renderFooter();
-            }
+            const out = await ui.submit(m, () => api.setDefault(agentName, key, res.value));
+            if (!out.ok) return;
+            ui.toast(`${key} is active`, { kind: 'success' });
+            app.refresh();
         });
         if (!ui.media.mobile()) form.querySelector(presetKey ? '[data-default-input], [data-list-input]' : '[data-default-key], [data-default-input], [data-list-input]')?.focus();
     };
@@ -918,7 +899,7 @@ views.settings = (() => {
         const draw = () => {
             list.innerHTML = items.length
                 ? items.map((it, i) => `<li role="option" data-index="${i}" aria-selected="${i === active}" class="flex flex-col gap-0.5 rounded-xl px-3 py-2 ${i === active ? 'bg-surface0' : ''}">
-                    <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-mono text-sm text-text">${esc(it.key)}</span>${it.custom ? ui.chip('new key', { icon: 'pencil-line' }) : ui.chip(it.row.kind, { mono: true })}</span>
+                    <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-mono text-sm text-text">${esc(it.key)}</span>${(it.custom ? ui.chip('new key', { icon: 'pencil-line' }) : ui.chip(it.row.kind, { mono: true })).replace('bg-surface0', i === active ? 'bg-surface1' : 'bg-surface0')}</span>
                     ${it.row?.description ? `<span class="line-clamp-1 text-xs text-overlay1">${esc(it.row.description)}</span>` : ''}
                 </li>`).join('') + (total > limit ? `<li class="px-3 py-2 text-center text-xs text-overlay1">Showing ${limit} of ${total}; keep typing to narrow</li>` : '')
                 : `<li class="px-3 py-6 text-center text-sm text-overlay1">${query.trim() ? 'No matching keys' : 'Type a key to add it'}</li>`;
@@ -969,17 +950,14 @@ views.settings = (() => {
         input.setSelectionRange(input.value.length, input.value.length);
     };
 
-    const saveValue = (key, value) => {
-        const agentName = current();
-        return run(`default:${key}`, 'Save default', () => api.setDefault(agentName, key, value), `${key} saved`);
-    };
+    const saveValue = (key, value, agentName = current()) => run(`default:${key}`, 'Save default', () => api.setDefault(agentName, key, value), `${key} saved`);
 
-    const saveInput = (el) => {
-        const row = s.defaults[current()]?.rows.find((r) => r.key === el.dataset.dv);
+    const saveInput = (el, agentName) => {
+        const row = s.defaults[agentName]?.rows.find((r) => r.key === el.dataset.dv);
         if (!row) return;
         const raw = el.value;
         if (row.kind === 'string') {
-            if (raw !== row.value) saveValue(row.key, raw);
+            if (raw !== row.value) saveValue(row.key, raw, agentName);
             return;
         }
         const n = Number(raw.trim());
@@ -987,7 +965,7 @@ views.settings = (() => {
             ui.invalid(el, `${row.key} takes ${row.kind === 'integer' ? 'a whole number' : 'a number'}`);
             return;
         }
-        if (n !== row.value) saveValue(row.key, n);
+        if (n !== row.value) saveValue(row.key, n, agentName);
     };
 
     const addToList = (input) => {
@@ -999,6 +977,7 @@ views.settings = (() => {
             input.value = '';
             return;
         }
+        input.value = '';
         saveValue(host.dataset.list, [...items, v]);
     };
 
@@ -1058,6 +1037,20 @@ views.settings = (() => {
             message: `Takes <span class="font-mono text-text">${esc(key)}</span> out of the active set. The next apply removes it from every account claudex wrote it to.`,
         });
         if (ok) await run(`default:${key}`, 'Reset default', () => api.resetDefault(agentName, key), `${key} reset`);
+    });
+
+    ui.on('settings-defaults-restore', async () => {
+        const agentName = current();
+        const { changes } = s.defaults[agentName];
+        const ok = await ui.confirm({
+            title: 'Use the claudex defaults?',
+            icon: 'undo-2',
+            size: 'md',
+            confirmLabel: 'Override',
+            message: `Overrides ${fmt.plural(changes.length, 'key')} in your saved defaults. Take a screenshot of this list if you may want your values back. ${agentName === 'claude' ? 'Each account' : 'Antigravity'} changes only when you click Apply defaults.`,
+            details: `<ul class="mt-3 flex flex-col gap-0.5 ${ui.cls.tile} p-2 font-mono text-xs">${changes.map((d) => `<li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 py-1"><span class="min-w-40 flex-1 break-all text-subtext1">${esc(d.key)}</span><span class="flex flex-wrap items-center gap-2">${changeValues(d)}</span></li>`).join('')}</ul>`,
+        });
+        if (ok) await run(`restore:${agentName}`, 'Use claudex defaults', () => api.restoreDefaults(agentName), 'Saved defaults match claudex');
     });
 
     ui.on('settings-schema-refresh', () => {
@@ -1288,7 +1281,7 @@ views.settings = (() => {
             saving = true;
             renderFooter();
             m.el.querySelector('[data-form-error]')?.remove();
-            ui.cursor.busy(true);
+            ui.cursor.busy(true, m);
             try {
                 await send(get);
                 m.close();
@@ -1296,7 +1289,7 @@ views.settings = (() => {
             } catch (err) {
                 ui.formError(m, err, fieldOf);
             } finally {
-                ui.cursor.busy(false);
+                ui.cursor.busy(false, m);
                 saving = false;
                 if (m.el.isConnected) renderFooter();
             }
@@ -1407,7 +1400,9 @@ views.settings = (() => {
                     }
                 }],
                 ['change', (e) => {
-                    if (e.target.dataset.dv !== undefined) saveInput(e.target);
+                    if (e.target.dataset.dv === undefined) return;
+                    const agentName = current();
+                    setTimeout(() => saveInput(e.target, agentName));
                 }],
                 ['keydown', (e) => {
                     if (e.key !== 'Enter') return;
@@ -1423,6 +1418,7 @@ views.settings = (() => {
                     if (e.detail.name === 'light-mode') ui.theme.set(e.detail.value);
                 }],
             ];
+            s.listeners.push(['mousedown', () => { s.pressed = true; }], ['focusout', catchUp], ['focusin', catchUp]);
             s.listeners.forEach(([type, fn]) => el.addEventListener(type, fn));
             render();
             update();
@@ -1437,6 +1433,7 @@ views.settings = (() => {
             s.listeners = [];
             s.machineSeq++;
             s.pending.delete('machine');
+            s.pressed = s.stale = false;
             s.el = null;
         },
     };

@@ -66,6 +66,8 @@ const ui = {
     initDelegation() {
         // WebKit bug 138816: iOS applies :active on touch only when a touchstart listener exists.
         document.addEventListener('touchstart', () => {}, { passive: true });
+        document.addEventListener('pointerdown', () => { ui.parked = null; }, true);
+        document.addEventListener('focusin', () => { ui.parked = null; }, true);
 
         document.addEventListener('click', (e) => {
             const control = e.target.closest('[data-ui]');
@@ -294,9 +296,9 @@ const ui = {
     },
 
     banner({ tone = 'blue', icon = 'info', title = '', body = '', actions = '' }) {
-        return `<div class="flex flex-wrap items-start gap-3 rounded-2xl bg-${tone}/10 p-4 text-sm">
-            <i data-icon="${icon}" class="mt-0.5 size-4 shrink-0 text-${tone}"></i>
-            <div class="min-w-48 flex-1">${title ? `<p class="font-medium text-${tone}">${ui.esc(title)}</p>` : ''}${body ? `<div class="${title ? 'mt-0.5' : ''} text-subtext0">${body}</div>` : ''}</div>
+        return `<div class="flex flex-wrap items-center gap-3 rounded-2xl bg-${tone}/10 p-4 text-sm">
+            <div class="flex min-w-55 flex-1 items-start gap-3"><i data-icon="${icon}" class="mt-0.5 size-4 shrink-0 text-${tone}"></i>
+            <div class="min-w-0 flex-1">${title ? `<p class="font-medium text-${tone}">${ui.esc(title)}</p>` : ''}${body ? `<div class="${title ? 'mt-0.5' : ''} text-subtext0">${body}</div>` : ''}</div></div>
             ${actions ? `<div class="flex flex-wrap items-center gap-2">${actions}</div>` : ''}
         </div>`;
     },
@@ -820,19 +822,35 @@ const ui = {
     },
 
     redraw(root, html) {
-        const at = root.contains(document.activeElement) ? document.activeElement : null;
+        const at = ui.focused(root);
         root.innerHTML = html;
         ui.icons(root);
         ui.refocus(at, root);
     },
 
+    parked: null,
+
+    focused(root) {
+        const el = document.activeElement;
+        if (root.contains(el)) return el;
+        return el === document.body && ui.parked?.root === root ? ui.parked.el : null;
+    },
+
+    twin(el, root) {
+        const by = el.hasAttribute('href') ? ['href'] : el.matches('input, textarea') ? ['name'] : el.dataset.action ? el.getAttributeNames().filter((n) => n.startsWith('data-') && !n.startsWith('data-tip')) : [];
+        return by.length ? root.querySelector(el.localName + by.map((n) => `[${n}="${CSS.escape(el.getAttribute(n))}"]`).join('')) : null;
+    },
+
     refocus(el, root = document) {
-        if (el && !el.isConnected) {
+        if (!el) return;
+        const from = el;
+        if (!el.isConnected) {
             const name = el.closest('[data-name]')?.dataset.name;
-            const to = name && root.querySelector(`[data-name="${CSS.escape(name)}"]`);
+            const to = ui.twin(el, root) || (name && root.querySelector(`[data-name="${CSS.escape(name)}"]`));
             if (to && el.selectionStart != null) to.setSelectionRange?.(el.selectionStart, el.selectionEnd, el.selectionDirection);
-            el = to && (to.querySelector('[role="radio"][aria-checked="true"]') || to);
+            el = to && (to.querySelector(`[role="radio"][aria-checked="true"], [data-handle="${el.dataset.handle}"]`) || to);
         }
+        ui.parked = el?.disabled ? { el: from, root } : null;
         el?.focus?.({ preventScroll: true });
     },
 
@@ -1034,17 +1052,30 @@ const ui = {
 
     modal: {
         stack: [],
+        shut: [],
 
         push(entry) {
             entry.opener = document.activeElement;
             ui.modal.stack.push(entry);
+            ui.modal.shield();
+            ui.cursor.wait();
         },
 
         drop(entry, onClose) {
             ui.modal.stack.splice(ui.modal.stack.indexOf(entry), 1);
+            ui.modal.shield();
+            ui.cursor.wait();
             onClose?.();
-            entry.opener?.focus?.({ preventScroll: true });
+            ui.refocus(entry.opener);
             document.dispatchEvent(new Event('ui-overlay-close'));
+        },
+
+        shield() {
+            ui.modal.shut.forEach((s) => { s.inert = false; });
+            ui.modal.shut = [];
+            for (let n = ui.modal.stack.at(-1)?.el; n && n !== document.body; n = n.parentElement) {
+                for (const s of n.parentElement.children) if (s !== n && s.id !== 'toasts' && !s.inert) ui.modal.shut.push(Object.assign(s, { inert: true }));
+            }
         },
 
         open({ title, icon, tone = 'mauve', subtitle = '', body = '', footer = '', size = 'md', dismissible = true, onClose }) {
@@ -1085,15 +1116,15 @@ const ui = {
         },
     },
 
-    confirm({ title, message, confirmLabel = 'Confirm', danger = false, icon = 'circle-help' }) {
+    confirm({ title, message, details = '', size = 'sm', confirmLabel = 'Confirm', danger = false, icon = 'circle-help' }) {
         return new Promise((resolve) => {
             let answered = false;
             const m = ui.modal.open({
                 title,
                 icon,
                 tone: danger ? 'red' : 'mauve',
-                size: 'sm',
-                body: `<p class="text-sm leading-relaxed text-subtext0">${message}</p>`,
+                size,
+                body: `<p class="text-sm leading-relaxed text-subtext0">${message}</p>${details}`,
                 footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-confirm="no"' })}${ui.button(confirmLabel, { variant: danger ? 'danger' : 'primary', attrs: 'data-confirm="yes"' })}`,
                 onClose: () => { if (!answered) resolve(false); },
             });
@@ -1127,19 +1158,24 @@ const ui = {
 
     async submit(m, send, fields) {
         const go = m.el.querySelector('[type="submit"], [data-submit]');
+        const body = m.el.querySelector('[data-modal-body]');
+        const at = ui.focused(m.el);
         m.el.querySelector('[data-form-error]')?.remove();
         go.disabled = true;
-        ui.cursor.busy(true);
+        body.inert = true;
+        ui.cursor.busy(true, m);
         try {
             const result = await send();
             m.close();
             return { ok: true, result };
         } catch (err) {
+            go.disabled = false;
+            body.inert = false;
+            if (document.activeElement === document.body) ui.refocus(at, m.el);
             ui.formError(m, err, fields);
             return { ok: false, error: err };
         } finally {
-            go.disabled = false;
-            ui.cursor.busy(false);
+            ui.cursor.busy(false, m);
         }
     },
 
@@ -1224,7 +1260,31 @@ const ui = {
         },
 
         clear() {
-            [...ui.toasts.items].forEach((t) => t.close());
+            ui.toasts.dismiss(ui.toasts.items);
+        },
+
+        dismiss(entries) {
+            const T = ui.toasts;
+            const gone = entries.filter((t) => T.items.includes(t));
+            if (!gone.length) return;
+            const focused = gone.some((t) => t.li.contains(document.activeElement));
+            T.items = T.items.filter((t) => !gone.includes(t));
+            if (focused) T.items[0]?.li.querySelector('button').focus();
+            const heights = T.open ? gone.map((t) => t.li.offsetHeight) : [];
+            gone.forEach((t, i) => {
+                clearTimeout(t.timer);
+                Object.assign(t.li.style, { pointerEvents: 'none' }, T.open ? { height: `${heights[i]}px`, overflow: 'hidden' } : { opacity: '0', transform: 'translateY(12px)' });
+            });
+            if (T.open) {
+                T.list.getBoundingClientRect();
+                gone.forEach((t) => Object.assign(t.li.style, { height: '0px', opacity: '0', [t.li.nextElementSibling ? 'marginBottom' : 'marginTop']: '-8px' }));
+            }
+            setTimeout(() => {
+                gone.forEach((t) => t.li.remove());
+                T.show();
+            }, 200);
+            if (!T.items.length) T.setOpen(false);
+            T.layout();
         },
 
         layout() {
@@ -1296,25 +1356,7 @@ const ui = {
                 entry.wait();
             },
             close() {
-                const i = T.items.indexOf(entry);
-                if (i < 0) return;
-                T.items.splice(i, 1);
-                clearTimeout(entry.timer);
-                if (li.contains(document.activeElement)) T.items[0]?.li.querySelector('button').focus();
-                li.style.pointerEvents = 'none';
-                if (T.open) {
-                    Object.assign(li.style, { height: `${li.offsetHeight}px`, overflow: 'hidden' });
-                    li.getBoundingClientRect();
-                    Object.assign(li.style, { height: '0px', opacity: '0', [li.nextElementSibling ? 'marginBottom' : 'marginTop']: '-8px' });
-                } else {
-                    Object.assign(li.style, { opacity: '0', transform: 'translateY(12px)' });
-                }
-                setTimeout(() => {
-                    li.remove();
-                    T.show();
-                }, 200);
-                if (!T.items.length) T.setOpen(false);
-                T.layout();
+                T.dismiss([entry]);
             },
         };
         li.querySelector('[data-toast-action]')?.addEventListener('click', () => {
@@ -1549,13 +1591,11 @@ const ui = {
         button.dataset.tipIdle ??= button.dataset.tip ?? '';
         button.innerHTML = '<i data-icon="check" class="size-4 text-green"></i>';
         button.dataset.tip = 'Copied';
-        if (ui.tooltip.target === button) ui.tooltip.show(button, true);
         ui.icons(button);
         clearTimeout(button._copied);
         button._copied = setTimeout(() => {
             button.innerHTML = '<i data-icon="copy" class="size-4"></i>';
             button.dataset.tip = button.dataset.tipIdle;
-            if (ui.tooltip.target === button) ui.tooltip.show(button, true);
             ui.icons(button);
         }, 1500);
     },
@@ -1626,8 +1666,8 @@ const ui = {
             host.appendChild(t);
             return t;
         };
-        const ty = thumb('top-0 w-1.5 hover:w-2');
-        const tx = thumb('left-0 h-1.5 hover:h-2');
+        const ty = thumb('w-1.5 hover:w-2');
+        const tx = thumb('h-1.5 hover:h-2');
         const grip = el.tagName === 'TEXTAREA' ? host.querySelector('[data-ui="grip"]') : null;
         const cue = el.hasAttribute('data-scroll-cue');
         let hideTimer;
@@ -1674,7 +1714,7 @@ const ui = {
                 const h = Math.max(28, (clientHeight / scrollHeight) * room);
                 ty.style.right = `${host.clientWidth - el.offsetLeft - el.offsetWidth + 4}px`;
                 ty.style.height = `${h}px`;
-                ty.style.transform = `translateY(${el.offsetTop + track[0] + (scrollTop / (scrollHeight - clientHeight)) * (room - h)}px)`;
+                ty.style.top = `${el.offsetTop + track[0] + (scrollTop / (scrollHeight - clientHeight)) * (room - h)}px`;
             }
             if (wide) {
                 const { scrollLeft, scrollWidth, clientWidth } = el;
@@ -1682,7 +1722,7 @@ const ui = {
                 const w = Math.max(28, (clientWidth / scrollWidth) * room);
                 tx.style.bottom = `${host.clientHeight - el.offsetTop - el.offsetHeight + 4}px`;
                 tx.style.width = `${w}px`;
-                tx.style.transform = `translateX(${el.offsetLeft + trackX[0] + (scrollLeft / (scrollWidth - clientWidth)) * (room - w)}px)`;
+                tx.style.left = `${el.offsetLeft + trackX[0] + (scrollLeft / (scrollWidth - clientWidth)) * (room - w)}px`;
                 if (cue) {
                     tx.style.opacity = '1';
                     tx.style.pointerEvents = '';
@@ -1927,8 +1967,9 @@ Object.assign(ui, {
             document.addEventListener('pointermove', (e) => {
                 const c = ui.cursor;
                 if (e.pointerType !== 'mouse' || !c.drawn || !document.hasFocus()) return c.show(false);
-                c.mask(true);
                 const moved = e.clientX !== c.x || e.clientY !== c.y;
+                if (!moved && c.masked) return;
+                c.mask(true);
                 c.x = e.clientX;
                 c.y = e.clientY;
                 if (moved) {
@@ -1969,6 +2010,9 @@ Object.assign(ui, {
             document.addEventListener('pointerup', release, true);
             document.addEventListener('pointercancel', release, true);
             document.addEventListener('scroll', (e) => ui.cursor.scrolled(e.target), { capture: true, passive: true });
+            document.addEventListener('animationend', (e) => {
+                if (e.target.contains(ui.cursor.target)) ui.cursor.resolveAt();
+            }, true);
             document.addEventListener('keydown', (e) => {
                 if (!ui.cursor.on) return;
                 const typing = e.target.matches?.(TEXT_FIELD);
@@ -2012,11 +2056,21 @@ Object.assign(ui, {
             ui.caret.attach(document.activeElement);
         },
 
-        busy(on) {
+        busy(on, dialog) {
             const c = ui.cursor;
             c.busyCount = Math.max(0, c.busyCount + (on ? 1 : -1));
-            document.documentElement.toggleAttribute('data-busy', c.busyCount > 0);
-            c.resolveAt();
+            if (dialog) dialog.busy = on;
+            c.wait();
+        },
+
+        waiting() {
+            const top = ui.modal.stack.at(-1);
+            return top ? Boolean(top.busy) : ui.cursor.busyCount > 0;
+        },
+
+        wait() {
+            document.documentElement.toggleAttribute('data-busy', ui.cursor.waiting());
+            ui.cursor.resolveAt();
         },
 
         progress(on) {
@@ -2050,8 +2104,8 @@ Object.assign(ui, {
             if (!c.on) return;
             if (c.pressed || performance.now() - c.movedAt < c.settleFor) return c.resolveAt();
             if (box !== document) {
-                const r = box.getBoundingClientRect();
-                if (c.x < r.left || c.x > r.right || c.y < r.top || c.y > r.bottom) return;
+                const at = document.elementFromPoint(c.x, c.y);
+                if (!(at?.matches('[data-thumb]') ? box.parentElement : box).contains(at)) return;
             }
             if (!c.scrolling && (c.state === 'snap' || c.state === 'grab')) c.enter('dot', null);
             clearTimeout(c.scrolling);
@@ -2076,7 +2130,7 @@ Object.assign(ui, {
             let target = null;
             c.prose = null;
             const el = node?.closest?.(c.targets);
-            if (c.busyCount) state = 'busy';
+            if (c.waiting()) state = 'busy';
             else if (c.held?.isConnected) {
                 state = 'grab';
                 target = c.held;
@@ -2386,7 +2440,7 @@ Object.assign(ui, {
             const m = k.mirror;
             for (const p of k.copied) m.style[p] = cs[p];
             const area = f.tagName === 'TEXTAREA';
-            m.style.width = `${f.offsetWidth}px`;
+            m.style.width = cs.width;
             m.style.whiteSpace = area ? 'pre-wrap' : 'pre';
             m.style.overflowWrap = area ? 'break-word' : 'normal';
             const text = f.type === 'password' ? '•'.repeat(f.value.length) : f.value;
@@ -2411,10 +2465,14 @@ Object.assign(ui, {
             const cs = getComputedStyle(f);
             const line = parseFloat(cs.lineHeight) || p.h;
             const y = p.y - f.clientTop;
-            const top = y - (line - p.h) / 2 - parseFloat(cs.paddingTop);
-            const bottom = y + (line + p.h) / 2 + parseFloat(cs.paddingBottom) - f.clientHeight;
+            const top = y - (line - p.h) / 2;
+            const bottom = y + (line + p.h) / 2 - f.clientHeight;
             const from = f.scrollTop;
-            if (bottom > 0) f.scrollTop += Math.ceil(bottom);
+            const first = top + from < parseFloat(cs.paddingTop) + line / 2;
+            const last = f.scrollHeight - f.clientHeight - from - bottom < parseFloat(cs.paddingBottom) + line / 2;
+            if (last) f.scrollTop = f.scrollHeight;
+            else if (first) f.scrollTop = 0;
+            else if (bottom > 0) f.scrollTop += Math.ceil(bottom);
             else if (top < 0) f.scrollTop += Math.floor(top);
             return { ...p, y: p.y - (f.scrollTop - from) };
         },

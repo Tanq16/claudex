@@ -134,6 +134,7 @@ const app = {
         app.params = gate ? parts : parts.slice(1);
         const old = document.getElementById('view');
         let el = old.cloneNode(false);
+        el.inert = false;
         if (name === 'project' && app.shelf) {
             el = app.shelf;
             app.shelf = null;
@@ -158,6 +159,7 @@ const app = {
         views[name].mount(el, app.params);
         app.renderNav();
         ui.icons(el);
+        ui.modal.shield();
     },
 
     go(hash) {
@@ -172,12 +174,11 @@ const app = {
             { name: 'settings', hash: '#/settings', icon: 'settings-2', label: 'Settings' },
         ];
         const navLinks = document.getElementById('nav-links');
-        navLinks.innerHTML = links.map((l) => {
+        ui.redraw(navLinks, links.map((l) => {
             const on = app.current === l.name;
             return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
                 <i data-icon="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span></a>`;
-        }).join('');
-        ui.icons(navLinks);
+        }).join(''));
         app.renderSessions();
         ui.cursor.resolveAt();
     },
@@ -190,10 +191,10 @@ const app = {
         const here = app.current === 'project' ? app.params[0] : null;
         const recent = app.strip();
         app.stripKey = recent.map((p) => p.name).join('\n');
-        document.getElementById('nav-sessions').innerHTML = recent.map((p, rank) => ({ p, rank })).sort((a, b) => a.p.name.localeCompare(b.p.name)).map(({ p, rank }) => {
+        ui.redraw(document.getElementById('nav-sessions'), recent.map((p, rank) => ({ p, rank })).sort((a, b) => a.p.name.localeCompare(b.p.name)).map(({ p, rank }) => {
             const on = p.name === here;
             return `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1"></span><a href="#/project/${ui.esc(encodeURIComponent(p.name))}" draggable="false" data-rank="${rank}" data-tip="${ui.esc(p.name)}" data-tip-truncate class="max-w-48 shrink-0 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
-        }).join('');
+        }).join(''));
         app.fitSessions();
     },
 
@@ -712,7 +713,7 @@ const mermaidConfig = () => {
         theme: 'base',
         look: 'classic',
         layout: 'dagre',
-        fontFamily: 'Inter',
+        fontFamily: getComputedStyle(document.body).fontFamily,
         ...Object.fromEntries(['flowchart', 'sequence', 'gantt', 'pie', 'gitGraph', 'state', 'timeline', 'mindmap'].map((d) => [d, { useMaxWidth: false }])),
         themeCSS: `
             ${[0, 1, 2, 3].map((i) => `.taskText.activeText${i}, .taskText.activeCritText${i}`).join(', ')} { fill: ${c('base')} !important; }

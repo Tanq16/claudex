@@ -108,8 +108,7 @@ views.chat = (() => {
         if (!el || el._html === html) return el;
         const hovered = ui.cursor.on && el.matches(':hover');
         el._html = html;
-        el.innerHTML = html;
-        ui.icons(el);
+        ui.redraw(el, html);
         if (hovered) resolveCursor();
         return el;
     };
@@ -198,13 +197,7 @@ views.chat = (() => {
 
     const reveal = (t) => {
         if (ui.caret.field === t) return;
-        const cs = getComputedStyle(t);
-        const p = ui.caret.measure(t);
-        const line = parseFloat(cs.lineHeight) || p.h;
-        const top = p.y - (line - p.h) / 2 - parseFloat(cs.paddingTop);
-        const bottom = p.y + (line + p.h) / 2 + parseFloat(cs.paddingBottom) - t.clientHeight;
-        if (bottom > 0) t.scrollTop += Math.ceil(bottom);
-        else if (top < 0) t.scrollTop += Math.floor(top);
+        ui.caret.reveal(t, ui.caret.measure(t));
     };
 
     const conceal = (pane, on) => CONCEALED.forEach((k) => pane.classList.toggle(k, on));
@@ -1585,7 +1578,7 @@ views.chat = (() => {
                 if (!b || b.disabled) return;
                 if (b.dataset.el === 'decline') return decide(id, { action: 'decline' });
                 const content = {};
-                let invalid = false;
+                let invalid = null;
                 for (const key of order) {
                     const p = props[key] || {};
                     const raw = ui.value(li, `el:${id}:${key}`);
@@ -1594,15 +1587,16 @@ views.chat = (() => {
                     if (p.type === 'number' || p.type === 'integer') v = raw.trim() === '' ? undefined : Number(raw);
                     else if (p.type !== 'boolean' && raw === '') v = undefined;
                     if (Number.isNaN(v)) {
-                        invalid = true;
+                        invalid ??= box;
                         if (box) ui.invalid(box, 'Enter a number');
                     } else if (v === undefined && required.has(key)) {
-                        invalid = true;
+                        invalid ??= box;
                         if (box) ui.invalid(box, 'Required');
                     } else if (box) ui.invalid(box);
                     if (v !== undefined) content[key] = v;
                 }
-                if (!invalid) decide(id, { action: 'accept', content });
+                if (invalid) invalid.focus();
+                else decide(id, { action: 'accept', content });
             });
             return li;
         }
