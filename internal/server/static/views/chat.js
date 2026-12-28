@@ -1164,12 +1164,21 @@ views.chat = (() => {
         commandTile(textOf(m.message?.content));
     };
 
-    const usedCategories = (list) => (list || []).filter((x) => x.kind === 'used' || x.kind === 'buffer').map((x) => ({ ...x, tone: CONTEXT_TONES[x.id || slug(x.name)] || 'overlay0' }));
+    const usedCategories = (list, total) => {
+        const used = (list || []).filter((x) => x.kind === 'used' || x.kind === 'buffer').map((x) => ({ ...x, key: x.id || slug(x.name) }));
+        const since = total - used.reduce((n, x) => n + (x.kind === 'used' ? x.tokens : 0), 0);
+        if (used.length && since > 0) {
+            const messages = used.find((x) => x.key === 'messages');
+            if (messages) messages.tokens += since;
+            else used.push({ name: 'Messages', key: 'messages', kind: 'used', tokens: since });
+        }
+        return used.map((x) => ({ ...x, tone: CONTEXT_TONES[x.key] || 'overlay0' }));
+    };
 
     const contextCard = ({ total, max, categories }) => {
         if (!max) return;
         closeGroup();
-        const used = usedCategories(categories);
+        const used = usedCategories(categories, total);
         append(`<li class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-4">
             <header class="mb-3 flex items-baseline gap-2"><span class="font-display text-2xl text-text tabular-nums">${fmt.tokens(total)}</span><span class="text-sm text-overlay1">of ${fmt.tokens(max)}</span><span class="ml-auto text-sm text-overlay1 tabular-nums">${Math.round((total / max) * 100)}%</span></header>
             <span class="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.4, (x.tokens / max) * 100)}%"></span>`).join('')}</span>
@@ -2113,7 +2122,7 @@ views.chat = (() => {
         const s = C?.snap;
         if (!s) return '';
         const c = s.context;
-        const used = usedCategories(c?.categories);
+        const used = usedCategories(c?.categories, c?.totalTokens);
         const context = c?.maxTokens ? ui.section('Context', `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-text tabular-nums">${fmt.tokens(c.totalTokens)} <span class="text-overlay1">/ ${fmt.tokens(c.maxTokens)}</span></span><span class="text-overlay1 tabular-nums">${Math.round(c.percentage ?? (c.totalTokens / c.maxTokens) * 100)}%</span></div>
             <span class="flex h-1.5 gap-px overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.5, (x.tokens / c.maxTokens) * 100)}%"></span>`).join('')}</span>
             <dl class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${used.map((x) => `<div class="flex min-w-0 items-center gap-1.5">${ui.dot(x.tone)}<dt class="truncate text-overlay1">${ui.esc(x.name)}</dt><dd class="ml-auto text-subtext0 tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl></div>`) : '';
