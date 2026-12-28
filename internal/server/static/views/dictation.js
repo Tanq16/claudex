@@ -108,10 +108,10 @@ views.dictation = (() => {
         m.el.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target); });
         m.el.querySelector('form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const before = new Set(dictation.view().models.map((x) => x.id));
+            const before = new Set(dictation.view().models.map((x) => x.url));
             const r = await ui.submit(m, () => api.addSpeechModel(m.el.querySelector('[data-name="url"]').value));
             if (!r.ok) return;
-            pick = r.result.models.find((x) => !before.has(x.id))?.id ?? pick;
+            pick = r.result.models.find((x) => !before.has(x.url))?.id ?? pick;
             take(r.result);
         });
     };

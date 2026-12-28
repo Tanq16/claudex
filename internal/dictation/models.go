@@ -112,17 +112,34 @@ func (m *Manager) AddModel(link string) error {
 	if err != nil {
 		return err
 	}
-	m.mu.Lock()
-	if _, err := m.modelLocked(model.ID); err != nil {
-		next := m.settings
-		next.Custom = append(slices.Clone(next.Custom), model)
-		if err := m.saveLocked(next); err != nil {
-			m.mu.Unlock()
-			return err
-		}
+	if err := m.saveModel(model); err != nil {
+		return err
 	}
-	m.mu.Unlock()
 	return m.DownloadModel(model.ID)
+}
+
+func (m *Manager) saveModel(model Model) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := m.settings
+	next.Custom = slices.Clone(next.Custom)
+	i := slices.IndexFunc(next.Custom, func(x Model) bool { return x.ID == model.ID })
+	switch {
+	case i < 0:
+		next.Custom = append(next.Custom, model)
+	case next.Custom[i].URL == model.URL:
+		return nil
+	case m.active != nil && m.active.model == model.ID:
+		return ErrBusy
+	default:
+		next.Custom[i] = model
+		next.Checked = cloneWithout(next.Checked, model.ID)
+	}
+	if err := m.saveLocked(next); err != nil {
+		return err
+	}
+	m.cancelLocked(model.ID)
+	return nil
 }
 
 func (m *Manager) DownloadModel(id string) error {
@@ -171,6 +188,11 @@ func (m *Manager) install(ctx context.Context, model Model, j *job) error {
 	if err := speech.Download(ctx, speech.File{URL: model.URL, SHA256: model.SHA256, Size: model.Size}, file, progress); err != nil {
 		return err
 	}
+	m.workerMu.Lock()
+	if m.loaded == model.ID {
+		m.unloadLocked()
+	}
+	m.workerMu.Unlock()
 	phase("check")
 	if !speech.IsModel(file) {
 		os.Remove(file)
@@ -211,6 +233,10 @@ func (m *Manager) finish(ctx context.Context, model Model, j *job, err error) {
 func (m *Manager) CancelDownload(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.cancelLocked(id)
+}
+
+func (m *Manager) cancelLocked(id string) {
 	if j := m.jobs[id]; j != nil {
 		j.cancel()
 		delete(m.jobs, id)
