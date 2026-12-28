@@ -18,7 +18,10 @@ import (
 
 const idleWorker = 10 * time.Minute
 
-var ErrNoWord = errors.New("write the word")
+var (
+	ErrNoWord  = errors.New("write the word")
+	ErrRunning = errors.New("stop the running dictation first")
+)
 
 type Word struct {
 	Word string `json:"word"`
@@ -26,6 +29,7 @@ type Word struct {
 }
 
 type Settings struct {
+	Enabled bool                   `json:"enabled,omitzero"`
 	Model   string                 `json:"model,omitempty"`
 	Custom  []Model                `json:"custom,omitempty"`
 	Checked map[string]speech.Info `json:"checked,omitempty"`
@@ -68,11 +72,12 @@ type ModelView struct {
 }
 
 type View struct {
-	Ready  bool        `json:"ready"`
-	Models []ModelView `json:"models"`
-	Words  []Word      `json:"words"`
-	Rules  string      `json:"rules"`
-	Wispr  bool        `json:"wispr,omitzero"`
+	Enabled bool        `json:"enabled"`
+	Ready   bool        `json:"ready"`
+	Models  []ModelView `json:"models"`
+	Words   []Word      `json:"words"`
+	Rules   string      `json:"rules"`
+	Wispr   bool        `json:"wispr,omitzero"`
 }
 
 func New(ctx context.Context, cfg Config) (*Manager, error) {
@@ -129,7 +134,7 @@ func (m *Manager) Watch() (<-chan struct{}, func()) {
 func (m *Manager) View() View {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	v := View{Ready: m.downloaded(m.settings.Model), Words: slices.Clone(m.settings.Words), Rules: m.settings.Rules}
+	v := View{Enabled: m.settings.Enabled, Ready: m.downloaded(m.settings.Model), Words: slices.Clone(m.settings.Words), Rules: m.settings.Rules}
 	if v.Words == nil {
 		v.Words = []Word{}
 	}
@@ -197,6 +202,17 @@ func (m *Manager) ImportWords(words []Word) (int, error) {
 	}
 	sortWords(next.Words)
 	return added, m.saveLocked(next)
+}
+
+func (m *Manager) Enable(on bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !on && m.active != nil {
+		return ErrRunning
+	}
+	next := m.settings
+	next.Enabled = on
+	return m.saveLocked(next)
 }
 
 func (m *Manager) SetRules(rules string) error {

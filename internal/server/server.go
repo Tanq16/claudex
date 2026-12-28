@@ -230,6 +230,7 @@ func (s *Server) Setup() error {
 	s.route("GET /api/projects/{name}/dictate", auth.Account, s.handleDictate)
 	s.route("GET /api/dictation", auth.Account, s.api(s.handleDictation))
 	s.route("GET /api/dictation/events", auth.Account, s.handleDictationEvents)
+	s.route("PUT /api/dictation/enabled", auth.Account, s.api(s.handleEnableDictation))
 	s.route("POST /api/dictation/models", auth.Account, s.api(s.handleAddSpeechModel))
 	s.route("POST /api/dictation/models/{id}/download", auth.Account, s.api(s.handleSpeechModel((*dictation.Manager).DownloadModel)))
 	s.route("DELETE /api/dictation/models/{id}/download", auth.Account, s.api(s.handleCancelSpeechModel))

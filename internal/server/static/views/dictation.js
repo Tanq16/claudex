@@ -128,9 +128,12 @@ views.dictation = (() => {
         </li>`;
     };
 
+    const actions = () => (dictation.view() ? ui.toggle({ name: 'dictation-enabled', label: 'Enable dictation', checked: dictation.enabled() }) : '');
+
     const body = () => {
         const v = dictation.view();
         if (!v) return `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${ui.spinner('size-5')}</p>`;
+        if (!v.enabled) return ui.empty({ icon: 'mic', title: 'Dictation is off', hint: 'Turn it on to add a mic to the message box' });
         const add = `${v.wispr ? ui.button('Import from Wispr Flow', { icon: 'import', size: 'sm', variant: 'ghost', collapse: true, action: 'dictation-import' }) : ''}${ui.button('Add word', { icon: 'plus', size: 'sm', action: 'dictation-word-add' })}`;
         return `<div class="grid items-start gap-6 lg:grid-cols-2">
             <div class="flex min-w-0 flex-col gap-6">
@@ -211,7 +214,12 @@ views.dictation = (() => {
         document.querySelector('[data-action="dictation-rules-save"]').disabled = rules.trim() === dictation.view().rules;
     });
 
-    document.addEventListener('ui-change', (e) => {
+    document.addEventListener('ui-change', async (e) => {
+        if (e.detail.name === 'dictation-enabled') {
+            const r = await act(e.detail.value ? 'Turning dictation on' : 'Turning dictation off', () => api.enableDictation(e.detail.value));
+            if (!r.ok) changed();
+            return;
+        }
         if (e.detail.name !== 'speech-model') return;
         pick = e.detail.value;
         const m = dictation.view().models.find((x) => x.id === pick);
@@ -243,5 +251,5 @@ views.dictation = (() => {
         take(r.result);
     });
 
-    return { body, edit, follow, progress, onChange: (fn) => { changed = fn; } };
+    return { actions, body, edit, follow, progress, onChange: (fn) => { changed = fn; } };
 })();

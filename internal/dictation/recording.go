@@ -28,6 +28,7 @@ const (
 )
 
 var (
+	ErrOff      = errors.New("dictation is off. Turn it on under Settings > Dictation")
 	ErrNotReady = errors.New("download a speech model under Settings > Dictation first")
 
 	sentence = regexp.MustCompile(`[^.!?]+[.!?]*\s*`)
@@ -85,6 +86,9 @@ func (m *Manager) Open(req Request) (*Recording, error) {
 			return m.active, nil
 		}
 		return nil, &TakenError{Project: m.active.Project}
+	}
+	if !m.settings.Enabled {
+		return nil, ErrOff
 	}
 	if !m.downloaded(m.settings.Model) {
 		return nil, ErrNotReady

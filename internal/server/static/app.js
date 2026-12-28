@@ -47,7 +47,9 @@ const app = {
         document.fonts.ready.then(app.fitSessions);
         window.addEventListener('hashchange', () => app.route());
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') app.refresh();
+            if (document.visibilityState !== 'visible') return;
+            app.refresh();
+            if (app.me) dictation.load();
         });
         window.addEventListener('pageshow', (e) => {
             if (e.persisted) app.refresh();
@@ -444,22 +446,24 @@ const shortcuts = {
         { keys: ['/'], label: 'Focus the composer', match: (e) => e.code === 'Slash' && !e.shiftKey && !e.altKey, run: () => views.project.compose() },
         { keys: ['alt', 'F'], label: 'Find a file or folder', typing: true, match: (e) => e.code === 'KeyF' && e.altKey && !e.shiftKey, run: () => ui.actions['project-find']() },
         { keys: ['alt', 'C'], label: 'Switch between chat and preview', typing: true, match: (e) => e.code === 'KeyC' && e.altKey && !e.shiftKey, run: () => views.project.togglePane() },
-        { keys: ['alt', 'D'], label: 'Start or stop dictating', typing: true, match: (e) => e.code === 'KeyD' && e.altKey && !e.shiftKey, run: () => views.chat.footer()?.querySelector('[data-action="dictation-toggle"]:not([disabled])')?.click() },
+        { keys: ['alt', '/'], label: 'Start or stop dictating', typing: true, when: () => dictation.enabled(), match: (e) => e.code === 'Slash' && e.altKey && !e.shiftKey, run: () => views.chat.footer()?.querySelector('[data-action="dictation-toggle"]:not([disabled])')?.click() },
         { keys: ['alt', 'L'], label: 'Open prompts and playbooks', typing: true, match: (e) => e.code === 'KeyL' && e.altKey && !e.shiftKey, run: () => views.project.snippets() },
         { keys: ['alt', 'T'], label: 'Open the terminal', typing: true, match: (e) => e.code === 'KeyT' && e.altKey && !e.shiftKey, run: () => app.go('#/terminal') },
         { keys: ['?'], label: 'Show keyboard shortcuts', match: (e) => e.code === 'Slash' && e.shiftKey && !e.altKey, run: () => shortcuts.open() },
     ],
     alt: /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌥' : 'Alt',
 
+    active: () => shortcuts.list.filter((s) => !s.when || s.when()),
+
     open() {
-        const rows = shortcuts.list.map((s) => `<li class="flex h-10 items-center justify-between gap-4 px-1 text-sm text-subtext0"><span>${ui.esc(s.label)}</span><span class="flex shrink-0 gap-1">${ui.kbd(s.keys.map((k) => (k === 'alt' ? shortcuts.alt : k)))}</span></li>`).join('');
+        const rows = shortcuts.active().map((s) => `<li class="flex h-10 items-center justify-between gap-4 px-1 text-sm text-subtext0"><span>${ui.esc(s.label)}</span><span class="flex shrink-0 gap-1">${ui.kbd(s.keys.map((k) => (k === 'alt' ? shortcuts.alt : k)))}</span></li>`).join('');
         ui.modal.open({ title: 'Keyboard shortcuts', icon: 'command', size: 'sm', body: `<ul class="flex flex-col pb-2">${rows}</ul>` });
     },
 
     init() {
         document.addEventListener('keydown', (e) => {
             if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || !app.me || app.current !== 'project') return;
-            const s = shortcuts.list.find((x) => x.match(e));
+            const s = shortcuts.active().find((x) => x.match(e));
             if (!s || (!s.typing && e.target.matches?.(TEXT_FIELD))) return;
             if (ui.modal.stack.length || ui.popover.current || viewer.current) return;
             e.preventDefault();

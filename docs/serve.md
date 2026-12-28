@@ -67,8 +67,9 @@ Sign in opens the service's page in a new tab, which returns to claudex at `/mcp
 
 ## Dictation
 
-The mic beside Send, or ⌥+D (Alt+D), starts dictating into the project's message box, and the same again stops it. Pauses do not end a recording. It stops at 2 hours.
+The mic beside Send, or ⌥+/ (Alt+/), starts dictating into the project's message box, and the same again stops it. Pauses do not end a recording. It stops at 2 hours.
 
+- **Turning it on:** dictation is off until you turn it on in the header of Settings > Dictation, for every browser at once. While it is off, the mic and the shortcut are gone. Turning it off keeps the downloaded models, the dictionary, and the cleanup rules.
 - **Setup:** Settings > Dictation downloads the speech engine, transcribe.cpp `v0.6.0`, and a model into `~/.config/claudex/speech/`. The presets are Parakeet Ultra, Qwen3-ASR 1.7B, and Whisper Large v3 Turbo, and Add model takes a Hugging Face link to any GGUF file transcribe.cpp supports. Adding an added model's file again at another revision replaces that model, which cannot be used until the new download finishes. Picking a downloaded model switches to it, and a model you download is used once it is ready. The engine has builds for macOS and for Linux on x86_64 and arm64. Until a model is ready, the mic opens that tab.
 - **Transcribing:** claudex cuts the audio at a pause after about a minute of speech and transcribes each piece in a child process while you talk. The model leaves memory after 10 idle minutes.
 - **Cleanup:** each piece then goes to the project's own agent, Haiku for a Claude project and Helium for an Antigravity one, billed to the project's account. It fixes misheard words and punctuation and never acts on the text. It gets the dictionary, your cleanup rules, uncommon words from the project's tracked Markdown files, up to 50 recently changed file names, and names from the last replies in the chat. It runs in `~/.config/claudex/speech/cleanup/`, and Antigravity keeps those chats there.

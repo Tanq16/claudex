@@ -301,13 +301,15 @@ const dictation = (() => {
         set,
         toggle,
         view: () => view,
-        ready: () => Boolean(view?.ready),
+        enabled: () => Boolean(view?.enabled),
+        ready: () => Boolean(view?.enabled && view.ready),
         tick,
         clear(name) {
             if (landed.delete(name)) changed();
         },
         barHtml: (name) => (rec && (rec.project === name || rec.phase !== 'failed') ? recordingHtml(name) : landed.has(name) ? landedHtml(name) : ''),
         micHtml(ok) {
+            if (!view?.enabled && !rec) return '';
             const on = rec?.phase === 'recording';
             const tip = on ? 'Stop dictating' : rec ? `Dictation is running in ${rec.project}` : view && !view.ready ? 'Set up dictation' : 'Dictate';
             return ui.iconButton('mic', { tip, variant: on ? 'danger' : 'secondary', size: 'sm', action: 'dictation-toggle', disabled: !on && (!ok || Boolean(rec)) });

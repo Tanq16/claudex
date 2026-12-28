@@ -43,7 +43,7 @@ func dictationError(err error) error {
 	switch {
 	case errors.Is(err, dictation.ErrNoModel):
 		return fail(http.StatusNotFound, "%v", err)
-	case errors.Is(err, dictation.ErrBusy):
+	case errors.Is(err, dictation.ErrBusy), errors.Is(err, dictation.ErrRunning):
 		return fail(http.StatusConflict, "%v", err)
 	case errors.Is(err, dictation.ErrBadLink):
 		return failField(http.StatusBadRequest, "url", "%v", err)
@@ -68,6 +68,16 @@ func (s *Server) afterDictation(err error) (any, error) {
 
 func (s *Server) handleDictation(r *http.Request) (any, error) {
 	return s.dictationView(), nil
+}
+
+func (s *Server) handleEnableDictation(r *http.Request) (any, error) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	return s.afterDictation(s.dictation.Enable(req.Enabled))
 }
 
 func (s *Server) handleAddSpeechModel(r *http.Request) (any, error) {

@@ -192,7 +192,7 @@ views.chat = (() => {
                         <span data-chat-ring></span>
                         <span data-chat-snippets></span>
                         <span data-chat-schedule></span>
-                        <span data-chat-mic></span>
+                        <span data-chat-mic class="empty:hidden"></span>
                         <span data-chat-send></span>
                     </div>
                 </form>

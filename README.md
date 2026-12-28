@@ -141,7 +141,7 @@ claudex -root ~/code  # http://127.0.0.1:8080
 - **New session** picks a directory, Claude or Antigravity, an account, the model, and permissions.
 - **Apply presets** and **Clean** sit on the project page.
 - **Settings** manages the account defaults, preset repositories, MCP servers, and dictation.
-- **Dictation** starts from the mic beside Send, or ⌥+D (Alt+D).
+- **Dictation** is off until you turn it on under Settings > Dictation. It then starts from the mic beside Send, or ⌥+/ (Alt+/).
 
 Flags and the rest of the web UI are in [docs/serve.md](docs/serve.md).
 

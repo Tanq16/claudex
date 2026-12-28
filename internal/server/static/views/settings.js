@@ -527,6 +527,7 @@ views.settings = (() => {
 
     const panelActions = (id) => {
         if (id === 'mcp') return views.mcp.actions();
+        if (id === 'dictation') return views.dictation.actions();
         if (id === 'presets') return s.data?.presets.length ? presetActions() : '';
         if (id === 'machine') {
             const loading = busy('machine');
