@@ -162,7 +162,7 @@ const api = (() => {
         useSnippet: (id) => post(`/api/snippets/${enc(id)}/use`),
         dictation: () => get('/api/dictation'),
         enableDictation: (enabled) => put('/api/dictation/enabled', { enabled }),
-        addSpeechModel:(url) => post('/api/dictation/models', { url }),
+        addSpeechModel: (url) => post('/api/dictation/models', { url }),
         downloadSpeechModel: (id) => post(`/api/dictation/models/${enc(id)}/download`),
         cancelSpeechModel: (id) => del(`/api/dictation/models/${enc(id)}/download`),
         pickSpeechModel: (id) => post(`/api/dictation/models/${enc(id)}/use`),
