@@ -131,11 +131,11 @@ func (s *Server) handleImportDictationWords(r *http.Request) (any, error) {
 }
 
 func (s *Server) handleDictationHistory(r *http.Request) (any, error) {
-	entries, older, err := s.dictation.History()
+	entries, totals, older, err := s.dictation.History()
 	if err != nil {
 		return nil, err
 	}
-	view := map[string]any{"entries": entries}
+	view := map[string]any{"entries": entries, "totals": totals}
 	if older {
 		view["older"] = s.abbrev(paths.DictationHistoryDir(s.config))
 	}

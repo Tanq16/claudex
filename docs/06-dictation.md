@@ -61,8 +61,9 @@ One list serves every project. The speech model gets the words, if it accepts a 
 
 ## History
 
-Settings > Dictation lists past dictations from every project, newest first, with their word count and length.
+Settings > Dictation lists past dictations from every project, newest first, with their word count, length, and a copy button. New ones appear while the tab is open.
 
 - **Storage:** each month is one JSON file in `~/.config/claudex/dictations/`, such as `2026-12.json`. An entry holds an ID, the date, the length, the text, and what the speech model heard when cleanup changed it.
 - **What shows:** the latest two files. Older ones stay on disk, and ClaudeX never deletes them.
+- **Totals:** the count, words, talk time, and average pace cover every month on disk, not only the two shown.
 - **Not saved:** audio, and any dictation that was cancelled, failed, or had no speech.

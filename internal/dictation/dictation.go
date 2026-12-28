@@ -56,6 +56,7 @@ type Manager struct {
 	recorded int
 
 	historyMu sync.Mutex
+	months    map[string]Totals
 
 	workerMu sync.Mutex
 	worker   *speech.Worker
@@ -84,7 +85,7 @@ type View struct {
 }
 
 func New(ctx context.Context, cfg Config) (*Manager, error) {
-	m := &Manager{cfg: cfg, ctx: ctx, jobs: map[string]*job{}, watchers: map[chan struct{}]struct{}{}}
+	m := &Manager{cfg: cfg, ctx: ctx, jobs: map[string]*job{}, watchers: map[chan struct{}]struct{}{}, months: map[string]Totals{}}
 	return m, fsutil.ReadJSON(cfg.File, &m.settings)
 }
 

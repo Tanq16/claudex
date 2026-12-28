@@ -155,6 +155,7 @@ views.dictation = (() => {
         return `<li class="${ui.cls.row} px-3 py-2">
             <p data-past-text class="text-sm whitespace-pre-line wrap-anywhere text-subtext0 ${open ? '' : 'line-clamp-3'}">${esc(e.text)}</p>
             <div class="flex min-h-8 items-center gap-2 text-xs text-overlay1 tabular-nums">
+                <span class="-ml-2">${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'dictation-past-copy', attrs: `data-name="past-copy-${esc(e.at)}"` })}</span>
                 <span class="flex-1">${fmt.plural(e.words, 'word')} · ${fmt.dur(e.seconds * 1000)}</span>
                 <span data-past-fold ${open ? '' : 'hidden'}>${foldButton(e.at, open)}</span>
             </div>
@@ -169,6 +170,13 @@ views.dictation = (() => {
             return !text.classList.contains('line-clamp-3') || text.scrollHeight > text.clientHeight + 1;
         });
         rows.forEach((li, i) => { li.querySelector('[data-past-fold]').hidden = !long[i]; });
+    };
+
+    const pastStats = () => {
+        if (!past?.totals.dictations || pastError) return '';
+        const { words, seconds } = past.totals;
+        const stats = [['Words', words.toLocaleString()], ['Talk time', fmt.dur(seconds * 1000)], ['Average', `${Math.round((words * 60) / seconds)} wpm`]];
+        return `<dl class="grid shrink-0 grid-cols-3 gap-2">${stats.map(([label, value]) => `<div class="${ui.cls.tile} min-w-0 px-3 py-2"><dt class="text-xs text-overlay1">${label}</dt><dd class="font-display text-lg text-text tabular-nums">${value}</dd></div>`).join('')}</dl>`;
     };
 
     const pastBody = () => {
@@ -216,7 +224,8 @@ views.dictation = (() => {
                 </section>
             </div>
             <section class="flex min-w-0 flex-col gap-2">
-                ${heading('History', past?.entries.length)}
+                ${heading('History', past?.totals.dictations.toLocaleString())}
+                ${pastStats()}
                 ${region('past', pastBody(), '-ml-2')}
             </section>
         </div>`;
@@ -320,6 +329,8 @@ views.dictation = (() => {
         b.querySelector('span').textContent = open ? 'Show less' : 'Show more';
         ui.cursor.resolveAt();
     });
+
+    ui.on('dictation-past-copy', (b) => ui.copy(b.closest('li').querySelector('[data-past-text]').textContent, b));
 
     window.addEventListener('resize', () => {
         const list = document.querySelector('[data-past]');
