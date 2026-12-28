@@ -110,6 +110,10 @@ func DictationFile(config string) string {
 	return filepath.Join(config, "dictation.json")
 }
 
+func DictationHistoryDir(config string) string {
+	return filepath.Join(config, "dictations")
+}
+
 func SpeechDir(config string) string {
 	return filepath.Join(config, "speech")
 }

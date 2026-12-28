@@ -555,7 +555,7 @@ views.settings = (() => {
 
     const held = () => {
         const el = document.activeElement;
-        return s.pressed || ui.popover.current || (s.el.contains(el) && el.matches('[data-dv], [data-list-input], [data-dictation-field]') && el.value !== el.defaultValue);
+        return s.pressed || ui.popover.current || (s.el.contains(el) && el.matches('[data-dv], [data-list-input]') && el.value !== el.defaultValue);
     };
 
     const catchUp = () => setTimeout(() => { if (s.el && s.stale) render(); });
@@ -571,7 +571,7 @@ views.settings = (() => {
         s.el.querySelectorAll('[data-scroll-key]').forEach((n) => {
             n.scrollTop = s.scroll[n.dataset.scrollKey] || 0;
         });
-        views.dictation.progress(s.el);
+        views.dictation.mount(s.el);
         ui.cursor.resolveAt();
     };
 

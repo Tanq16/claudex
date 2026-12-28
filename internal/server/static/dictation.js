@@ -95,7 +95,7 @@ const dictation = (() => {
         ws.binaryType = 'arraybuffer';
         r.ws = ws;
         r.ready = r.told = false;
-        ws.addEventListener('open', () => ws.send(JSON.stringify({ t: 'start', id: r.id, replies: r.replies })));
+        ws.addEventListener('open', () => ws.send(JSON.stringify({ t: 'start', id: r.id })));
         ws.addEventListener('message', (e) => { if (r.ws === ws) hear(r, JSON.parse(e.data)); });
         ws.addEventListener('close', (e) => {
             if (r.ws !== ws) return;
@@ -167,7 +167,7 @@ const dictation = (() => {
         if (rec) return;
         if (!navigator.mediaDevices) return ui.toast('The microphone works only on HTTPS or localhost.', { kind: 'warning', icon: 'mic' });
         landed.delete(project);
-        const r = { project, phase: 'opening', id: '', chunks: [], bytes: 0, sent: 0, pieces: [], levels: Array(BARS).fill(0), replies: views.chat.replies() };
+        const r = { project, phase: 'opening', id: '', chunks: [], bytes: 0, sent: 0, pieces: [], levels: Array(BARS).fill(0) };
         rec = r;
         changed();
         connect(r);

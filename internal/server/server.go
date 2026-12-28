@@ -141,7 +141,7 @@ func (s *Server) Setup() error {
 	if s.mcp, err = mcp.NewGateway(paths.MCPServersFile(s.config), s.cfg.Version); err != nil {
 		return err
 	}
-	if s.dictation, err = dictation.New(s.ctx, dictation.Config{File: paths.DictationFile(s.config), Dir: paths.SpeechDir(s.config), Version: s.cfg.Version}); err != nil {
+	if s.dictation, err = dictation.New(s.ctx, dictation.Config{File: paths.DictationFile(s.config), Dir: paths.SpeechDir(s.config), HistoryDir: paths.DictationHistoryDir(s.config), Version: s.cfg.Version}); err != nil {
 		return err
 	}
 	if s.ln, err = net.Listen("tcp", s.cfg.Listen); err != nil {
@@ -239,7 +239,7 @@ func (s *Server) Setup() error {
 	s.route("POST /api/dictation/words", auth.Account, s.api(s.handleSaveDictationWord))
 	s.route("DELETE /api/dictation/words", auth.Account, s.api(s.handleRemoveDictationWord))
 	s.route("POST /api/dictation/words/import", auth.Account, s.api(s.handleImportDictationWords))
-	s.route("PUT /api/dictation/rules", auth.Account, s.api(s.handleDictationRules))
+	s.route("GET /api/dictation/history", auth.Account, s.api(s.handleDictationHistory))
 
 	s.route("GET /api/terminal", auth.Account, s.handleTerminal)
 	s.route("GET /api/machine", auth.Account, s.api(s.handleMachine))

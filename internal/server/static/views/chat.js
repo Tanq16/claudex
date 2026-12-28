@@ -2529,7 +2529,6 @@ views.chat = (() => {
         snippets: openSnippets,
         footer: () => C?.foot,
         receive,
-        replies: () => conversationOf(heldMessages()).filter((x) => x.role === 'agent').slice(-3).map((x) => x.text).join('\n\n').slice(-20000),
         focus() {
             if (C && !C.input.disabled) C.input.focus();
         },

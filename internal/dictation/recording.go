@@ -21,10 +21,11 @@ const (
 	Done      = "done"
 	Failed    = "failed"
 
-	MaxBytes  = 2 * 60 * 60 * speech.SampleRate * 2
-	batch     = 1000 * frameBytes
-	reconnect = time.Minute
-	tries     = 2
+	MaxBytes   = 2 * 60 * 60 * speech.SampleRate * 2
+	briefBytes = 15 * speech.SampleRate * 2
+	batch      = 1000 * frameBytes
+	reconnect  = time.Minute
+	tries      = 2
 )
 
 var (
@@ -41,9 +42,7 @@ func (e *TakenError) Error() string { return "a dictation is already running in 
 type Request struct {
 	ID      string
 	Project string
-	Dir     string
 	Agent   Agent
-	Replies string
 }
 
 type Piece struct {
@@ -198,20 +197,32 @@ func (r *Recording) run(req Request) {
 	defer logPanic()
 	heard := make(chan string, 256)
 	cleaned := make(chan struct{})
+	closed := make(chan struct{})
 	go func() {
-		defer close(cleaned)
+		defer close(closed)
 		defer logPanic()
-		r.clean(req, heard)
+		r.clean(req, heard, cleaned)
 	}()
 	err := r.listen(heard)
 	close(heard)
 	<-cleaned
+	whole := err == nil && r.ctx.Err() == nil
 	r.update(func(s *Status) {
 		s.State = Done
 		if err != nil {
 			s.State, s.Error = Failed, err.Error()
 		}
 	})
+	if whole {
+		r.manager.remember(r)
+	}
+	<-closed
+}
+
+func (r *Recording) bytes() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.received
 }
 
 func (r *Recording) next() ([]byte, bool, error) {
@@ -312,9 +323,9 @@ func (r *Recording) listen(heard chan<- string) error {
 	}
 }
 
-func (r *Recording) clean(req Request, heard <-chan string) {
+func (r *Recording) clean(req Request, heard <-chan string, cleaned chan<- struct{}) {
 	dir := r.manager.cleanupDir()
-	prompt := instructions(r.settings, projectNames(r.ctx, req.Dir, req.Replies))
+	prompt := instructions(r.settings.Words)
 	var model cleaner
 	var forget func() bool
 	stop := func() {
@@ -325,6 +336,7 @@ func (r *Recording) clean(req Request, heard <-chan string) {
 		}
 	}
 	defer stop()
+	defer close(cleaned)
 	start := func() error {
 		err := os.MkdirAll(dir, 0o700)
 		if err == nil {
@@ -338,8 +350,17 @@ func (r *Recording) clean(req Request, heard <-chan string) {
 	failure := start()
 	failures := 0
 	before := ""
+	add := func(piece Piece) {
+		if r.ctx.Err() == nil {
+			r.update(func(s *Status) { s.Pieces = append(s.Pieces, piece) })
+		}
+	}
 	for raw := range heard {
 		piece := Piece{Raw: raw, Text: raw}
+		if r.bytes() < briefBytes {
+			add(piece)
+			continue
+		}
 		if failures < tries {
 			if model == nil {
 				failure = start()
@@ -361,10 +382,7 @@ func (r *Recording) clean(req Request, heard <-chan string) {
 			failures++
 			piece.Note = failure.Error()
 		}
-		if r.ctx.Err() != nil {
-			continue
-		}
-		r.update(func(s *Status) { s.Pieces = append(s.Pieces, piece) })
+		add(piece)
 		before = ending(piece.Text)
 	}
 }

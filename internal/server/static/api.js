@@ -170,6 +170,6 @@ const api = (() => {
         saveDictationWord: (word) => post('/api/dictation/words', word),
         removeDictationWord: (word) => del(`/api/dictation/words?word=${enc(word)}`),
         importDictationWords: () => post('/api/dictation/words/import'),
-        setDictationRules: (rules) => put('/api/dictation/rules', { rules }),
+        dictationHistory: () => get('/api/dictation/history'),
     };
 })();
