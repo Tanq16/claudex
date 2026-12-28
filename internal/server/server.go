@@ -294,7 +294,7 @@ func (s *Server) lockConfig() error {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return fmt.Errorf("another claudex is running with the config directory %s", s.config)
+			return fmt.Errorf("another ClaudeX is running with the config directory %s", s.config)
 		}
 		return fmt.Errorf("locking the config directory %s: %w", s.config, err)
 	}

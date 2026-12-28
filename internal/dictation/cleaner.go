@@ -270,7 +270,7 @@ func (a *agyCleaner) clean(text string) (string, error) {
 		if !a.ready {
 			if _, _, err := a.call("initialize", map[string]any{
 				"protocolVersion":    1,
-				"clientInfo":         map[string]any{"name": "claudex", "title": "claudex", "version": a.version},
+				"clientInfo":         map[string]any{"name": "claudex", "title": "ClaudeX", "version": a.version},
 				"clientCapabilities": map[string]any{"fs": map[string]any{"readTextFile": false, "writeTextFile": false}, "terminal": false},
 			}); err != nil {
 				return "", err

@@ -7,11 +7,11 @@ views.compact = (() => {
     const notice = (name, native) => {
         const p = store.state?.projects.find((x) => x.name === name);
         const agent = agentOf(p);
-        const parts = [p?.compact && !p.compact.off && `at ${p.compact.threshold}% with claudex`, native && `at ${native}% with ${agent}`].filter(Boolean);
+        const parts = [p?.compact && !p.compact.off && `at ${p.compact.threshold}% with ClaudeX`, native && `at ${native}% with ${agent}`].filter(Boolean);
         if (parts.length) return `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span>Compacts ${parts.join(', and ')}</span></p>`;
         if (native === null) return '';
         const other = agent === 'Claude' ? ', or turn on <span class="font-mono">autoCompactEnabled</span> in Settings > Config' : '';
-        return ui.banner({ tone: 'peach', icon: 'triangle-alert', body: `Auto-compaction is off in claudex and in ${agent}, so long work stops when the context fills up. Turn it on from the project page${other}.` });
+        return ui.banner({ tone: 'peach', icon: 'triangle-alert', body: `Auto-compaction is off in ClaudeX and in ${agent}, so long work stops when the context fills up. Turn it on from the project page${other}.` });
     };
 
     const zonesHtml = ([threshold, stopAt]) => `
@@ -27,7 +27,7 @@ views.compact = (() => {
         const now = p.compact;
         const limits = [now?.threshold ?? 60, now?.stopAt ?? 70];
         const agent = agentOf(p);
-        const net = agent === 'Claude' ? 'The claudex defaults also have Claude compact itself at 90%.' : 'claudex also has Antigravity compact itself at 90%.';
+        const net = agent === 'Claude' ? 'The ClaudeX defaults also have Claude compact itself at 90%.' : 'ClaudeX also has Antigravity compact itself at 90%.';
         let on = Boolean(now && !now.off);
         const picked = list.some((x) => x.id === now?.snippet) ? now.snippet : '';
         const m = ui.modal.open({
@@ -36,7 +36,7 @@ views.compact = (() => {
             subtitle: ui.esc(p.name),
             size: 'sm',
             body: `<form id="compact-form" novalidate class="flex flex-col gap-4 pt-1">
-                <span class="-mr-3 -ml-2 block">${ui.switch({ name: 'compact-on', label: 'Compact with claudex', checked: on })}</span>
+                <span class="-mr-3 -ml-2 block">${ui.switch({ name: 'compact-on', label: 'Compact with ClaudeX', checked: on })}</span>
                 <p class="px-1 text-xs text-overlay1">${net} That safety net works whether this is on or off.</p>
                 <div data-compact-fields class="flex flex-col gap-4" ${on ? '' : 'hidden'}>
                     <div class="flex flex-col gap-2">

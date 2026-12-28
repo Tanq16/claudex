@@ -18,7 +18,7 @@ import (
 	"github.com/tanq16/claudex/internal/session"
 )
 
-var ErrClosing = errors.New("claudex is shutting down")
+var ErrClosing = errors.New("ClaudeX is shutting down")
 
 var noSession = []byte(`{"session":null,"init":null,"events":[]}`)
 

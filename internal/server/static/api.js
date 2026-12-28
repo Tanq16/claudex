@@ -2,7 +2,7 @@ const api = (() => {
     const enc = encodeURIComponent;
     const project = (name) => `/api/projects/${enc(name)}`;
 
-    const unreachable = () => new Error('claudex is not reachable');
+    const unreachable = () => new Error('ClaudeX is not reachable');
 
     const parse = (status, statusText, text) => {
         let data = null;

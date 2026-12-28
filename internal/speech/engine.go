@@ -97,7 +97,7 @@ func openEngine(dir string) (*engine, error) {
 		purego.RegisterFunc(fn, sym)
 	}
 	if e.structSize(abiRunParams) != unsafe.Sizeof(runParams{}) || e.structSize(abiVADResult) != unsafe.Sizeof(vadResult{}) {
-		return nil, errors.New("the speech engine does not match this version of claudex")
+		return nil, errors.New("the speech engine does not match this version of ClaudeX")
 	}
 	e.logSet(0, 0)
 	if err := e.check(e.initBackends(dir)); err != nil {

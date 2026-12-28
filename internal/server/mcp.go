@@ -166,7 +166,7 @@ func (s *Server) handleMCPRelay(w http.ResponseWriter, r *http.Request, _ auth.A
 	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	project, servers, ok := s.mcp.Granted(key)
 	if !ok || !s.host.Live(project) {
-		respond.Error(w, r, http.StatusUnauthorized, "this address needs the key of a running claudex session")
+		respond.Error(w, r, http.StatusUnauthorized, "this address needs the key of a running ClaudeX session")
 		return
 	}
 	name := r.PathValue("name")

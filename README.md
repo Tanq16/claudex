@@ -17,13 +17,13 @@ ClaudeX is an opinionated companion for Claude Code and Antigravity. It runs the
 
 ## Security
 
-claudex has its own sign-in. A signed-in browser gets a login shell as the user running claudex and can drive every session.
+ClaudeX has its own sign-in. A signed-in browser gets a login shell as the user running ClaudeX and can drive every session.
 
 - **First start** logs a one-time setup token. The first visit asks for it, a username, and a password.
 - **Two-factor** with an authenticator app is optional, under Settings > General.
 - **The session cookie** is `Secure`, so a browser signs in on `http://localhost`, `http://127.0.0.1`, or HTTPS, and not on a plain-HTTP LAN address.
 - **MCP sign-ins** are stored unencrypted in `~/.config/claudex/mcp-servers.json`, readable only by your user.
-- **Remote access** goes through an HTTPS reverse proxy such as Caddy, since claudex binds to `127.0.0.1` by default.
+- **Remote access** goes through an HTTPS reverse proxy such as Caddy, since ClaudeX binds to `127.0.0.1` by default.
 
 ## Features
 
@@ -128,7 +128,7 @@ make build
 
 There are two ways to use it:
 
-- **Harness**, the default. claudex never writes `AGENTS.md`, `CLAUDE.md`, skills, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
+- **Harness**, the default. ClaudeX never writes `AGENTS.md`, `CLAUDE.md`, skills, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
 - **Presets**, opt-in per project. Apply presets replaces those files with copies built from presets you keep in git repositories. [docs/presets.md](docs/presets.md) covers the method.
 
 ```bash

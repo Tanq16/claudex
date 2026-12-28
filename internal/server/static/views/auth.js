@@ -3,7 +3,7 @@ views.auth = (() => {
 
     const card = (title, body) => `<div data-scroll="lane" class="-mr-3.5 grid h-full overflow-y-auto">
         <section class="${ui.cls.panel} m-auto flex w-full max-w-sm flex-col gap-5 p-6 sm:p-8">
-            <div class="flex items-center gap-3"><img src="/static/icons/logo.svg" alt="" draggable="false" class="size-11"><span class="font-display text-xl font-medium text-text">claudex</span></div>
+            <div class="flex items-center gap-3"><img src="/static/icons/logo.svg" alt="" draggable="false" class="size-11"><span class="font-display text-xl font-medium text-text">ClaudeX</span></div>
             ${title ? `<h1 class="font-display text-2xl text-text">${ui.esc(title)}</h1>` : ''}
             ${body}
         </section>
@@ -13,7 +13,7 @@ views.auth = (() => {
     const password = (name, autocomplete) => ui.input({ name, type: 'password', autocomplete });
 
     const screens = {
-        setup: () => card('Set up claudex', `<form novalidate class="flex flex-col gap-4">
+        setup: () => card('Set up ClaudeX', `<form novalidate class="flex flex-col gap-4">
             ${ui.field('Setup token', ui.input({ name: 'token', mono: true, placeholder: 'From the server log', attrs: 'autofocus' }))}
             ${ui.field('Username', ui.input({ name: 'username', autocomplete: 'username' }))}
             ${ui.field('Password', password('password', 'new-password'), { hint: 'At least 12 characters' })}

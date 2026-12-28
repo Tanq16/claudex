@@ -93,7 +93,7 @@ views.mcp = (() => {
                 ? `${ui.field('Address', ui.input({ name: 'url', value: server?.url || '', placeholder: 'https://api.suno.com/mcp', mono: true, attrs: 'inputmode="url"' }))}
                     ${ui.field('Headers', ui.textarea({ name: 'headers', rows: 2, mono: true, value: lines(server?.headers, ': '), placeholder: 'Authorization: Bearer KEY' }), { hint: 'One per line, for a server that takes an API key. Leave empty for a server you sign in to.' })}
                     ${ui.disclosure('<span class="text-sm text-text">OAuth client</span>', `<div class="flex flex-col gap-4 pt-2">
-                        <p class="px-1 text-sm text-subtext0">Only for a server that does not let claudex register itself. Create a client with that service, with <span class="font-mono wrap-anywhere text-text">${esc(location.origin + CALLBACK)}</span> as its redirect address.</p>
+                        <p class="px-1 text-sm text-subtext0">Only for a server that does not let ClaudeX register itself. Create a client with that service, with <span class="font-mono wrap-anywhere text-text">${esc(location.origin + CALLBACK)}</span> as its redirect address.</p>
                         ${ui.field('Client ID', ui.input({ name: 'clientId', value: server?.clientId || '', mono: true }))}
                         ${ui.field('Client secret', ui.input({ name: 'clientSecret', type: 'password', value: server?.clientSecret || '', mono: true, autocomplete: 'off' }))}
                     </div>`, { open: Boolean(server?.clientId) })}`
@@ -182,14 +182,14 @@ views.mcp = (() => {
     };
 
     const signOut = async (name) => {
-        const yes = await ui.confirm({ title: `Sign out of ${name}?`, icon: 'log-out', confirmLabel: 'Sign out', message: `Deletes claudex's token for ${esc(name)}. Sessions using it lose access until you sign in again.` });
+        const yes = await ui.confirm({ title: `Sign out of ${name}?`, icon: 'log-out', confirmLabel: 'Sign out', message: `Deletes ClaudeX's token for ${esc(name)}. Sessions using it lose access until you sign in again.` });
         if (!yes) return;
         const r = await app.act('Sign out', () => api.mcpSignOut(name), { success: `Signed out of ${name}`, refresh: false });
         if (r.ok) take(r.result);
     };
 
     const remove = async (name) => {
-        const yes = await ui.confirm({ title: `Remove ${name}?`, icon: 'trash-2', danger: true, confirmLabel: 'Remove', message: `Deletes ${esc(name)} and its sign-in from claudex, and takes it out of every project.` });
+        const yes = await ui.confirm({ title: `Remove ${name}?`, icon: 'trash-2', danger: true, confirmLabel: 'Remove', message: `Deletes ${esc(name)} and its sign-in from ClaudeX, and takes it out of every project.` });
         if (!yes) return;
         const r = await app.act('Remove', () => api.removeMcpServer(name), { success: `Removed ${name}` });
         if (r.ok) take(r.result);

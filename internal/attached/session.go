@@ -560,7 +560,7 @@ func (s *Session) inbound(id string, line []byte) {
 		s.mu.Unlock()
 		s.host.notify()
 	default:
-		s.respond(context.Background(), id, nil, "claudex does not handle "+m.Request.Subtype)
+		s.respond(context.Background(), id, nil, "ClaudeX does not handle "+m.Request.Subtype)
 	}
 }
 
@@ -795,7 +795,7 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 	case subtype == "can_use_tool" && answer.Behavior == "deny" && answer.Message == "":
 		var m map[string]any
 		json.Unmarshal(payload, &m, lenient)
-		m["message"] = "Denied in claudex"
+		m["message"] = "Denied in ClaudeX"
 		payload, _ = json.Marshal(m, lenient)
 	}
 

@@ -1,6 +1,6 @@
 {
-  "name": "claudex",
-  "short_name": "claudex",
+  "name": "ClaudeX",
+  "short_name": "ClaudeX",
   "description": "Run Claude Code across accounts and projects",
   "start_url": "/",
   "display": "standalone",

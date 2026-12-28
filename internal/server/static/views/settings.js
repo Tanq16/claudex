@@ -150,7 +150,7 @@ views.settings = (() => {
         const action = !r ? '' : offered()
             ? ui.button(`Update to ${r.latest}`, { icon: 'download', size: 'sm', variant: 'primary', action: 'settings-update' })
             : r.error ? `<span data-tip="${esc(r.error)}">${ui.status('Check failed', 'peach')}</span>` : '';
-        return panel('claudex', `<ul class="-mx-2 flex flex-col">${accountRow('package', 'Version', r ? `<span class="font-mono">${esc(r.version)}</span>` : ui.skeleton('mt-1 h-3 w-24'), action)}</ul>`);
+        return panel('ClaudeX', `<ul class="-mx-2 flex flex-col">${accountRow('package', 'Version', r ? `<span class="font-mono">${esc(r.version)}</span>` : ui.skeleton('mt-1 h-3 w-24'), action)}</ul>`);
     };
 
     const securityPanel = () => {
@@ -381,7 +381,7 @@ views.settings = (() => {
         else if (d) body = `${agentName === 'claude' ? `<span class="min-w-40">${ui.search({ name: 'defaults-query', value: s.dquery, placeholder: 'Filter active keys', attrs: 'data-field="defaults.query" aria-label="Filter keys"' })}</span>` : ''}
             <div data-keys class="flex flex-col gap-4">${keysView(d)}</div>`;
         return `<section class="flex flex-col gap-2">
-            ${groupHeader(title, d ? d.rows.filter((r) => r.active).length : undefined, d ? `${ui.button('Use claudex defaults', { icon: pending ? 'loader-circle' : 'undo-2', spin: pending, disabled: pending || !d.changes.length, size: 'sm', action: 'settings-defaults-restore', collapse: true, tip: d.changes.length ? '' : 'Already the claudex defaults' })}${ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true })}` : '')}
+            ${groupHeader(title, d ? d.rows.filter((r) => r.active).length : undefined, d ? `${ui.button('Use ClaudeX defaults', { icon: pending ? 'loader-circle' : 'undo-2', spin: pending, disabled: pending || !d.changes.length, size: 'sm', action: 'settings-defaults-restore', collapse: true, tip: d.changes.length ? '' : 'Already the ClaudeX defaults' })}${ui.button('Add key', { icon: 'plus', size: 'sm', action: 'settings-default-add', collapse: true })}` : '')}
             ${body}
         </section>`;
     };
@@ -1040,7 +1040,7 @@ views.settings = (() => {
             title: `Reset ${key}?`,
             icon: 'rotate-ccw',
             confirmLabel: 'Reset',
-            message: `Takes <span class="font-mono text-text">${esc(key)}</span> out of the active set. The next apply removes it from every account claudex wrote it to.`,
+            message: `Takes <span class="font-mono text-text">${esc(key)}</span> out of the active set. The next apply removes it from every account ClaudeX wrote it to.`,
         });
         if (ok) await run(`default:${key}`, 'Reset default', () => api.resetDefault(agentName, key), `${key} reset`);
     });
@@ -1049,14 +1049,14 @@ views.settings = (() => {
         const agentName = current();
         const { changes } = s.defaults[agentName];
         const ok = await ui.confirm({
-            title: 'Use the claudex defaults?',
+            title: 'Use the ClaudeX defaults?',
             icon: 'undo-2',
             size: 'md',
             confirmLabel: 'Override',
             message: `Overrides ${fmt.plural(changes.length, 'key')} in your saved defaults. Take a screenshot of this list if you may want your values back. ${agentName === 'claude' ? 'Each account' : 'Antigravity'} changes only when you click Apply defaults.`,
             details: `<ul class="mt-3 flex flex-col gap-0.5 ${ui.cls.tile} p-2 font-mono text-xs">${changes.map((d) => `<li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 py-1"><span class="min-w-40 flex-1 break-all text-subtext1">${esc(d.key)}</span><span class="flex flex-wrap items-center gap-2">${changeValues(d)}</span></li>`).join('')}</ul>`,
         });
-        if (ok) await run(`restore:${agentName}`, 'Use claudex defaults', () => api.restoreDefaults(agentName), 'Saved defaults match claudex');
+        if (ok) await run(`restore:${agentName}`, 'Use ClaudeX defaults', () => api.restoreDefaults(agentName), 'Saved defaults match ClaudeX');
     });
 
     ui.on('settings-schema-refresh', () => {
@@ -1229,15 +1229,15 @@ views.settings = (() => {
             ui.toast(`Update failed: ${err.message}`, { kind: 'error' });
             return;
         }
-        say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-mauve')}claudex is restarting. Reload the page once it answers to load the new frontend.</p>`);
+        say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-mauve')}ClaudeX is restarting. Reload the page once it answers to load the new frontend.</p>`);
         const started = Date.now();
         let late = false;
         const poll = async () => {
             const v = await api.version().then((x) => x.version, () => '');
-            if (v === tag) return say(`<p>claudex ${esc(tag)} is running. Reload the page to load its frontend.</p>`, reload);
+            if (v === tag) return say(`<p>ClaudeX ${esc(tag)} is running. Reload the page to load its frontend.</p>`, reload);
             if (!late && Date.now() - started > 60000) {
                 late = true;
-                say(`<p>claudex ${esc(tag)} has not answered for a minute. Check the terminal running claudex.</p>`, reload);
+                say(`<p>ClaudeX ${esc(tag)} has not answered for a minute. Check the terminal running ClaudeX.</p>`, reload);
             }
             setTimeout(poll, 1000);
         };
@@ -1255,10 +1255,10 @@ views.settings = (() => {
         s.release = r;
         render();
         const tag = r.latest;
-        if (!tag || tag === r.version) return ui.toast(`claudex ${r.version} is the latest release`, { icon: 'circle-check' });
+        if (!tag || tag === r.version) return ui.toast(`ClaudeX ${r.version} is the latest release`, { icon: 'circle-check' });
         const pending = Object.entries(r.busy || {});
         const cut = pending.length ? `<span class="mt-3 block">These sessions are busy, and their turns get cut off:</span><span class="mt-1.5 flex flex-col gap-1">${pending.map(([n, items]) => `<span class="block"><span class="text-text">${esc(n)}</span>: ${esc(items.join(', '))}</span>`).join('')}</span>` : '';
-        const yes = await ui.confirm({ title: `Update to ${tag}?`, icon: 'download', confirmLabel: 'Update', message: `claudex replaces its binary with ${esc(tag)} and restarts in place. Running sessions respawn with --continue.${cut}` });
+        const yes = await ui.confirm({ title: `Update to ${tag}?`, icon: 'download', confirmLabel: 'Update', message: `ClaudeX replaces its binary with ${esc(tag)} and restarts in place. Running sessions respawn with --continue.${cut}` });
         if (yes) restartModal(tag);
     });
 

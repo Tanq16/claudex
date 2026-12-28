@@ -197,10 +197,10 @@ func (g *Gateway) discover(ctx context.Context, s Server) (*discovery, error) {
 		}
 	}
 	if !trusted(s, d.Authorize) || !trusted(s, d.Token) {
-		return nil, &UpstreamError{s.Name + " does not describe a sign-in claudex can use"}
+		return nil, &UpstreamError{s.Name + " does not describe a sign-in ClaudeX can use"}
 	}
 	if len(d.PKCEMethods) > 0 && !slices.Contains(d.PKCEMethods, "S256") {
-		return nil, &UpstreamError{s.Name + " does not support the S256 sign-in protection claudex needs"}
+		return nil, &UpstreamError{s.Name + " does not support the S256 sign-in protection ClaudeX needs"}
 	}
 	if d.scope != "" && slices.Contains(d.Scopes, offlineAccess) && !slices.Contains(strings.Fields(d.scope), offlineAccess) {
 		d.scope += " " + offlineAccess
@@ -221,7 +221,7 @@ func (g *Gateway) register(ctx context.Context, s Server, d *discovery, redirect
 		}
 	}
 	body, err := json.Marshal(map[string]any{
-		"client_name":                "claudex",
+		"client_name":                "ClaudeX",
 		"redirect_uris":              []string{redirect},
 		"grant_types":                []string{"authorization_code", "refresh_token"},
 		"response_types":             []string{"code"},
@@ -245,7 +245,7 @@ func (g *Gateway) register(ctx context.Context, s Server, d *discovery, redirect
 		return client{}, err
 	}
 	if out.ID == "" {
-		return client{}, &UpstreamError{s.Name + " did not register claudex as a client"}
+		return client{}, &UpstreamError{s.Name + " did not register ClaudeX as a client"}
 	}
 	if out.Method == "none" {
 		out.Secret = ""
@@ -271,7 +271,7 @@ func (g *Gateway) exchange(req *http.Request, name string, v any) error {
 		return e
 	}
 	if err := readLimited(resp.Body, v); err != nil {
-		return &UpstreamError{name + "'s sign-in server sent an answer claudex cannot read"}
+		return &UpstreamError{name + "'s sign-in server sent an answer ClaudeX cannot read"}
 	}
 	return nil
 }
@@ -298,7 +298,7 @@ func (g *Gateway) StartSignIn(ctx context.Context, name, origin string) (SignIn,
 	case r.ClientID != "":
 		c = d.client(r.ClientID, r.ClientSecret)
 	case !trusted(r.Server, d.Registration):
-		return SignIn{}, &UpstreamError{fmt.Sprintf("%s does not let claudex register itself; create an OAuth client with it and add the client ID to the server", name)}
+		return SignIn{}, &UpstreamError{fmt.Sprintf("%s does not let ClaudeX register itself; create an OAuth client with it and add the client ID to the server", name)}
 	default:
 		kind := "web"
 		if redirect == loopback {
@@ -310,7 +310,7 @@ func (g *Gateway) StartSignIn(ctx context.Context, name, origin string) (SignIn,
 			c, err = g.register(ctx, r.Server, d, redirect, "native")
 		}
 		if refusal, ok := errors.AsType[*oauthError](err); ok {
-			err = &UpstreamError{fmt.Sprintf("%s refused to register claudex: %v", name, refusal)}
+			err = &UpstreamError{fmt.Sprintf("%s refused to register ClaudeX: %v", name, refusal)}
 		}
 		if err != nil {
 			return SignIn{}, err

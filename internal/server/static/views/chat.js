@@ -1377,7 +1377,7 @@ views.chat = (() => {
             const b = e.target.closest('[data-decision]');
             if (!b || b.disabled) return;
             const d = b.dataset.decision;
-            if (d === 'deny') decide(m.request_id, { behavior: 'deny', message: 'The user denied this in claudex.' });
+            if (d === 'deny') decide(m.request_id, { behavior: 'deny', message: 'The user denied this in ClaudeX.' });
             else if (d === 'always') decide(m.request_id, { behavior: 'allow', updatedPermissions: r.permission_suggestions });
             else decide(m.request_id, { behavior: 'allow' });
         });
