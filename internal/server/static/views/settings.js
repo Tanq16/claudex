@@ -435,7 +435,7 @@ views.settings = (() => {
                     ${ui.button(pending ? 'Refreshing' : 'Refresh upstream schema', { icon: pending ? 'loader-circle' : 'cloud-download', spin: pending, disabled: pending, size: 'sm', action: 'settings-schema-refresh' })}
                 </footer>` : ''}
             </nav>
-            <div data-scroll="lane" data-scroll-key="config" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pr-5 md:pr-6">${targetBody(t)}</div>
+            <div data-scroll="lane" data-scroll-key="config" class="-ml-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pr-5 pl-1 md:pr-6">${targetBody(t)}</div>
         </div>`;
     };
 
