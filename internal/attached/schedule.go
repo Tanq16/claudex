@@ -211,6 +211,7 @@ func (s *Session) taskFireLocked() {
 	q := newSequence(t.Title, t.Steps())
 	q.Task = true
 	s.r.snap.Sequences = slices.Insert(slices.Clone(s.r.snap.Sequences), 0, q)
+	s.answered = true
 	s.sequenceKickLocked()
 }
 
