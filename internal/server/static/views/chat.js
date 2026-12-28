@@ -187,10 +187,11 @@ views.chat = (() => {
                         <span data-chat-effort></span>
                         <span data-chat-mode></span>
                         <span data-chat-task class="whitespace-nowrap @max-2xl:[&_button]:w-8 @max-2xl:[&_button]:px-0 @max-2xl:[&_[data-label]]:hidden"></span>
-                        <span data-chat-ring class="ml-auto"></span>
+                        <span class="flex-1"></span>
+                        <span data-chat-word class="empty:hidden"></span>
+                        <span data-chat-ring></span>
                         <span data-chat-snippets></span>
                         <span data-chat-schedule></span>
-                        <span data-chat-word class="empty:hidden"></span>
                         <span data-chat-mic></span>
                         <span data-chat-send></span>
                     </div>

@@ -256,14 +256,14 @@ const dictation = (() => {
         }
         const bars = rec.levels.map(() => '<span data-dictation-bar class="h-5 w-0.5 rounded-full bg-mauve transition-transform duration-100"></span>').join('');
         const time = `<span class="flex items-center gap-2"><span data-dictation-time class="text-text tabular-nums"></span>${here ? '' : `<span class="text-subtext0">Recording${elsewhere}</span>`}</span>`;
-        return line(ui.dot('red', { pulse: true }), `${time}<span aria-hidden="true" class="flex items-center gap-0.5">${bars}</span>${rec.lost ? '<span class="text-xs text-peach">Reconnecting. Still recording.</span>' : ''}`,
-            `${open}${drop}${ui.button('Stop', { icon: 'square', size: 'sm', variant: 'primary', action: 'dictation-stop' })}`);
+        return line(ui.dot('red', { pulse: true }), `${time}<span aria-hidden="true" class="flex items-center gap-0.5">${bars}</span>${rec.lost ? '<span class="text-xs ink-peach">Reconnecting. Still recording.</span>' : ''}`,
+            `${open}${drop}${ui.button('Stop', { icon: 'square', size: 'sm', action: 'dictation-stop' })}`);
     };
 
     const landedHtml = (name) => {
         const l = landed.get(name);
         const failed = l.notes.length;
-        const note = failed ? `<span data-tip="${ui.esc(l.notes[0])}" class="flex min-w-0 items-center gap-1.5 text-xs text-peach"><i data-icon="triangle-alert" class="size-3.5 shrink-0"></i>${failed === l.parts ? 'Not cleaned up' : `${failed} of ${l.parts} parts not cleaned up`}</span>` : '';
+        const note = failed ? `<span data-tip="${ui.esc(l.notes[0])}" class="flex min-w-0 items-center gap-1.5 text-xs ink-peach"><i data-icon="triangle-alert" class="size-3.5 shrink-0"></i>${failed === l.parts ? 'Not cleaned up' : `${failed} of ${l.parts} parts not cleaned up`}</span>` : '';
         return line('<i data-icon="check" class="size-4 shrink-0 text-green"></i>', `<span class="text-subtext0">Dictated ${fmt.dur(seconds(l.bytes) * 1000)}</span>${note}`,
             `${ui.button('Raw transcript', { size: 'sm', variant: 'ghost', action: 'dictation-raw' })}${ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'dictation-dismiss' })}`);
     };
