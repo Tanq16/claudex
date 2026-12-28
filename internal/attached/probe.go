@@ -37,9 +37,9 @@ func ProbeUsage(ctx context.Context, env []string, dir string) (PlanUsage, error
 	if err != nil {
 		return PlanUsage{}, err
 	}
-	cmd := exec.CommandContext(ctx, claude, streamArgs("--no-session-persistence", "--safe-mode")...)
+	cmd := exec.CommandContext(ctx, claude, StreamArgs("--no-session-persistence", "--safe-mode")...)
 	cmd.Dir = dir
-	cmd.Env = environ(env)
+	cmd.Env = Environ(env)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = drainGrace

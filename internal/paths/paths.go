@@ -106,6 +106,14 @@ func MCPSessionFile(config, project string) string {
 	return filepath.Join(MCPSessionsDir(config), project+".json")
 }
 
+func DictationFile(config string) string {
+	return filepath.Join(config, "dictation.json")
+}
+
+func SpeechDir(config string) string {
+	return filepath.Join(config, "speech")
+}
+
 func DefaultsFile(config string) string {
 	return filepath.Join(config, "defaults.json")
 }

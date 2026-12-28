@@ -181,14 +181,18 @@ views.chat = (() => {
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
                     <div data-chat-task-info class="empty:hidden"></div>
                     <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
+                    <div data-chat-dictation class="empty:hidden"></div>
                     <div class="@container flex items-center gap-1.5 pt-2">
                         <span data-chat-model class="min-w-0"></span>
                         <span data-chat-effort></span>
                         <span data-chat-mode></span>
                         <span data-chat-task class="whitespace-nowrap @max-2xl:[&_button]:w-8 @max-2xl:[&_button]:px-0 @max-2xl:[&_[data-label]]:hidden"></span>
-                        <span data-chat-ring class="ml-auto"></span>
+                        <span class="flex-1"></span>
+                        <span data-chat-word class="empty:hidden"></span>
+                        <span data-chat-ring></span>
                         <span data-chat-snippets></span>
                         <span data-chat-schedule></span>
+                        <span data-chat-mic class="empty:hidden"></span>
                         <span data-chat-send></span>
                     </div>
                 </form>
@@ -1161,12 +1165,21 @@ views.chat = (() => {
         commandTile(textOf(m.message?.content));
     };
 
-    const usedCategories = (list) => (list || []).filter((x) => x.kind === 'used' || x.kind === 'buffer').map((x) => ({ ...x, tone: CONTEXT_TONES[x.id || slug(x.name)] || 'overlay0' }));
+    const usedCategories = (list, total) => {
+        const used = (list || []).filter((x) => x.kind === 'used' || x.kind === 'buffer').map((x) => ({ ...x, key: x.id || slug(x.name) }));
+        const since = total - used.reduce((n, x) => n + (x.kind === 'used' ? x.tokens : 0), 0);
+        if (used.length && since > 0) {
+            const messages = used.find((x) => x.key === 'messages');
+            if (messages) messages.tokens += since;
+            else used.push({ name: 'Messages', key: 'messages', kind: 'used', tokens: since });
+        }
+        return used.map((x) => ({ ...x, tone: CONTEXT_TONES[x.key] || 'overlay0' }));
+    };
 
     const contextCard = ({ total, max, categories }) => {
         if (!max) return;
         closeGroup();
-        const used = usedCategories(categories);
+        const used = usedCategories(categories, total);
         append(`<li class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-4">
             <header class="mb-3 flex items-baseline gap-2"><span class="font-display text-2xl text-text tabular-nums">${fmt.tokens(total)}</span><span class="text-sm text-overlay1">of ${fmt.tokens(max)}</span><span class="ml-auto text-sm text-overlay1 tabular-nums">${Math.round((total / max) * 100)}%</span></header>
             <span class="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.4, (x.tokens / max) * 100)}%"></span>`).join('')}</span>
@@ -1702,11 +1715,69 @@ views.chat = (() => {
         });
     };
 
-    const saveDraft = () => {
+    const saveDraft = (c = C) => {
         try {
-            if (C.input.value) localStorage.setItem(draftKey(C.name), C.input.value);
-            else localStorage.removeItem(draftKey(C.name));
+            if (c.input.value) localStorage.setItem(draftKey(c.name), c.input.value);
+            else localStorage.removeItem(draftKey(c.name));
         } catch {}
+    };
+
+    const isWord = (c) => Boolean(c) && !/\s/.test(c);
+    const spaced = (v, from, to, text) => `${isWord(v[from - 1]) ? ' ' : ''}${text}${isWord(v[to]) ? ' ' : ''}`;
+
+    const receive = (name, text) => {
+        const c = C?.name === name ? C : parked.get(name);
+        if (!c) {
+            const saved = localStorage.getItem(draftKey(name)) || '';
+            localStorage.setItem(draftKey(name), saved + spaced(saved, saved.length, saved.length, text));
+            return false;
+        }
+        const t = c.input;
+        const at = t.selectionEnd;
+        const added = spaced(t.value, at, at, text);
+        const shown = c === C && c.pane.checkVisibility();
+        const near = document.activeElement === document.body || c.foot.contains(document.activeElement);
+        if (shown && near && !t.disabled && !ui.media.mobile() && !ui.modal.stack.length && !ui.popover.current) {
+            t.focus();
+            t.setSelectionRange(at, at);
+            document.execCommand('insertText', false, added);
+            return true;
+        }
+        t.setRangeText(added, at, at, 'end');
+        saveDraft(c);
+        return shown;
+    };
+
+    const selectedWord = () => {
+        const t = C?.input;
+        if (!t || t.disabled || t.selectionStart === t.selectionEnd || !dictation.ready()) return '';
+        const text = t.value.slice(t.selectionStart, t.selectionEnd).trim();
+        return text.length <= 60 && !text.includes('\n') && text.split(/\s+/).length <= 4 ? text : '';
+    };
+
+    const renderWord = () => C && paint('[data-chat-word]', selectedWord() ? ui.iconButton('book-plus', { tip: 'Add to dictionary', variant: 'secondary', size: 'sm', action: 'chat-word' }) : '');
+
+    const addWord = () => {
+        const heard = selectedWord();
+        if (!heard) return;
+        const c = C;
+        const from = c.input.value.indexOf(heard, c.input.selectionStart);
+        views.dictation.edit({
+            heard,
+            saved(word) {
+                if (word === heard || c.input.value.slice(from, from + heard.length) !== heard) return;
+                c.input.setRangeText(word, from, from + heard.length, 'end');
+                saveDraft(c);
+            },
+        });
+    };
+
+    const renderDictation = () => {
+        if (!C) return;
+        paint('[data-chat-mic]', dictation.micHtml(isLive() && !C.snap?.schedule));
+        paint('[data-chat-dictation]', dictation.barHtml(C.name));
+        dictation.tick();
+        renderWord();
     };
 
     const addImages = (list) => {
@@ -1795,6 +1866,7 @@ views.chat = (() => {
         C.input.value = '';
         d.files = [];
         saveDraft();
+        dictation.clear(C.name);
         renderFiles();
         slash.close();
         saveBox(C.name);
@@ -1885,10 +1957,9 @@ views.chat = (() => {
                 if (C?.name !== name || C.input.disabled) return;
                 const t = C.input;
                 const { selectionStart: a, selectionEnd: b, value: v } = t;
-                const word = (c) => Boolean(c) && !/\s/.test(c);
                 t.focus();
                 t.setSelectionRange(a, b);
-                document.execCommand('insertText', false, `${word(v[a - 1]) ? ' ' : ''}${text}${word(v[b]) ? ' ' : ''}`);
+                document.execCommand('insertText', false, spaced(v, a, b, text));
             },
             run(snippet) {
                 api.sendSequence(name, snippet.id).catch((err) => ui.toast(`Sending ${snippet.title} failed: ${err.message}`, { kind: 'error' }));
@@ -1966,6 +2037,7 @@ views.chat = (() => {
         paint('[data-chat-effort]', ui.select({ name: 'chat-effort', value: snap?.appliedEffort || snap?.effort || '', placeholder: 'Effort', pill: true, size: 'sm', collapse: true, icon: 'gauge', options: efforts.map((v) => ({ value: v, label: EFFORTS[v] || v })), attrs: off }));
         paint('[data-chat-mode]', ui.select({ name: 'chat-mode', value: snap?.permissionMode || 'default', pill: true, size: 'sm', collapse: true, icon: MODES.find((x) => x.value === (snap?.permissionMode || 'default'))?.icon || 'shield', options: MODES, attrs: off }));
         paint('[data-chat-ring]', ringHtml());
+        renderDictation();
     };
 
     const ringHtml = () => {
@@ -2051,7 +2123,7 @@ views.chat = (() => {
         const s = C?.snap;
         if (!s) return '';
         const c = s.context;
-        const used = usedCategories(c?.categories);
+        const used = usedCategories(c?.categories, c?.totalTokens);
         const context = c?.maxTokens ? ui.section('Context', `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-text tabular-nums">${fmt.tokens(c.totalTokens)} <span class="text-overlay1">/ ${fmt.tokens(c.maxTokens)}</span></span><span class="text-overlay1 tabular-nums">${Math.round(c.percentage ?? (c.totalTokens / c.maxTokens) * 100)}%</span></div>
             <span class="flex h-1.5 gap-px overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.5, (x.tokens / c.maxTokens) * 100)}%"></span>`).join('')}</span>
             <dl class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${used.map((x) => `<div class="flex min-w-0 items-center gap-1.5">${ui.dot(x.tone)}<dt class="truncate text-overlay1">${ui.esc(x.name)}</dt><dd class="ml-auto text-subtext0 tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl></div>`) : '';
@@ -2266,9 +2338,11 @@ views.chat = (() => {
         return out.filter((e, i) => !e.slash || out[i + 1]?.role === 'agent');
     };
 
+    const heldMessages = () => [...C.history, ...C.events.filter((e) => (e.name || e.event) === 'message').map((e) => e.data)];
+
     async function copySession(name, tags) {
         let messages;
-        if (C?.name === name && C.loaded) messages = [...C.history, ...C.events.filter((e) => (e.name || e.event) === 'message').map((e) => e.data)];
+        if (C?.name === name && C.loaded) messages = heldMessages();
         else {
             try {
                 messages = (await api.history(name)).messages || [];
@@ -2326,6 +2400,7 @@ views.chat = (() => {
     ui.on('chat-interrupt', () => interrupt());
     ui.on('chat-schedule', () => openSchedule());
     ui.on('chat-snippets', () => openSnippets());
+    ui.on('chat-word', addWord);
     ui.on('chat-outbox-send', (b) => {
         if (!C) return;
         const box = boxOf(C.name);
@@ -2380,6 +2455,8 @@ views.chat = (() => {
         prune();
     });
     document.addEventListener('store-change', prune);
+    document.addEventListener('dictation-change', renderDictation);
+    document.addEventListener('selectionchange', renderWord);
     for (const type of ['visibilitychange', 'ui-overlay-close']) {
         document.addEventListener(type, () => {
             tick();
@@ -2450,6 +2527,9 @@ views.chat = (() => {
         },
         state: (name) => stateOf(name) || null,
         snippets: openSnippets,
+        footer: () => C?.foot,
+        receive,
+        replies: () => conversationOf(heldMessages()).filter((x) => x.role === 'agent').slice(-3).map((x) => x.text).join('\n\n').slice(-20000),
         focus() {
             if (C && !C.input.disabled) C.input.focus();
         },

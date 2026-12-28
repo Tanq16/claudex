@@ -26,6 +26,7 @@ import (
 	"github.com/tanq16/claudex/internal/agy"
 	"github.com/tanq16/claudex/internal/attached"
 	"github.com/tanq16/claudex/internal/auth"
+	"github.com/tanq16/claudex/internal/dictation"
 	"github.com/tanq16/claudex/internal/images"
 	"github.com/tanq16/claudex/internal/mcp"
 	"github.com/tanq16/claudex/internal/paths"
@@ -68,6 +69,7 @@ type Server struct {
 	host           *attached.Host
 	images         *images.Store
 	mcp            *mcp.Gateway
+	dictation      *dictation.Manager
 	assets         map[string]func() (*asset, error)
 	mu             sync.Mutex
 	mux            *http.ServeMux
@@ -137,6 +139,9 @@ func (s *Server) Setup() error {
 		return fmt.Errorf("creating the image store: %w", err)
 	}
 	if s.mcp, err = mcp.NewGateway(paths.MCPServersFile(s.config), s.cfg.Version); err != nil {
+		return err
+	}
+	if s.dictation, err = dictation.New(s.ctx, dictation.Config{File: paths.DictationFile(s.config), Dir: paths.SpeechDir(s.config), Version: s.cfg.Version}); err != nil {
 		return err
 	}
 	if s.ln, err = net.Listen("tcp", s.cfg.Listen); err != nil {
@@ -221,6 +226,20 @@ func (s *Server) Setup() error {
 	s.route("GET /api/projects/{name}/raw", auth.Account, s.handleRaw)
 	s.route("POST /api/projects/{name}/files", auth.Account, s.api(s.handleCreateFile))
 	s.route("POST /api/projects/{name}/upload", auth.Account, s.api(s.handleUpload))
+
+	s.route("GET /api/projects/{name}/dictate", auth.Account, s.handleDictate)
+	s.route("GET /api/dictation", auth.Account, s.api(s.handleDictation))
+	s.route("GET /api/dictation/events", auth.Account, s.handleDictationEvents)
+	s.route("PUT /api/dictation/enabled", auth.Account, s.api(s.handleEnableDictation))
+	s.route("POST /api/dictation/models", auth.Account, s.api(s.handleAddSpeechModel))
+	s.route("POST /api/dictation/models/{id}/download", auth.Account, s.api(s.handleSpeechModel((*dictation.Manager).DownloadModel)))
+	s.route("DELETE /api/dictation/models/{id}/download", auth.Account, s.api(s.handleCancelSpeechModel))
+	s.route("POST /api/dictation/models/{id}/use", auth.Account, s.api(s.handleSpeechModel((*dictation.Manager).SelectModel)))
+	s.route("DELETE /api/dictation/models/{id}", auth.Account, s.api(s.handleSpeechModel((*dictation.Manager).RemoveModel)))
+	s.route("POST /api/dictation/words", auth.Account, s.api(s.handleSaveDictationWord))
+	s.route("DELETE /api/dictation/words", auth.Account, s.api(s.handleRemoveDictationWord))
+	s.route("POST /api/dictation/words/import", auth.Account, s.api(s.handleImportDictationWords))
+	s.route("PUT /api/dictation/rules", auth.Account, s.api(s.handleDictationRules))
 
 	s.route("GET /api/terminal", auth.Account, s.handleTerminal)
 	s.route("GET /api/machine", auth.Account, s.api(s.handleMachine))

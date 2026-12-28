@@ -53,7 +53,7 @@ func (s *Session) SkipSequence(id string, save Save) error {
 		if !list[i].Held {
 			return list
 		}
-		list[i].Held, list[i].Unfinished = false, false
+		list[i].Held, list[i].Unfinished, list[i].Request = false, false, nil
 		if list[i].Done() {
 			return slices.Delete(list, i, i+1)
 		}
@@ -106,12 +106,12 @@ func (s *Session) sequencingLocked() bool {
 	return len(s.r.snap.Sequences) > 0 && !s.r.snap.Sequences[0].Held
 }
 
-func (s *Session) sendLocked(text string, failed func(err error)) {
+func (s *Session) sendLocked(text string, asks bool, failed func(err error)) {
 	s.sending = true
 	s.background(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), contextTimeout)
 		defer cancel()
-		_, err := s.Prompt(ctx, text, nil)
+		_, err := s.prompt(ctx, text, nil, asks)
 		if err == nil {
 			return
 		}
@@ -136,17 +136,24 @@ func (s *Session) sequenceKickLocked() {
 	if q.Done() || (!q.Now && s.r.agentsRunning()) {
 		return
 	}
-	id, resumed, text := q.ID, q.Unfinished, continuePrompt
-	if !resumed {
+	id, resumed, request := q.ID, q.Unfinished, q.Request
+	var text string
+	if resumed {
+		if len(request) == 0 && q.Sent > 0 {
+			request = q.Prompts[q.Sent-1 : q.Sent]
+		}
+		text = resumePrompt(request)
+		s.asked, s.answered = slices.Clone(request), false
+	} else {
 		text = q.Prompts[q.Sent]
 		q.Sent++
 	}
-	q.Now, q.Unfinished = false, false
+	q.Now, q.Unfinished, q.Request = false, false, nil
 	failed := "The playbook paused: "
 	if q.Compact {
 		failed = "Auto-compaction stopped: "
 	}
-	s.sendLocked(text, func(err error) {
+	s.sendLocked(text, !resumed && !q.Compact, func(err error) {
 		i := slices.IndexFunc(s.r.snap.Sequences, func(q schedule.Sequence) bool { return q.ID == id })
 		if i < 0 {
 			return
@@ -157,7 +164,7 @@ func (s *Session) sequenceKickLocked() {
 			return
 		}
 		if resumed {
-			q.Unfinished = true
+			q.Unfinished, q.Request = true, request
 		} else {
 			q.Sent--
 		}
@@ -191,7 +198,13 @@ func (s *Session) holdLocked(stopped bool) bool {
 		return dropped || lost
 	}
 	q := &s.r.snap.Sequences[0]
-	q.Held, q.Now, q.Unfinished = true, false, q.Unfinished || lost || (stopped && q.Sent > 0)
+	if !q.Unfinished && (lost || (stopped && q.Sent > 0)) {
+		q.Unfinished = true
+		if !s.answered {
+			q.Request = slices.Clone(s.asked)
+		}
+	}
+	q.Held, q.Now = true, false
 	return true
 }
 

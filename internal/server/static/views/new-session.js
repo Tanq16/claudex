@@ -239,7 +239,7 @@ views.newSession = (() => {
 
         const mcpHtml = () => {
             if (views.mcp.failure()) return note('red', 'circle-alert', `The MCP servers failed to load: ${ui.esc(views.mcp.failure())}`);
-            return views.mcp.count() ? `<section class="-mr-3 -ml-2 flex flex-col gap-1"><h4 class="${ui.cls.label} px-3">MCP servers</h4><div class="grid sm:grid-cols-2">${views.mcp.checklist(s.servers)}</div></section>` : '';
+            return views.mcp.count() ? views.mcp.field('ns-servers', s.servers) : '';
         };
 
         const sessionHtml = () => {
@@ -514,8 +514,8 @@ views.newSession = (() => {
                 s.permissionMode = value;
             } else if (name === 'ns-connectors') {
                 s.connectors = value;
-            } else {
-                views.mcp.toggle(s.servers, e.detail);
+            } else if (name === 'ns-servers') {
+                s.servers = new Set(value);
             }
             paintFooter();
         });

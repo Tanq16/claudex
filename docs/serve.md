@@ -65,6 +65,20 @@ Sign in opens the service's page in a new tab, which returns to claudex at `/mcp
 - **Expiry:** claudex refreshes tokens on its own. A server whose sign-in can no longer be refreshed shows Signed out, and the agent's requests to it fail with a message to sign in.
 - **Sign out** deletes claudex's copy of the token and does not revoke it at the service.
 
+## Dictation
+
+The mic beside Send, or ⌥+/ (Alt+/), starts dictating into the project's message box, and the same again stops it. Pauses do not end a recording. It stops at 2 hours.
+
+- **Turning it on:** dictation is off until you turn it on in the header of Settings > Dictation, for every browser at once. While it is off, the mic and the shortcut are gone. Turning it off keeps the downloaded models, the dictionary, and the cleanup rules.
+- **Setup:** Settings > Dictation downloads the speech engine, transcribe.cpp `v0.6.0`, and a model into `~/.config/claudex/speech/`. The presets are Parakeet Ultra, Qwen3-ASR 1.7B, and Whisper Large v3 Turbo, and Add model takes a Hugging Face link to any GGUF file transcribe.cpp supports. Adding an added model's file again at another revision replaces that model, which cannot be used until the new download finishes. Picking a downloaded model switches to it, and a model you download is used once it is ready. The engine has builds for macOS and for Linux on x86_64 and arm64. Until a model is ready, the mic opens that tab.
+- **Transcribing:** claudex cuts the audio at a pause after about a minute of speech and transcribes each piece in a child process while you talk. The model leaves memory after 10 idle minutes.
+- **Cleanup:** each piece then goes to the project's own agent, Haiku for a Claude project and Helium for an Antigravity one, billed to the project's account. It fixes misheard words and punctuation and never acts on the text. It gets the dictionary, your cleanup rules, uncommon words from the project's tracked Markdown files, up to 50 recently changed file names, and names from the last replies in the chat. It runs in `~/.config/claudex/speech/cleanup/`, and Antigravity keeps those chats there.
+- **Failed cleanup:** a piece whose cleanup fails, or comes back much shorter, keeps its raw text, and the bar above the message box says how many pieces were not cleaned up.
+- **Landing:** the text lands at the cursor in the project where the recording started, even after switching projects, and is never sent by itself. Undo takes it back out, and Raw transcript shows what the model heard.
+- **Dictionary:** one list for every project. A word can carry a note, such as how it is misheard, which only cleanup reads. Models that accept a dictionary get the words too, and the tab says which ones do. Selecting text in the message box offers Add to dictionary, which also fixes the selection. Import from Wispr Flow reads the dictionary in Wispr Flow's database on a Mac.
+- **One at a time:** a second dictation, from any tab or device, is refused while one runs.
+- **Dropped connection:** the browser keeps the audio and sends it again once the connection comes back, within a minute.
+
 ## Prompts and Playbooks
 
 The Prompts and Playbooks button beside the schedule button, or ⌥+L (Alt+L) on a project page, lists what you saved, most used first, beside a preview of the highlighted one. The list filters by kind. Search matches a title, then the content.
@@ -78,7 +92,7 @@ claudex sends a playbook itself, so closing the browser does not stop it. Its pr
 
 - **Waiting for subagents:** a turn can end while its background subagents or workflows still run. The next prompt waits until the last one has finished and the turn that takes its report has ended. The row shows how many it waits for, and Send now skips the wait. Background commands are not waited for, since a dev server never ends. Timed messages, Repeat tasks, and auto-compaction wait the same way.
 - **Pausing:** a playbook pauses when you stop its turn, when a turn or a compaction fails, at a usage limit, and at a restart. The step it was on is marked as not finished.
-- **Resuming:** Resume asks the agent to finish that step, then sends the next one. Skip to next step leaves it as it is.
+- **Resuming:** Resume asks the agent to finish that step, quoting the messages you sent it, then sends the next one. Skip to next step leaves it as it is.
 - **Plans:** an Antigravity turn that ends with a plan to approve pauses the playbook too. Its step counts as finished, so Resume sends the next one.
 - **Other messages:** a message typed while a playbook runs waits until it ends. A timed message that comes due sends between two prompts.
 - **Several at once:** a second playbook waits for the first to finish. A timed one goes ahead of a paused one. Removing a paused playbook leaves the next one paused.
@@ -125,7 +139,7 @@ One slider sets two limits. The lower one starts at 10%, and the upper one sits 
 
 - **Below the lower limit:** nothing happens.
 - **Between the two:** nothing is interrupted. claudex compacts once the turn and its subagents have finished.
-- **From the upper limit:** claudex lets the current tool call finish, then stops the turn and every subagent. It compacts, then asks the agent to continue the stopped work. A subagent Claude is waiting on counts as the current tool call, so it finishes too.
+- **From the upper limit:** claudex lets the current tool call finish, then stops the turn and every subagent. It compacts, then asks the agent to continue the stopped work, quoting the messages you sent it since your last request was answered. claudex's own prompts are left out of the quote. A subagent Claude is waiting on counts as the current tool call, so it finishes too.
 - **Stopped subagents:** they start over if their result is still needed. A wider gap between the limits makes this rarer.
 - **What it sends:** a command, `/compact` unless you edit it, or a saved prompt or playbook. You can add your own instructions after the command, such as `/compact keep the decisions`. A deleted prompt or playbook falls back to `/compact`.
 - **Order:** it runs before queued messages, timed messages, the next step of a playbook, and the next scheduled run.

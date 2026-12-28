@@ -507,20 +507,25 @@ const ui = {
         });
     },
 
-    select({ name, value = '', options, placeholder = 'Select', searchable = false, icon, pill = false, size = 'md', collapse = false, attrs = '' }) {
-        const current = options.find((o) => o.value === value);
-        ui.selectOptions[name] = { options, searchable };
+    select({ name, value = '', options, placeholder = 'Select', searchable = false, multiple = false, icon, pill = false, size = 'md', collapse = false, attrs = '' }) {
+        const current = multiple ? ui.selectAll(options, value) : options.find((o) => o.value === value);
+        ui.selectOptions[name] = { options, searchable, multiple, placeholder };
         const lead = current?.dot ? ui.dot(current.dot) : current?.icon ? `<i data-icon="${current.icon}" class="size-4 shrink-0 text-overlay1"></i>` : icon ? `<i data-icon="${icon}" class="size-4 shrink-0 text-overlay1"></i>` : '';
         const label = current ? current.label : placeholder;
         const sm = pill && size === 'sm';
         const shape = !pill ? 'w-full rounded-2xl gap-2.5 px-4 py-2.5 text-sm' : sm ? 'h-8 w-auto max-w-full rounded-full gap-1.5 px-3 text-xs' : 'h-10 w-auto max-w-full rounded-full gap-2.5 px-4 py-2.5 text-sm';
         const folded = collapse ? `folded:justify-center folded:px-0 ${sm ? 'folded:w-8' : 'folded:w-10'}` : '';
         const hide = collapse ? 'folded:hidden' : '';
-        return `<button type="button" data-ui="select" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" ${collapse ? `data-tip="${ui.esc(label)}" data-tip-collapse` : ''} aria-haspopup="listbox" aria-expanded="false" class="flex ${shape} ${folded} items-center bg-surface0 text-left transition-colors hover:bg-surface1 aria-expanded:bg-surface1 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
+        return `<button type="button" data-ui="select" data-name="${ui.esc(name)}" data-value="${ui.esc(multiple ? JSON.stringify(value) : value)}" ${collapse ? `data-tip="${ui.esc(label)}" data-tip-collapse` : ''} aria-haspopup="listbox" aria-expanded="false" class="flex ${shape} ${folded} items-center bg-surface0 text-left transition-colors hover:bg-surface1 aria-expanded:bg-surface1 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
             <span data-select-lead class="contents ${sm ? '[&_svg]:size-3.5' : ''}">${lead}</span>
             <span data-select-label ${collapse ? 'data-label' : ''} class="min-w-0 flex-1 truncate ${hide} ${current ? 'text-text' : 'text-overlay0'}">${ui.esc(label)}</span>
             <i data-icon="chevrons-up-down" class="${sm ? 'size-3.5' : 'size-4'} shrink-0 text-overlay1 ${hide}"></i>
         </button>`;
+    },
+
+    selectAll(options, values) {
+        const chosen = options.filter((o) => values.includes(o.value));
+        return chosen.length ? { label: chosen.map((o) => o.label).join(', ') } : null;
     },
 
     datePicker({ name, value = '', placeholder = 'Pick a date', pill = false, attrs = '' }) {
@@ -742,30 +747,33 @@ const ui = {
 
     openSelect(button) {
         const name = button.dataset.name;
-        const { options, searchable } = ui.selectOptions[name] || { options: [] };
+        const { options, searchable, multiple, placeholder } = ui.selectOptions[name] || { options: [] };
+        const chosen = () => (multiple ? JSON.parse(button.dataset.value) : [button.dataset.value]);
         let query = '';
-        let active = Math.max(0, options.findIndex((o) => o.value === button.dataset.value));
+        let active = Math.max(0, options.findIndex((o) => chosen().includes(o.value)));
         button.setAttribute('aria-expanded', 'true');
 
         const filtered = () => (query ? options.map((o) => ({ o, s: ui.fuzzy(query, `${o.label} ${o.hint || ''}`) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s).map((x) => x.o) : options);
+        const tick = (on) => `<span class="flex size-5 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-mauve text-crust' : 'bg-surface1'}">${on ? '<i data-icon="check" class="size-3.5"></i>' : ''}</span>`;
         const lead = (o) => (o.dot ? ui.dot(o.dot) : o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 text-overlay1"></i>` : '');
 
         const listHtml = () => {
             const items = filtered();
             if (!items.length) return '<li class="px-3 py-6 text-center text-sm text-overlay1">No matches</li>';
             return items.map((o, i) => {
-                const selected = o.value === button.dataset.value;
+                const selected = chosen().includes(o.value);
                 return `<li role="option" aria-selected="${selected}" data-index="${i}" data-value="${ui.esc(o.value)}" class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}">
-                    ${lead(o)}
+                    ${multiple ? tick(selected) : lead(o)}
                     <span class="min-w-0 flex-1"><span class="block truncate">${ui.esc(o.label)}</span>${o.hint ? `<span class="block truncate text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
-                    ${selected ? '<i data-icon="check" class="size-4 shrink-0 text-mauve"></i>' : ''}
+                    ${o.tag ? ui.chip(o.tag, { tone: 'peach' }) : ''}
+                    ${selected && !multiple ? '<i data-icon="check" class="size-4 shrink-0 text-mauve"></i>' : ''}
                 </li>`;
             }).join('');
         };
 
         const pop = ui.popover.open(button, `
             ${searchable ? `<span class="mb-1 block">${ui.search({ name: `${name}-search` })}</span>` : ''}
-            <ul role="listbox" data-scroll class="max-h-72 overflow-y-auto">${listHtml()}</ul>`, {
+            <ul role="listbox" ${multiple ? 'aria-multiselectable="true"' : ''} data-scroll class="max-h-72 overflow-y-auto outline-none">${listHtml()}</ul>`, {
             matchWidth: true,
             onClose: () => button.setAttribute('aria-expanded', 'false'),
         });
@@ -776,7 +784,19 @@ const ui = {
             ui.icons(list);
             list.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
         };
+        const toggle = (value) => {
+            const next = chosen().includes(value) ? chosen().filter((v) => v !== value) : [...chosen(), value];
+            button.dataset.value = JSON.stringify(next);
+            const label = button.querySelector('[data-select-label]');
+            const all = ui.selectAll(options, next);
+            label.textContent = all?.label || placeholder;
+            label.classList.toggle('text-text', Boolean(all));
+            label.classList.toggle('text-overlay0', !all);
+            redraw();
+            ui.emit(button, next);
+        };
         const choose = (value) => {
+            if (multiple) return toggle(value);
             const opt = options.find((o) => o.value === value);
             button.dataset.value = value;
             const label = button.querySelector('[data-select-label]');
@@ -804,7 +824,7 @@ const ui = {
             const items = filtered();
             if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(items.length - 1, active + 1); redraw(); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); redraw(); }
-            else if (e.key === 'Enter' && items[active]) { e.preventDefault(); choose(items[active].value); }
+            else if ((e.key === 'Enter' || (e.key === ' ' && !search)) && items[active]) { e.preventDefault(); choose(items[active].value); }
         };
         (search || list).addEventListener('keydown', keys);
         if (search) {

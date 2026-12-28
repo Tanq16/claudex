@@ -160,5 +160,16 @@ const api = (() => {
         updateSnippet: (id, snippet) => put(`/api/snippets/${enc(id)}`, snippet),
         deleteSnippet: (id) => del(`/api/snippets/${enc(id)}`),
         useSnippet: (id) => post(`/api/snippets/${enc(id)}/use`),
+        dictation: () => get('/api/dictation'),
+        enableDictation: (enabled) => put('/api/dictation/enabled', { enabled }),
+        addSpeechModel: (url) => post('/api/dictation/models', { url }),
+        downloadSpeechModel: (id) => post(`/api/dictation/models/${enc(id)}/download`),
+        cancelSpeechModel: (id) => del(`/api/dictation/models/${enc(id)}/download`),
+        pickSpeechModel: (id) => post(`/api/dictation/models/${enc(id)}/use`),
+        removeSpeechModel: (id) => del(`/api/dictation/models/${enc(id)}`),
+        saveDictationWord: (word) => post('/api/dictation/words', word),
+        removeDictationWord: (word) => del(`/api/dictation/words?word=${enc(word)}`),
+        importDictationWords: () => post('/api/dictation/words/import'),
+        setDictationRules: (rules) => put('/api/dictation/rules', { rules }),
     };
 })();

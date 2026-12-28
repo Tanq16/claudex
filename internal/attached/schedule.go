@@ -121,11 +121,14 @@ func (s *Session) turnEnded(line []byte) {
 	s.mu.Lock()
 	s.ending--
 	s.sending = false
+	clean := m.Subtype == "success" && !m.IsError && slices.Contains(cleanEndings, m.TerminalReason)
+	if clean && !s.unfinished && !s.compactingNowLocked() && !s.r.agentsRunning() {
+		s.answered = true
+	}
 	if s.compact == nil && !s.cut.open && !s.unfinished && s.r.snap.Schedule == nil && len(s.r.snap.Later) == 0 && len(s.r.snap.Sequences) == 0 {
 		s.mu.Unlock()
 		return
 	}
-	clean := m.Subtype == "success" && !m.IsError && slices.Contains(cleanEndings, m.TerminalReason)
 	switch {
 	case s.cut.open:
 		s.cutTurnEndedLocked(clean)
@@ -208,6 +211,7 @@ func (s *Session) taskFireLocked() {
 	q := newSequence(t.Title, t.Steps())
 	q.Task = true
 	s.r.snap.Sequences = slices.Insert(slices.Clone(s.r.snap.Sequences), 0, q)
+	s.answered = true
 	s.sequenceKickLocked()
 }
 

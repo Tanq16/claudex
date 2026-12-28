@@ -38,6 +38,7 @@ Built to run agent work from one page:
 - Every folder under the root as a project, with restarts that continue the conversation
 - Timed messages, repeating tasks, and playbooks of saved prompts, sent with no browser open
 - A login shell in the browser, on the Terminal page
+- Dictation into the message box, transcribed on your machine and cleaned up by the project's own agent
 - Dark and light mode, on desktop and phone
 
 And kept deliberately small:
@@ -139,7 +140,8 @@ claudex -root ~/code  # http://127.0.0.1:8080
 - **Antigravity chats** run `agy acp`, picked in the new-session dialog.
 - **New session** picks a directory, Claude or Antigravity, an account, the model, and permissions.
 - **Apply presets** and **Clean** sit on the project page.
-- **Settings** manages the account defaults, preset repositories, and MCP servers.
+- **Settings** manages the account defaults, preset repositories, MCP servers, and dictation.
+- **Dictation** is off until you turn it on under Settings > Dictation. It then starts from the mic beside Send, or ⌥+/ (Alt+/).
 
 Flags and the rest of the web UI are in [docs/serve.md](docs/serve.md).
 
@@ -147,4 +149,5 @@ Flags and the rest of the web UI are in [docs/serve.md](docs/serve.md).
 
 - **Accounts** are `~/.claude` and every `~/.claudeN`, such as `~/.claude2`.
 - **A project's account** is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
+- **Dictation** needs a browser on HTTPS or localhost, and its first use downloads the speech engine and a model of 0.7 to 2.2 GB.
 - **Another repo's agent files** stay in your working tree when the repository tracks them. [docs/foreign-agent-files.md](docs/foreign-agent-files.md) covers the sparse-checkout that removes them.
