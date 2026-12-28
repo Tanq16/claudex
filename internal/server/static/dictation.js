@@ -123,6 +123,7 @@ const dictation = (() => {
         } else if (m.t === 'piece') {
             r.pieces.push(m.piece);
         } else if (m.t === 'refused' || m.state === 'failed') {
+            if (m.state === 'failed') r.id = '';
             if (seconds(r.bytes) > 5) return broken(r, m.msg);
             cancel();
             ui.toast(m.msg[0].toUpperCase() + m.msg.slice(1), { kind: 'warning', icon: 'mic' });
@@ -142,7 +143,6 @@ const dictation = (() => {
     const broken = (r, message) => {
         hangUp(r);
         release(r);
-        r.id = '';
         r.phase = 'failed';
         r.error = message;
         r.whole = true;

@@ -21,6 +21,7 @@ const (
 )
 
 type Entry struct {
+	ID      string    `json:"id,omitempty"`
 	At      time.Time `json:"at"`
 	Seconds int       `json:"seconds"`
 	Words   int       `json:"words"`
@@ -35,6 +36,7 @@ func (m *Manager) remember(r *Recording) {
 		text = append(text, piece.Text)
 	}
 	e := Entry{
+		ID:      r.ID,
 		At:      time.Now().Truncate(time.Second),
 		Seconds: max(1, int(math.Round(float64(r.bytes())/(speech.SampleRate*2)))),
 		Text:    strings.TrimSpace(strings.Join(text, " ")),
@@ -63,6 +65,9 @@ func (m *Manager) record(e Entry) error {
 	var entries []Entry
 	if err := fsutil.ReadJSON(file, &entries); err != nil {
 		return err
+	}
+	if slices.ContainsFunc(entries, func(x Entry) bool { return x.ID == e.ID }) {
+		return nil
 	}
 	return fsutil.WriteJSON(file, append(entries, e))
 }

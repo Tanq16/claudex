@@ -1,6 +1,7 @@
 package dictation
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -94,7 +95,7 @@ func (m *Manager) Open(req Request) (*Recording, error) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	r := &Recording{
-		ID:       uuid.New().String(),
+		ID:       cmp.Or(req.ID, uuid.New().String()),
 		Project:  req.Project,
 		manager:  m,
 		settings: m.settings,
