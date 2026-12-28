@@ -34,13 +34,13 @@ type Settings struct {
 	Custom  []Model                `json:"custom,omitempty"`
 	Checked map[string]speech.Info `json:"checked,omitempty"`
 	Words   []Word                 `json:"words,omitempty"`
-	Rules   string                 `json:"rules,omitempty"`
 }
 
 type Config struct {
-	File    string
-	Dir     string
-	Version string
+	File       string
+	Dir        string
+	HistoryDir string
+	Version    string
 }
 
 type Manager struct {
@@ -53,6 +53,9 @@ type Manager struct {
 	jobs     map[string]*job
 	watchers map[chan struct{}]struct{}
 	active   *Recording
+	recorded int
+
+	historyMu sync.Mutex
 
 	workerMu sync.Mutex
 	worker   *speech.Worker
@@ -72,12 +75,12 @@ type ModelView struct {
 }
 
 type View struct {
-	Enabled bool        `json:"enabled"`
-	Ready   bool        `json:"ready"`
-	Models  []ModelView `json:"models"`
-	Words   []Word      `json:"words"`
-	Rules   string      `json:"rules"`
-	Wispr   bool        `json:"wispr,omitzero"`
+	Enabled  bool        `json:"enabled"`
+	Ready    bool        `json:"ready"`
+	Models   []ModelView `json:"models"`
+	Words    []Word      `json:"words"`
+	Recorded int         `json:"recorded"`
+	Wispr    bool        `json:"wispr,omitzero"`
 }
 
 func New(ctx context.Context, cfg Config) (*Manager, error) {
@@ -134,7 +137,7 @@ func (m *Manager) Watch() (<-chan struct{}, func()) {
 func (m *Manager) View() View {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	v := View{Enabled: m.settings.Enabled, Ready: m.downloaded(m.settings.Model), Words: slices.Clone(m.settings.Words), Rules: m.settings.Rules}
+	v := View{Enabled: m.settings.Enabled, Ready: m.downloaded(m.settings.Model), Words: slices.Clone(m.settings.Words), Recorded: m.recorded}
 	if v.Words == nil {
 		v.Words = []Word{}
 	}
@@ -212,14 +215,6 @@ func (m *Manager) Enable(on bool) error {
 	}
 	next := m.settings
 	next.Enabled = on
-	return m.saveLocked(next)
-}
-
-func (m *Manager) SetRules(rules string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	next := m.settings
-	next.Rules = strings.TrimSpace(rules)
 	return m.saveLocked(next)
 }
 

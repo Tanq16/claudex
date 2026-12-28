@@ -1,6 +1,6 @@
 # Presets
 
-A preset is a folder in a git repository holding skills, an `AGENTS.partial.md`, or both. The skills can sit in a `skills` folder or directly in the linked folder, so other people's skills can be tracked as they are. claudex ships none. A project gets presets only through Apply presets on its project page, and a project that never applies any keeps whatever its folder already has.
+A preset is a folder in a git repository holding skills, an `AGENTS.partial.md`, or both. The skills can sit in a `skills` folder or directly in the linked folder, so other people's skills can be tracked as they are. ClaudeX ships none. A project gets presets only through Apply presets on its project page, and a project that never applies any keeps whatever its folder already has.
 
 ## Layout
 
@@ -12,7 +12,7 @@ go-strict/
         └── SKILL.md
 ```
 
-Every `skills/<name>/` holding a `SKILL.md` ships. When there are none, every `<name>/` directly in the folder that holds a `SKILL.md` ships instead, whatever the folder is called. claudex copies nothing else from the folder.
+Every `skills/<name>/` holding a `SKILL.md` ships. When there are none, every `<name>/` directly in the folder that holds a `SKILL.md` ships instead, whatever the folder is called. ClaudeX copies nothing else from the folder.
 
 ## Adding presets
 
@@ -24,7 +24,7 @@ Add in Settings > Presets opens a dialog that takes the folder's path. It looks 
 | GitHub link | `https://github.com/owner/repo/tree/main/path/to/folder` |
 | Any git URL ending in `.git`, with an optional path after it | `git@example.com:owner/repo.git/path/to/folder` |
 
-- **Path:** it may name the folder or the `skills` folder inside it, and both track the same preset. Without a path, claudex looks at the repository root.
+- **Path:** it may name the folder or the `skills` folder inside it, and both track the same preset. Without a path, ClaudeX looks at the repository root.
 - **Branch:** a GitHub link tracks the branch it names. Every other form tracks the default branch.
 - **Name:** a preset is listed as `<owner>-<repo>/<folder>`, or `<owner>-<repo>/<repo>` for the repository root. Names are lowercased, with each run of other characters turned into one hyphen. A second folder that would get a name already in the list is refused.
 - **Copy:** it lands in `~/.config/claudex/remote-presets/<owner>-<repo>/<folder>/`, and Apply presets always uses that copy. Scripts keep their execute permission.
@@ -38,7 +38,7 @@ Add in Settings > Presets opens a dialog that takes the folder's path. It looks 
 
 Apply presets on a project page opens a dialog. Nothing is ticked, because nothing records what a project applied. The number beside a picked preset is its place in the order.
 
-The dialog lists which paths apply writes already exist and whether the claudex block is in `.git/info/exclude`. When any path exists, it offers a choice:
+The dialog lists which paths apply writes already exist and whether the ClaudeX block is in `.git/info/exclude`. When any path exists, it offers a choice:
 
 - **Discard**, the default, deletes them, then replaces them.
 - **Preserve** zips the existing paths into `.agents/old-ai-files-<time>.zip`, then replaces them.
@@ -49,9 +49,9 @@ Apply writes:
 
 - **`AGENTS.md` and `CLAUDE.md`:** two real files with the same content, the selected presets' `AGENTS.partial.md` joined in the order picked.
 - **`.agents/skills/` and `.claude/skills/`:** two real copies, rebuilt from every skill in the selected presets.
-- **`.git/info/exclude`:** the claudex block, which hides all of the above and the rest of `.agents/` from `git status`. A folder outside a git repository has no exclude file.
+- **`.git/info/exclude`:** the ClaudeX block, which hides all of the above and the rest of `.agents/` from `git status`. A folder outside a git repository has no exclude file.
 
-`.mcp.json`, `.agents/session-resume/`, and earlier old-files zips stay untouched. A re-apply is the update: it lists claudex's own earlier files as existing, and Discard replaces them.
+`.mcp.json`, `.agents/session-resume/`, and earlier old-files zips stay untouched. A re-apply is the update: it lists ClaudeX's own earlier files as existing, and Discard replaces them.
 
 ### Duplicate skills
 
@@ -66,6 +66,20 @@ Each of these stops the apply before anything is written, and the message names 
 
 ## Clean
 
-Clean deletes exactly what apply writes plus the claudex block in `.git/info/exclude`. `.agents/` and `.claude/` go only when left empty, so the resume file and old-files zips stay, and they show in `git status` once the block is gone.
+Clean deletes exactly what apply writes plus the ClaudeX block in `.git/info/exclude`. `.agents/` and `.claude/` go only when left empty, so the resume file and old-files zips stay, and they show in `git status` once the block is gone.
 
-The Clean button shows only when `AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, and `.claude/skills/` all exist and, in a git repository, the claudex block is present.
+The Clean button shows only when `AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, and `.claude/skills/` all exist and, in a git repository, the ClaudeX block is present.
+
+## Another repository's agent files
+
+`.git/info/exclude` only hides untracked files. A `GEMINI.md` or a `.cursor/rules/` that the repository itself tracks stays in your working tree. Sparse-checkout removes them, on a fresh clone or one you already have:
+
+```bash
+git sparse-checkout set --no-cone '/*' '!/GEMINI.md' '!/.cursor/' '!/.github/copilot-instructions.md'
+```
+
+`git pull` still updates everything else, and `git status` stays clean. `git sparse-checkout disable` puts the files back.
+
+- **Deprecated mode:** git deprecates `--no-cone`, but no other mode can exclude a single file.
+- **`--skip-worktree`:** `git update-index --skip-worktree` is not a substitute, because it does not survive a pull that touches the file.
+- **Tracked `AGENTS.md`:** a repository that tracks a path ClaudeX also writes shows it as modified after presets are applied. Sparse-checkout cannot prevent that.

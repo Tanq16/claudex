@@ -17,13 +17,13 @@ ClaudeX is an opinionated companion for Claude Code and Antigravity. It runs the
 
 ## Security
 
-claudex has its own sign-in. A signed-in browser gets a login shell as the user running claudex and can drive every session.
+ClaudeX has its own sign-in. A signed-in browser gets a login shell as the user running ClaudeX and can drive every session.
 
 - **First start** logs a one-time setup token. The first visit asks for it, a username, and a password.
 - **Two-factor** with an authenticator app is optional, under Settings > General.
 - **The session cookie** is `Secure`, so a browser signs in on `http://localhost`, `http://127.0.0.1`, or HTTPS, and not on a plain-HTTP LAN address.
 - **MCP sign-ins** are stored unencrypted in `~/.config/claudex/mcp-servers.json`, readable only by your user.
-- **Remote access** goes through an HTTPS reverse proxy such as Caddy, since claudex binds to `127.0.0.1` by default.
+- **Remote access** goes through an HTTPS reverse proxy such as Caddy, since ClaudeX binds to `127.0.0.1` by default.
 
 ## Features
 
@@ -128,8 +128,8 @@ make build
 
 There are two ways to use it:
 
-- **Harness**, the default. claudex never writes `AGENTS.md`, `CLAUDE.md`, skills, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
-- **Presets**, opt-in per project. Apply presets replaces those files with copies built from presets you keep in git repositories. [docs/presets.md](docs/presets.md) covers the method.
+- **Harness**, the default. ClaudeX never writes `AGENTS.md`, `CLAUDE.md`, skills, or its block in `.git/info/exclude`, so Claude and Antigravity use whatever the folder already has.
+- **Presets**, opt-in per project. Apply presets replaces those files with copies built from presets you keep in git repositories.
 
 ```bash
 claudex -root ~/code  # http://127.0.0.1:8080
@@ -143,11 +143,22 @@ claudex -root ~/code  # http://127.0.0.1:8080
 - **Settings** manages the account defaults, preset repositories, MCP servers, and dictation.
 - **Dictation** is off until you turn it on under Settings > Dictation. It then starts from the mic beside Send, or ⌥+/ (Alt+/).
 
-Flags and the rest of the web UI are in [docs/serve.md](docs/serve.md).
+The guides cover each part in full:
+
+1. [Getting started](docs/01-getting-started.md): flags, sign-in, and updates
+2. [Projects and sessions](docs/02-projects-and-sessions.md): starting, restarting, the project page, and the terminal
+3. [Chat](docs/03-chat.md): messages, saved prompts, and playbooks
+4. [Scheduling](docs/04-scheduling.md): timed messages and repeating tasks
+5. [Auto-compaction](docs/05-auto-compaction.md): the two limits, and how it fits around schedules and playbooks
+6. [Dictation](docs/06-dictation.md): models, cleanup, the dictionary, and history
+7. [MCP servers](docs/07-mcp-servers.md): adding servers and signing in
+8. [Presets](docs/08-presets.md): skills and rules from git
+9. [Settings defaults](docs/09-settings-defaults.md): one set of agent settings across accounts
+10. [Antigravity](docs/10-antigravity.md): what differs from Claude
 
 ## Notes
 
 - **Accounts** are `~/.claude` and every `~/.claudeN`, such as `~/.claude2`.
 - **A project's account** is picked at launch. Picking another account later starts new conversations there, and old transcripts stay with the old account.
 - **Dictation** needs a browser on HTTPS or localhost, and its first use downloads the speech engine and a model of 0.7 to 2.2 GB.
-- **Another repo's agent files** stay in your working tree when the repository tracks them. [docs/foreign-agent-files.md](docs/foreign-agent-files.md) covers the sparse-checkout that removes them.
+- **Another repo's agent files** stay in your working tree when the repository tracks them. [Presets](docs/08-presets.md#another-repositorys-agent-files) covers the sparse-checkout that removes them.

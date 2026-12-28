@@ -245,7 +245,7 @@ func (s *Session) acpReceive(line []byte) {
 	case m.Method == "elicitation/create" && len(m.ID) > 0:
 		s.acpElicitation(m.ID, m.Params)
 	case len(m.ID) > 0:
-		s.rpcReject(m.ID, "claudex does not handle "+m.Method)
+		s.rpcReject(m.ID, "ClaudeX does not handle "+m.Method)
 	}
 }
 
@@ -255,7 +255,7 @@ func (s *Session) acpStart() {
 	a := s.acp
 	raw, err := s.call(ctx, "initialize", map[string]any{
 		"protocolVersion": 1,
-		"clientInfo":      map[string]any{"name": "claudex", "title": "claudex", "version": cmp.Or(a.cfg.ClientVersion, "dev")},
+		"clientInfo":      map[string]any{"name": "claudex", "title": "ClaudeX", "version": cmp.Or(a.cfg.ClientVersion, "dev")},
 		"clientCapabilities": map[string]any{
 			"fs":          map[string]any{"readTextFile": false, "writeTextFile": false},
 			"terminal":    false,

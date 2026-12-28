@@ -1444,7 +1444,7 @@
         const presetRow = (x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: fmt.holds(x), numbered: true, mono: true, attrs: `data-preset="${ui.esc(x.name)}"` });
         const exclude = !status.git
             ? ['folder-x', 'Not a git repository, so there is no exclude file']
-            : status.excluded ? ['eye-off', `The claudex block is in ${code('.git/info/exclude')}`] : ['eye', `No claudex block in ${code('.git/info/exclude')}`];
+            : status.excluded ? ['eye-off', `The ClaudeX block is in ${code('.git/info/exclude')}`] : ['eye', `No ClaudeX block in ${code('.git/info/exclude')}`];
         const existing = status.existing;
         const m = ui.modal.open({
             title: 'Apply presets',
@@ -1514,7 +1514,7 @@
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
-            message: `Deletes ${['AGENTS.md', 'CLAUDE.md', '.agents/skills/', '.claude/skills/'].map(code).join(', ')}, and the claudex block in ${code('.git/info/exclude')}.`,
+            message: `Deletes ${['AGENTS.md', 'CLAUDE.md', '.agents/skills/', '.claude/skills/'].map(code).join(', ')}, and the ClaudeX block in ${code('.git/info/exclude')}.`,
         });
         if (yes) runBusy('clean', 'Clean', () => api.clean(S.name), { success: `Cleaned ${S.name}` });
     };

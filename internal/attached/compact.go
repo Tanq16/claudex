@@ -138,7 +138,7 @@ func (s *Session) compactResultLocked() {
 	s.compactUnread = false
 	if s.overLimitLocked() {
 		s.compactStuck = true
-		s.noticeLocked("warning", fmt.Sprintf("Compacting left the context at %.0f%%, still at or above the %d%% limit. claudex compacts again once the context has dropped below the limit and filled back up.", s.r.snap.Context.Percentage, s.compact.Threshold))
+		s.noticeLocked("warning", fmt.Sprintf("Compacting left the context at %.0f%%, still at or above the %d%% limit. ClaudeX compacts again once the context has dropped below the limit and filled back up.", s.r.snap.Context.Percentage, s.compact.Threshold))
 	}
 }
 

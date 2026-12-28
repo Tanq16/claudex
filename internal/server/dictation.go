@@ -15,6 +15,7 @@ import (
 	"github.com/tanq16/claudex/internal/accounts"
 	"github.com/tanq16/claudex/internal/auth"
 	"github.com/tanq16/claudex/internal/dictation"
+	"github.com/tanq16/claudex/internal/paths"
 )
 
 const (
@@ -25,9 +26,8 @@ const (
 )
 
 type dictationIn struct {
-	T       string `json:"t"`
-	ID      string `json:"id"`
-	Replies string `json:"replies"`
+	T  string `json:"t"`
+	ID string `json:"id"`
 }
 
 type dictationOut struct {
@@ -130,14 +130,16 @@ func (s *Server) handleImportDictationWords(r *http.Request) (any, error) {
 	return map[string]any{"added": added, "view": s.dictationView()}, nil
 }
 
-func (s *Server) handleDictationRules(r *http.Request) (any, error) {
-	var req struct {
-		Rules string `json:"rules"`
-	}
-	if err := decode(r, &req); err != nil {
+func (s *Server) handleDictationHistory(r *http.Request) (any, error) {
+	entries, older, err := s.dictation.History()
+	if err != nil {
 		return nil, err
 	}
-	return s.afterDictation(s.dictation.SetRules(req.Rules))
+	view := map[string]any{"entries": entries}
+	if older {
+		view["older"] = s.abbrev(paths.DictationHistoryDir(s.config))
+	}
+	return view, nil
 }
 
 func (s *Server) handleDictationEvents(w http.ResponseWriter, r *http.Request, a auth.Access) {
@@ -237,7 +239,7 @@ func (s *Server) dictationRequest(name string, in dictationIn) (dictation.Reques
 	if err != nil {
 		return dictation.Request{}, err
 	}
-	dir, p, err := s.project(st, name)
+	_, p, err := s.project(st, name)
 	if err != nil {
 		return dictation.Request{}, err
 	}
@@ -245,7 +247,7 @@ func (s *Server) dictationRequest(name string, in dictationIn) (dictation.Reques
 	if !agent.Antigravity {
 		agent.Env = accounts.Env(p.Account, s.defaultAccount)
 	}
-	return dictation.Request{ID: in.ID, Project: name, Dir: dir, Agent: agent, Replies: in.Replies}, nil
+	return dictation.Request{ID: in.ID, Project: name, Agent: agent}, nil
 }
 
 func (s *Server) handleDictate(w http.ResponseWriter, r *http.Request, a auth.Access) {

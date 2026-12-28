@@ -2,7 +2,7 @@ const api = (() => {
     const enc = encodeURIComponent;
     const project = (name) => `/api/projects/${enc(name)}`;
 
-    const unreachable = () => new Error('claudex is not reachable');
+    const unreachable = () => new Error('ClaudeX is not reachable');
 
     const parse = (status, statusText, text) => {
         let data = null;
@@ -170,6 +170,6 @@ const api = (() => {
         saveDictationWord: (word) => post('/api/dictation/words', word),
         removeDictationWord: (word) => del(`/api/dictation/words?word=${enc(word)}`),
         importDictationWords: () => post('/api/dictation/words/import'),
-        setDictationRules: (rules) => put('/api/dictation/rules', { rules }),
+        dictationHistory: () => get('/api/dictation/history'),
     };
 })();

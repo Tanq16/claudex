@@ -141,7 +141,7 @@ func (s *Server) Setup() error {
 	if s.mcp, err = mcp.NewGateway(paths.MCPServersFile(s.config), s.cfg.Version); err != nil {
 		return err
 	}
-	if s.dictation, err = dictation.New(s.ctx, dictation.Config{File: paths.DictationFile(s.config), Dir: paths.SpeechDir(s.config), Version: s.cfg.Version}); err != nil {
+	if s.dictation, err = dictation.New(s.ctx, dictation.Config{File: paths.DictationFile(s.config), Dir: paths.SpeechDir(s.config), HistoryDir: paths.DictationHistoryDir(s.config), Version: s.cfg.Version}); err != nil {
 		return err
 	}
 	if s.ln, err = net.Listen("tcp", s.cfg.Listen); err != nil {
@@ -239,7 +239,7 @@ func (s *Server) Setup() error {
 	s.route("POST /api/dictation/words", auth.Account, s.api(s.handleSaveDictationWord))
 	s.route("DELETE /api/dictation/words", auth.Account, s.api(s.handleRemoveDictationWord))
 	s.route("POST /api/dictation/words/import", auth.Account, s.api(s.handleImportDictationWords))
-	s.route("PUT /api/dictation/rules", auth.Account, s.api(s.handleDictationRules))
+	s.route("GET /api/dictation/history", auth.Account, s.api(s.handleDictationHistory))
 
 	s.route("GET /api/terminal", auth.Account, s.handleTerminal)
 	s.route("GET /api/machine", auth.Account, s.api(s.handleMachine))
@@ -294,7 +294,7 @@ func (s *Server) lockConfig() error {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return fmt.Errorf("another claudex is running with the config directory %s", s.config)
+			return fmt.Errorf("another ClaudeX is running with the config directory %s", s.config)
 		}
 		return fmt.Errorf("locking the config directory %s: %w", s.config, err)
 	}

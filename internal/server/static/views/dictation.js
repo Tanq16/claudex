@@ -1,17 +1,24 @@
 views.dictation = (() => {
     const VERBS = { engine: 'Downloading the speech engine', model: 'Downloading', check: 'Checking' };
     const WORKING = Object.keys(VERBS);
+    const PAGE = 50;
 
     let changed = () => {};
     let source = null;
     let pick = '';
-    let rules = null;
     let speeds = {};
+    let past = null;
+    let pastError = '';
+    let pastAt = -1;
+    let shown = PAGE;
+    let more = null;
+    const opened = new Set();
 
     const esc = ui.esc;
     const heading = (title, count, extra = '') => `<header class="flex min-h-8 items-center gap-2 pl-1">
         <h3 class="flex-1 ${ui.cls.label}">${title}${count ? ` <span class="tabular-nums text-overlay0">${count}</span>` : ''}</h3>${extra}
     </header>`;
+    const region = (key, html, cls = '') => `<div data-scroll="lane" data-scroll-key="dictation-${key}" class="-mr-3.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto ${cls}">${html}</div>`;
     const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
     const shape = (v) => JSON.stringify(v && { ...v, models: v.models.map((m) => ({ ...m, done: 0, total: 0 })) });
 
@@ -49,6 +56,7 @@ views.dictation = (() => {
         const same = shape(next) === shape(dictation.view());
         measure(next);
         dictation.set(next);
+        if (source && next.enabled && next.recorded !== pastAt) loadPast(next.recorded);
         if (!same) changed();
         else if (app.current === 'settings') progress(document.getElementById('view'));
     };
@@ -128,6 +136,67 @@ views.dictation = (() => {
         </li>`;
     };
 
+    const loadPast = async (at) => {
+        pastAt = at;
+        try {
+            const next = await api.dictationHistory();
+            if (pastAt !== at) return;
+            past = next;
+            pastError = '';
+        } catch (err) {
+            if (pastAt !== at) return;
+            pastError = err.message;
+        }
+        changed();
+    };
+
+    const pastRow = (e) => {
+        const open = opened.has(e.at);
+        return `<li class="${ui.cls.row} px-3 py-2">
+            <p data-past-text class="text-sm whitespace-pre-line wrap-anywhere text-subtext0 ${open ? '' : 'line-clamp-3'}">${esc(e.text)}</p>
+            <div class="flex min-h-8 items-center gap-2 text-xs text-overlay1 tabular-nums">
+                <span class="flex-1">${fmt.plural(e.words, 'word')} · ${fmt.dur(e.seconds * 1000)}</span>
+                <span data-past-fold ${open ? '' : 'hidden'}>${foldButton(e.at, open)}</span>
+            </div>
+        </li>`;
+    };
+
+    const foldButton = (at, open) => ui.button(open ? 'Show less' : 'Show more', { size: 'sm', variant: 'ghost', action: 'dictation-past-fold', attrs: `data-name="past-${esc(at)}" data-at="${esc(at)}" aria-expanded="${open}"` });
+
+    const measurePast = (rows) => {
+        const long = rows.map((li) => {
+            const text = li.querySelector('[data-past-text]');
+            return !text.classList.contains('line-clamp-3') || text.scrollHeight > text.clientHeight + 1;
+        });
+        rows.forEach((li, i) => { li.querySelector('[data-past-fold]').hidden = !long[i]; });
+    };
+
+    const pastBody = () => {
+        if (pastError) return `<p role="alert" class="px-3 text-sm wrap-anywhere ink-red">${esc(pastError)}</p>`;
+        if (!past) return `<p class="flex justify-center py-6 text-overlay1">${ui.spinner('size-5')}</p>`;
+        if (!past.entries.length) return ui.empty({ icon: 'mic', title: 'No dictations yet', fill: false });
+        const older = past.older ? `<p class="px-3 py-2 text-xs wrap-anywhere text-overlay1">Older dictations are in <span class="font-mono">${esc(past.older)}</span></p>` : '';
+        return `<ul data-past class="flex flex-col">${past.entries.slice(0, shown).map(pastRow).join('')}</ul><div data-past-end class="h-px"></div>${older}`;
+    };
+
+    const mount = (root) => {
+        progress(root);
+        more?.disconnect();
+        const list = root.querySelector('[data-past]');
+        if (!list) return;
+        measurePast([...list.children]);
+        if (shown >= past.entries.length) return;
+        more = new IntersectionObserver(([e]) => {
+            if (!e.isIntersecting) return;
+            const from = list.children.length;
+            list.insertAdjacentHTML('beforeend', past.entries.slice(from, from + PAGE).map(pastRow).join(''));
+            shown = list.children.length;
+            measurePast([...list.children].slice(from));
+            if (shown >= past.entries.length) more.disconnect();
+        }, { scrollMargin: '0px 0px 600px 0px' });
+        more.observe(root.querySelector('[data-past-end]'));
+    };
+
     const actions = () => (dictation.view() ? ui.toggle({ name: 'dictation-enabled', label: 'Enable dictation', checked: dictation.enabled() }) : '');
 
     const body = () => {
@@ -135,21 +204,20 @@ views.dictation = (() => {
         if (!v) return `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${ui.spinner('size-5')}</p>`;
         if (!v.enabled) return ui.empty({ icon: 'mic', title: 'Dictation is off', hint: 'Turn it on to add a mic to the message box' });
         const add = `${v.wispr ? ui.button('Import from Wispr Flow', { icon: 'import', size: 'sm', variant: 'ghost', collapse: true, action: 'dictation-import' }) : ''}${ui.button('Add word', { icon: 'plus', size: 'sm', action: 'dictation-word-add' })}`;
-        return `<div class="grid items-start gap-6 lg:grid-cols-2">
+        return `<div class="grid gap-6 lg:min-h-80 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
             <div class="flex min-w-0 flex-col gap-6">
-                <section class="flex flex-col gap-2">
+                <section class="flex shrink-0 flex-col gap-2">
                     ${heading('Speech model', 0, ui.button('Add model', { icon: 'plus', size: 'sm', action: 'speech-add' }))}
                     ${picker(v)}
                 </section>
-                <section class="flex flex-col gap-2">
-                    ${heading('Cleanup rules')}
-                    ${ui.textarea({ name: 'dictation-rules', value: rules ?? v.rules, rows: 5, placeholder: 'Write numbers as digits. Keep British spelling.', attrs: 'data-dictation-field aria-label="Cleanup rules"' })}
-                    <div class="flex items-center gap-3 px-1"><p class="min-w-0 flex-1 text-xs text-overlay1">Added to the built-in rules that fix misheard words and punctuation</p>${ui.button('Save rules', { icon: 'check', size: 'sm', action: 'dictation-rules-save', disabled: rules === null || rules.trim() === v.rules })}</div>
+                <section class="flex flex-col gap-2 lg:min-h-0 lg:flex-1">
+                    ${heading('Dictionary', v.words.length, add)}
+                    ${region('words', v.words.length ? `<ul class="flex flex-col">${v.words.map(wordRow).join('')}</ul>` : ui.empty({ icon: 'book-marked', title: 'No words yet', hint: 'Add the names and terms that dictation gets wrong.', fill: false }))}
                 </section>
             </div>
             <section class="flex min-w-0 flex-col gap-2">
-                ${heading('Dictionary', v.words.length, add)}
-                ${v.words.length ? `<ul class="flex flex-col">${v.words.map(wordRow).join('')}</ul>` : ui.empty({ icon: 'book-marked', title: 'No words yet', hint: 'Add the names and terms that dictation gets wrong.', fill: false })}
+                ${heading('History', past?.entries.length)}
+                ${region('past', pastBody(), '-ml-2')}
             </section>
         </div>`;
     };
@@ -187,6 +255,10 @@ views.dictation = (() => {
             source?.close();
             source = null;
             speeds = {};
+            pastAt = -1;
+            shown = PAGE;
+            opened.clear();
+            more?.disconnect();
             return;
         }
         if (source) return;
@@ -207,12 +279,6 @@ views.dictation = (() => {
             }, 3000);
         });
     };
-
-    document.addEventListener('input', (e) => {
-        if (!e.target.hasAttribute?.('data-dictation-field')) return;
-        rules = e.target.value;
-        document.querySelector('[data-action="dictation-rules-save"]').disabled = rules.trim() === dictation.view().rules;
-    });
 
     document.addEventListener('ui-change', async (e) => {
         if (e.detail.name === 'dictation-enabled') {
@@ -243,13 +309,22 @@ views.dictation = (() => {
         const r = await app.act('Import', () => api.importDictationWords(), { success: ({ added }) => (added ? `Added ${fmt.plural(added, 'word')}` : 'Every Wispr Flow word is already here'), refresh: false });
         if (r.ok) take(r.result.view);
     });
-    ui.on('dictation-rules-save', async () => {
-        const sent = rules;
-        const r = await app.act('Save', () => api.setDictationRules(sent), { success: 'Cleanup rules saved', refresh: false });
-        if (!r.ok) return;
-        if (rules === sent) rules = null;
-        take(r.result);
+
+    ui.on('dictation-past-fold', (b) => {
+        const { at } = b.dataset;
+        const open = !opened.delete(at);
+        if (open) opened.add(at);
+        const li = b.closest('li');
+        li.querySelector('[data-past-text]').classList.toggle('line-clamp-3', !open);
+        b.setAttribute('aria-expanded', String(open));
+        b.querySelector('span').textContent = open ? 'Show less' : 'Show more';
+        ui.cursor.resolveAt();
     });
 
-    return { actions, body, edit, follow, progress, onChange: (fn) => { changed = fn; } };
+    window.addEventListener('resize', () => {
+        const list = document.querySelector('[data-past]');
+        if (list) measurePast([...list.children]);
+    });
+
+    return { actions, body, edit, follow, mount, onChange: (fn) => { changed = fn; } };
 })();

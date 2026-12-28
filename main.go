@@ -36,7 +36,7 @@ func main() {
 	debug := flag.Bool("debug", false, "Log at debug level")
 	flag.Parse()
 	if flag.NArg() > 0 {
-		fmt.Fprintf(flag.CommandLine.Output(), "claudex takes no arguments, got %q\n", flag.Arg(0))
+		fmt.Fprintf(flag.CommandLine.Output(), "ClaudeX takes no arguments, got %q\n", flag.Arg(0))
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -49,7 +49,7 @@ func main() {
 	setupLogs(*debug)
 	slog.Info("starting", "version", Version, "config", *configDir)
 
-	a, err := auth.New(auth.Config{App: "claudex", Name: "claudex", Dir: *configDir, TrustedProxies: trusted})
+	a, err := auth.New(auth.Config{App: "claudex", Name: "ClaudeX", Dir: *configDir, TrustedProxies: trusted})
 	if err != nil {
 		slog.Error("failed to load the accounts", "err", err)
 		os.Exit(1)

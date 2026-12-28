@@ -37,20 +37,20 @@ func (s *Server) handleCheckUpdate(r *http.Request) (any, error) {
 	}
 	exe, err := update.Executable()
 	if err != nil {
-		slog.Warn("failed to locate the claudex binary", "err", err)
-		v.Error = "Locating the claudex binary failed"
+		slog.Warn("failed to locate the ClaudeX binary", "err", err)
+		v.Error = "Locating the ClaudeX binary failed"
 		return v, nil
 	}
 	if err := update.Writable(exe); err != nil {
-		slog.Warn("claudex cannot replace its own binary", "path", exe, "err", err)
-		v.Error = fmt.Sprintf("claudex cannot update itself because it cannot write to %s", s.abbrev(filepath.Dir(exe)))
+		slog.Warn("ClaudeX cannot replace its own binary", "path", exe, "err", err)
+		v.Error = fmt.Sprintf("ClaudeX cannot update itself because it cannot write to %s", s.abbrev(filepath.Dir(exe)))
 		return v, nil
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), checkTimeout)
 	defer cancel()
 	rel, err := s.updater.Latest(ctx)
 	if err != nil {
-		slog.Warn("failed to check GitHub for a claudex release", "err", err)
+		slog.Warn("failed to check GitHub for a ClaudeX release", "err", err)
 		v.Error = "Checking GitHub for a release failed"
 		return v, nil
 	}
@@ -90,24 +90,24 @@ func (s *Server) install(ctx context.Context, tag string) (string, error) {
 	defer cancel()
 	rel, err := s.updater.Latest(ctx)
 	if err != nil {
-		slog.Warn("failed to read the latest claudex release", "err", err)
+		slog.Warn("failed to read the latest ClaudeX release", "err", err)
 		return "", fail(http.StatusBadGateway, "reading the latest release from GitHub failed: %v", err)
 	}
 	switch rel.Tag {
 	case s.cfg.Version:
-		return "", fail(http.StatusConflict, "claudex already runs %s", rel.Tag)
+		return "", fail(http.StatusConflict, "ClaudeX already runs %s", rel.Tag)
 	case tag:
 	default:
 		return "", fail(http.StatusConflict, "the latest release is now %s; check again", rel.Tag)
 	}
 	exe, err := update.Executable()
 	if err != nil {
-		return "", fail(http.StatusInternalServerError, "locating the claudex binary failed: %v", err)
+		return "", fail(http.StatusInternalServerError, "locating the ClaudeX binary failed: %v", err)
 	}
 	if err := s.updater.Install(ctx, rel, exe); err != nil {
-		slog.Error("failed to install a claudex release", "tag", rel.Tag, "path", exe, "err", err)
+		slog.Error("failed to install a ClaudeX release", "tag", rel.Tag, "path", exe, "err", err)
 		return "", fail(http.StatusBadGateway, "installing %s failed: %v", rel.Tag, err)
 	}
-	slog.Info("installed a claudex release", "tag", rel.Tag, "path", exe)
+	slog.Info("installed a ClaudeX release", "tag", rel.Tag, "path", exe)
 	return exe, nil
 }

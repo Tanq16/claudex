@@ -403,20 +403,20 @@ func (g *Gateway) Send(ctx context.Context, name, method string, header http.Hea
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized && r.keyed():
 		resp.Body.Close()
-		return nil, &RefusedError{name + " refused the Authorization header set for it in claudex under Settings > MCP"}
+		return nil, &RefusedError{name + " refused the Authorization header set for it in ClaudeX under Settings > MCP"}
 	case resp.StatusCode == http.StatusUnauthorized:
 		resp.Body.Close()
 		g.markSignedOut(name, access)
 		return nil, signInNeeded(name)
 	case resp.StatusCode/100 == 3:
 		resp.Body.Close()
-		return nil, &UpstreamError{name + " answered with a redirect, which claudex does not follow"}
+		return nil, &UpstreamError{name + " answered with a redirect, which ClaudeX does not follow"}
 	}
 	return resp, nil
 }
 
 func signInNeeded(name string) error {
-	return &RefusedError{fmt.Sprintf("sign in to %s in claudex under Settings > MCP, then try again", name)}
+	return &RefusedError{fmt.Sprintf("sign in to %s in ClaudeX under Settings > MCP, then try again", name)}
 }
 
 func (g *Gateway) markSignedOut(name, rejected string) {
