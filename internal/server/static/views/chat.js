@@ -159,6 +159,7 @@ views.chat = (() => {
         tasks: new Map(),
         approvals: new Map(),
         group: null,
+        unfolded: [],
         older: [],
         turn: { start: 0, tools: 0, interrupted: null },
         turnState: '',
@@ -174,7 +175,7 @@ views.chat = (() => {
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
                 <div data-chat-status class="peer pointer-events-none absolute inset-x-0 bottom-full z-10 mb-2 flex items-center gap-2 text-xs *:pointer-events-auto"></div>
-                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 rounded-full bg-mantle peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]">${ui.button('Latest', { icon: 'arrow-down', variant: 'primary', size: 'sm', action: 'chat-jump' })}</span>
+                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 rounded-full bg-mantle peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]"></span>
                 <div data-chat-banner class="mb-2 empty:hidden"></div>
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
@@ -245,6 +246,7 @@ views.chat = (() => {
             tailing: new Set(),
             stick: kept == null,
             top: 0,
+            upAt: 0,
             kept,
             ...transcript(),
         };
@@ -299,11 +301,15 @@ views.chat = (() => {
         });
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
+        const up = () => { C.upAt = performance.now(); };
+        C.scroller.addEventListener('wheel', (e) => { if (e.deltaY < 0) up(); }, { passive: true });
+        C.scroller.addEventListener('touchmove', up, { passive: true });
+        C.scroller.addEventListener('keydown', up);
+        pane.addEventListener('pointermove', (e) => { if (e.buttons) up(); });
         C.resize = new ResizeObserver(() => {
             if (!C) return;
             fillOlder();
-            const s = C.scroller;
-            if (C.stick && s.scrollHeight - s.scrollTop - s.clientHeight > 1) scrollDown();
+            if (!atEnd()) keepDown();
             jump();
         });
         C.added = new MutationObserver(collectTimers);
@@ -348,15 +354,10 @@ views.chat = (() => {
         });
         C.kept = kept;
         C.stick = kept == null;
-        if (C.pane.checkVisibility()) {
-            C.scroller.scrollTop = kept ?? C.scroller.scrollHeight;
-            C.top = C.scroller.scrollTop;
-            C.kept = null;
-        }
+        land();
         run();
         renderFiles();
         applySnapshot(C.snap);
-        jump();
         refocus();
         live.watch(C.name, onLive, C.epoch ? `${C.epoch}:${C.seq}` : '');
     };
@@ -479,10 +480,7 @@ views.chat = (() => {
         const events = data.events || [];
         if (!C.loaded || !data.session || !id || parseId(id)[0] !== C.epoch) return false;
         if (events.length && parseId(events[0].id)[1] > C.seq + 1) return false;
-        if (events.length && parseId(events.at(-1).id)[1] - C.seq > CATCH_UP_MAX) {
-            if (!C.stick) C.kept ??= C.scroller.scrollTop;
-            return false;
-        }
+        if (events.length && parseId(events.at(-1).id)[1] - C.seq > CATCH_UP_MAX) return false;
         C.init = data.init || C.init;
         C.snap = data.session;
         C.backlog = true;
@@ -516,6 +514,7 @@ views.chat = (() => {
             failed = err.message;
         }
         if (cur !== C) return;
+        const before = C.loaded ? C.older : null;
         Object.assign(C, transcript());
         C.epoch = data.session && id ? parseId(id)[0] : '';
         C.seq = 0;
@@ -552,6 +551,7 @@ views.chat = (() => {
         if (failed) built.insertAdjacentHTML('afterbegin', `<li>${ui.empty({ icon: 'history', title: 'The history did not load', hint: ui.esc(failed), action: ui.button('Retry', { size: 'sm', icon: 'rotate-cw', action: 'chat-history-retry' }), fill: false })}</li>`);
         else if (!built.children.length) built.innerHTML = emptyHtml();
         ui.icons(built);
+        if (before && C.pane.checkVisibility()) C.kept = placeOf([...before, ...shown.children]);
         C.log = built.cloneNode(false);
         C.log.className = shown.className;
         shown.replaceWith(C.log);
@@ -565,13 +565,7 @@ views.chat = (() => {
         const s = C.scroller;
         s.scrollTop = s.scrollHeight;
         fillOlder();
-        if (C.kept != null && C.pane.checkVisibility()) {
-            s.scrollTop = C.kept;
-            C.top = s.scrollTop;
-            C.stick = nearBottom();
-            C.kept = null;
-            jump();
-        }
+        land();
         C.ready = true;
     };
 
@@ -651,16 +645,43 @@ views.chat = (() => {
         else if (m.type === 'tool_progress') toolProgress(m);
     };
 
-    const nearBottom = () => {
+    const atEnd = () => {
         const s = C.scroller;
-        if (!s.clientHeight) return true;
-        return s.scrollHeight - s.scrollTop - s.clientHeight < 120;
+        return s.scrollHeight - s.scrollTop - s.clientHeight < 2;
     };
 
     const jump = () => {
-        if (!C) return;
         const el = $('[data-chat-jump]');
-        if (el) el.hidden = !C.loaded || C.stick || nearBottom();
+        el.hidden = !C.loaded || C.stick || atEnd();
+        if (!el.hidden) paint(el, ui.button(C.snap?.state === 'requires_action' ? 'Needs your answer' : 'Latest', { icon: 'arrow-down', variant: 'primary', size: 'sm', action: 'chat-jump' }));
+    };
+
+    const placeOf = (rows) => {
+        if (C.stick || atEnd()) return null;
+        const edge = C.scroller.getBoundingClientRect().top;
+        const row = rows.findIndex((li) => li.isConnected && li.getBoundingClientRect().bottom > edge);
+        if (row < 0) return null;
+        const msg = rows.slice(0, row + 1).findLast((li) => li.dataset.msg)?.dataset.msg;
+        const after = msg ? row - rows.findIndex((li) => li.dataset.msg === msg) : row;
+        return { msg, after, by: edge - rows[row].getBoundingClientRect().top };
+    };
+
+    const land = () => {
+        if (!C.loaded || !C.pane.checkVisibility()) return;
+        const s = C.scroller;
+        const at = C.kept;
+        const rows = [...C.log.children];
+        const from = at?.msg ? rows.findIndex((li) => li.dataset.msg === at.msg) : 0;
+        const li = at && from >= 0 ? rows[from + at.after] : null;
+        if (li) s.scrollTop += li.getBoundingClientRect().top - s.getBoundingClientRect().top + Math.min(at.by, li.offsetHeight);
+        else {
+            C.unfolded.splice(0).forEach(fold);
+            s.scrollTop = s.scrollHeight;
+        }
+        C.stick = !li;
+        C.kept = null;
+        C.top = s.scrollTop;
+        jump();
     };
 
     const attach = (rows) => {
@@ -680,16 +701,15 @@ views.chat = (() => {
 
     const onScroll = () => {
         if (!C) return;
+        const s = C.scroller;
+        if (s.scrollTop < C.top && !atEnd() && performance.now() - Math.max(C.upAt, ui.keyedAt) < 1000) C.stick = false;
         fillOlder();
-        const top = C.scroller.scrollTop;
-        if (top < C.top - 2) C.stick = nearBottom();
-        else if (nearBottom()) C.stick = true;
-        C.top = top;
+        C.top = s.scrollTop;
         jump();
     };
 
-    const scrollDown = () => {
-        if (C.replaying) return;
+    const keepDown = () => {
+        if (C.replaying || !C.stick) return;
         if (document.visibilityState !== 'visible') {
             C.scroller.scrollTop = C.scroller.scrollHeight;
             return;
@@ -698,35 +718,40 @@ views.chat = (() => {
         const cur = C;
         cur.downFrame = requestAnimationFrame(() => {
             cur.downFrame = 0;
-            if (C === cur) C.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' });
+            if (C === cur && C.stick) C.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' });
         });
     };
 
+    const follow = () => {
+        C.stick = true;
+        C.unfolded.splice(0).forEach(fold);
+        keepDown();
+        jump();
+    };
+
     const append = (markup) => {
-        const stick = !C.replaying && C.stick;
         if (C.log.firstElementChild?.hasAttribute('data-chat-empty')) C.log.firstElementChild.remove();
         const tpl = document.createElement('template');
         tpl.innerHTML = markup.trim();
         const node = C.log.appendChild(tpl.content.firstElementChild);
         ui.icons(node);
-        if (stick) scrollDown();
+        keepDown();
         return node;
-    };
-
-    const keepDown = () => {
-        if (!C.replaying && C.stick) scrollDown();
     };
 
     const closeGroup = () => {
         const g = C.group;
         C.group = null;
-        if (!g) return;
-        const n = g.querySelectorAll('[data-tool-row]').length;
-        if (n < 3) return;
+        if (!g || g.querySelectorAll('[data-tool-row]').length < 3) return;
+        if (!C.replaying && !C.stick && g.getBoundingClientRect().top < C.scroller.getBoundingClientRect().bottom) C.unfolded.push(g);
+        else fold(g);
+    };
+
+    const fold = (g) => {
         const head = g.querySelector('[data-group-head]');
         head.classList.remove('hidden');
         head.classList.add('flex');
-        head.querySelector('[data-group-count]').textContent = fmt.plural(n, 'tool call');
+        head.querySelector('[data-group-count]').textContent = fmt.plural(g.querySelectorAll('[data-tool-row]').length, 'tool call');
         const body = g.querySelector('[data-group-body]');
         body.classList.add('hidden');
         g._rows = document.createDocumentFragment();
@@ -755,7 +780,7 @@ views.chat = (() => {
         </li>`);
         li.dataset.text = text;
         if (text) md.render(li.querySelector('.user-md'), text, { breaks: true, literal: true });
-        scrollDown();
+        keepDown();
     };
 
     const commandPrompt = (text) => {
@@ -1224,6 +1249,7 @@ views.chat = (() => {
         const keep = [...C.older, ...C.log.children].filter((li) => li.hasAttribute('data-live-task'));
         C.older = [];
         C.log.innerHTML = '';
+        C.stick = true;
         notice('eraser', 'New conversation');
         keep.forEach((li) => C.log.appendChild(li));
     };
@@ -1358,8 +1384,8 @@ views.chat = (() => {
         else if (r.tool_name === 'ExitPlanMode') card = planCard(m);
         else card = actionCard(m);
         C.approvals.set(m.request_id, { el: card, request: m, resolved: false, busy: false });
-        if (!C.replaying) {
-            scrollDown();
+        if (!C.replaying && C.stick) {
+            keepDown();
             if (!r.default_to_no && document.activeElement !== C.input) card.querySelector('[data-focus]')?.focus({ preventScroll: true });
         }
     };
@@ -1903,6 +1929,7 @@ views.chat = (() => {
         renderFiles();
         slash.close();
         saveBox(C.name);
+        follow();
         flush(C.name);
     };
 
@@ -1995,6 +2022,7 @@ views.chat = (() => {
                 document.execCommand('insertText', false, spaced(v, a, b, text));
             },
             run(snippet) {
+                if (C?.name === name) follow();
                 api.sendSequence(name, snippet.id).catch((err) => ui.toast(`Sending ${snippet.title} failed: ${err.message}`, { kind: 'error' }));
             },
         });
@@ -2141,8 +2169,9 @@ views.chat = (() => {
         if (labelEl) write(labelEl, label);
         if (C.log.hasAttribute('data-status') !== !!html) {
             C.log.toggleAttribute('data-status', !!html);
-            if (html && C.stick) scrollDown();
+            if (html) keepDown();
         }
+        jump();
         showThinking();
         tick();
     };
@@ -2452,7 +2481,7 @@ views.chat = (() => {
         const url = URL.parse(b.dataset.href, location.href);
         if (['http:', 'https:'].includes(url?.protocol)) reader.openFull(url.href, 'PDF');
     });
-    ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
+    ui.on('chat-jump', () => C && follow());
     ui.on('chat-send', () => C && submit());
     ui.on('chat-file-remove', (b) => {
         if (!C) return;
@@ -2474,6 +2503,7 @@ views.chat = (() => {
         box.held = false;
         box.armed = true;
         saveBox(C.name);
+        follow();
         if (!turnOf(C.name)) return flush(C.name);
         api.interrupt(C.name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
     });
@@ -2481,6 +2511,7 @@ views.chat = (() => {
         if (!C) return;
         const name = C.name;
         const busy = turnOf(name);
+        follow();
         try {
             await api.sendLaterNow(name, b.dataset.id);
         } catch (err) {
@@ -2576,16 +2607,16 @@ views.chat = (() => {
         modes: MODES,
         efforts: EFFORTS,
         saveScroll() {
-            if (C?.loaded) C.kept = nearBottom() ? null : C.scroller.scrollTop;
+            if (C?.loaded) C.kept = placeOf([...C.older, ...C.log.children]);
         },
         scrollMark() {
             if (!C) return null;
             if (!C.loaded || !C.pane.checkVisibility()) return C.kept;
-            return nearBottom() ? null : C.scroller.scrollTop;
+            return placeOf([...C.older, ...C.log.children]);
         },
         restoreScroll() {
             if (!C) return;
-            C.scroller.scrollTop = C.kept ?? C.scroller.scrollHeight;
+            land();
             tick();
             pollTails();
         },
