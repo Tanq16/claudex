@@ -1573,8 +1573,8 @@
     ui.on('project-continue', () => views.newSession.open({ name: S.name, continue: true }));
     ui.on('project-new', () => views.newSession.open({ name: S.name }));
     ui.on('project-copy-session', (b) => ui.menu(b, [
-        { icon: 'tags', label: 'Copy with tags', hint: 'Each message starts with [user] or [agent]', onSelect: () => views.chat.copySession(S.name, true) },
-        { icon: 'clipboard-copy', label: 'Copy without tags', hint: 'Messages separated by blank lines', onSelect: () => views.chat.copySession(S.name, false) },
+        { icon: 'tags', label: 'Copy with tags', hint: 'Each message starts with [user] or [agent]', onSelect: () => views.copySession.copy(S.name, true) },
+        { icon: 'clipboard-copy', label: 'Copy without tags', hint: 'Messages separated by blank lines', onSelect: () => views.copySession.copy(S.name, false) },
     ]));
     ui.on('project-shell', () => views.shell.open(S.name));
     ui.on('project-connectors', () => views.mcp.pick(project()));

@@ -2422,50 +2422,7 @@ views.chat = (() => {
         return out;
     };
 
-    const conversationOf = (messages) => {
-        let start = 0;
-        messages.forEach((m, i) => { if (m?.type === 'conversation_reset') start = i + 1; });
-        const out = [];
-        const byId = new Map();
-        for (const m of messages.slice(start)) {
-            if (!m) continue;
-            const p = promptText(m);
-            if (p) {
-                out.push({ role: 'user', text: p, slash: p.startsWith('/') });
-                continue;
-            }
-            if (m.type !== 'assistant' || m.parent_tool_use_id || m.message?.model === '<synthetic>') continue;
-            const t = (m.message?.content || []).filter((b) => b.type === 'text' && b.text?.trim()).map((b) => b.text).join('\n\n');
-            if (!t) continue;
-            const id = m.message?.id;
-            const entry = id && byId.get(id);
-            if (entry) entry.text += `\n\n${t}`;
-            else {
-                const e = { role: 'agent', text: t };
-                out.push(e);
-                if (id) byId.set(id, e);
-            }
-        }
-        return out.filter((e, i) => !e.slash || out[i + 1]?.role === 'agent');
-    };
-
-    const heldMessages = () => [...C.history, ...C.events.filter((e) => (e.name || e.event) === 'message').map((e) => e.data)];
-
-    async function copySession(name, tags) {
-        let messages;
-        if (C?.name === name && C.loaded) messages = heldMessages();
-        else {
-            try {
-                messages = (await api.history(name)).messages || [];
-            } catch (err) {
-                return ui.toast(`Copy failed: ${err.message}`, { kind: 'error' });
-            }
-        }
-        const items = conversationOf(messages);
-        if (!items.length) return ui.toast('The conversation is empty', { icon: 'message-square-dashed' });
-        await ui.copy(items.map((x) => (tags ? `[${x.role}]\n${x.text}` : x.text)).join('\n\n'));
-        ui.toast('Copied to clipboard', { kind: 'success', icon: 'clipboard-check', timeout: 1800 });
-    }
+    const heldMessages = (name) => (C?.name === name && C.loaded ? [...C.history, ...C.events.filter((e) => (e.name || e.event) === 'message').map((e) => e.data)] : null);
 
     ui.on('chat-history-retry', () => {
         if (!C) return;
@@ -2622,7 +2579,8 @@ views.chat = (() => {
         mount,
         unmount,
         paintLive,
-        copySession,
+        heldMessages,
+        promptText,
         modes: MODES,
         efforts: EFFORTS,
         saveScroll() {
