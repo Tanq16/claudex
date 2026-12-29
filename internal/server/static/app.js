@@ -16,6 +16,7 @@ const app = {
     async start() {
         ui.initDelegation();
         ui.initSliders();
+        ui.initSeek();
         ui.tooltip.init();
         ui.initScrollObserver();
         ui.cursor.init();
