@@ -556,6 +556,32 @@ const limitBar = (label, win, when, cls = '') => {
     return `<div class="${cls}"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span> left${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, tone, 'h-1.5')}</div>`;
 };
 
+const hcl = (h) => {
+    const string = { scope: 'string', begin: /"/, end: /"/, contains: [h.BACKSLASH_ESCAPE, { begin: /\$\$\{|%%\{/ }] };
+    const inside = [
+        string,
+        { scope: 'number', begin: /\b\d+(\.\d+)?([eE][-+]?\d+)?\b/ },
+        { scope: 'variable', begin: /\b(var|local|module|data|each|count|self|path|terraform)(?=\.)/ },
+        { scope: 'title.function', begin: /\b[A-Za-z_][\w:-]*(?=\()/ },
+    ];
+    const keywords = { keyword: 'for in if else endif endfor', literal: 'true false null', type: 'string number bool any' };
+    const subst = { scope: 'subst', begin: /[$%]\{/, end: /\}/, keywords, contains: inside };
+    string.contains.push(subst);
+    return {
+        aliases: ['tf', 'terraform', 'tfvars'],
+        keywords,
+        contains: [
+            h.HASH_COMMENT_MODE,
+            h.C_LINE_COMMENT_MODE,
+            h.C_BLOCK_COMMENT_MODE,
+            { begin: /<<-?(?=[A-Za-z_])/, starts: { contains: [h.END_SAME_AS_BEGIN({ scope: 'string', begin: /([A-Za-z_][\w-]*)/, end: /^[ \t]*([A-Za-z_][\w-]*)[ \t]*$/, contains: [subst] })] } },
+            { scope: 'keyword', begin: /^[ \t]*[A-Za-z_][\w-]*(?=([ \t]+("[^"\n]*"|[A-Za-z_][\w-]*))*[ \t]*\{)/ },
+            { scope: 'attr', begin: /[A-Za-z_][\w-]*(?=[ \t]*=(?![=>]))/ },
+            ...inside,
+        ],
+    };
+};
+
 const md = {
     loading: null,
 
@@ -574,6 +600,7 @@ const md = {
     },
 
     init() {
+        hljs.registerLanguage('hcl', hcl);
         const icons = { tip: 'lightbulb', info: 'info', danger: 'triangle-alert', warning: 'triangle-alert', note: 'sticky-note' };
         marked.use({
             renderer: {

@@ -27,6 +27,8 @@
         if (node.type === 'symlink') return ['link-2', 'text-teal'];
         if (node.kind === 'image' || ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico'].includes(ext)) return ['file-image', 'text-pink'];
         if (node.kind === 'pdf') return ['file-text', 'text-maroon'];
+        if (node.kind === 'video') return ['file-video-camera', 'text-lavender'];
+        if (node.kind === 'audio') return ['file-music', 'text-sapphire'];
         if (node.kind === 'binary') return ['file-box', 'text-overlay1'];
         if (node.kind === 'markdown') return ['file-text', 'text-sky'];
         if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-rosewater'];
@@ -112,6 +114,10 @@
         if (!tables.has(f)) tables.set(f, csv.read(f.content, sepOf(f.path)));
         return tables.get(f);
     };
+    const SOURCE_MAX = 2 * 1024 * 1024;
+    const isTable = (f) => f.kind === 'code' && !!sepOf(f.path);
+    const tableOnly = (f) => isTable(f) && f.size > SOURCE_MAX;
+    const showsRendered = (f) => (f.kind === 'markdown' || isTable(f)) && (S.mode === 'rendered' || tableOnly(f));
 
     const indexTree = (node, map = new Map()) => {
         map.set(node.path, node);
@@ -525,7 +531,7 @@
     const fileMeta = (f) => {
         if (!f || f.error) return '';
         if (f.kind === 'symlink') return 'symlink';
-        if (f.kind === 'binary' || f.kind === 'image' || f.kind === 'pdf') return fmtSize(f.size || 0);
+        if (f.content === undefined) return fmtSize(f.size || 0);
         const sep = sepOf(f.path);
         const count = sep ? tableOf(f).data.length : f.content.replace(/\n$/, '').split('\n').length;
         const kind = f.kind === 'markdown' ? 'markdown' : sep === '\t' ? 'tsv' : sep ? 'csv' : f.lang;
@@ -538,9 +544,9 @@
         const f = S.file;
         const ok = f && !f.error;
         const textual = ok && (f.kind === 'markdown' || f.kind === 'code');
-        const table = textual && f.kind === 'code' && !!sepOf(f.path);
-        const rendered = ((ok && f.kind === 'markdown') || table) && S.mode === 'rendered';
-        const modes = f?.kind === 'markdown' ? [['Rendered', 'eye']] : table ? [['Table', 'sheet']] : [];
+        const table = textual && isTable(f);
+        const rendered = textual && showsRendered(f);
+        const modes = f?.kind === 'markdown' ? [['Rendered', 'eye']] : table && !tableOnly(f) ? [['Table', 'sheet']] : [];
         const media = ok && (f.kind === 'image' || f.kind === 'pdf');
         ui.redraw(header, `
             <nav data-p-crumbs aria-label="Path" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">${crumbs(S.selected || '')}</nav>
@@ -594,6 +600,17 @@
                 ${action}
             </section>
         </div>`;
+
+    const noPreview = (f, title = 'No preview') => {
+        const node = S.index.get(f.path);
+        const [icon] = node ? fileIcon(node) : ['file-box'];
+        return scroller(notice({
+            icon,
+            tone: 'text-overlay1',
+            title,
+            detail: `<p class="text-sm text-overlay1"><span class="font-mono text-subtext1">${ui.esc(f.path.split('/').pop())}</span> · ${fmtSize(f.size || 0)}</p>`,
+        }));
+    };
 
     const symlinkNotice = (f, resolved, node, pending) => notice({
         icon: 'link-2',
@@ -739,18 +756,28 @@
         } else if (f.kind === 'pdf') {
             content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-base">${readerBody('py-3')}</div>`;
             if (!reader.full) reader.open(S.el, f.url, f.path);
+        } else if (f.kind === 'video' || f.kind === 'audio') {
+            const attrs = `src="${ui.esc(f.url)}" aria-label="${ui.esc(f.path)}" controls preload="metadata"`;
+            content.innerHTML = `<div class="flex min-h-0 flex-1 items-center justify-center p-3">${f.kind === 'video'
+                ? `<video ${attrs} playsinline class="max-h-full max-w-full [&:fullscreen]:cursor-auto!"></video>`
+                : `<audio ${attrs} class="w-full max-w-2xl"></audio>`}</div>`;
+            const player = content.querySelector('video, audio');
+            player.addEventListener('loadedmetadata', () => {
+                const meta = $('[data-p-meta]');
+                if (S?.file !== f || !meta) return;
+                const parts = [player.videoWidth && `${player.videoWidth} × ${player.videoHeight}`, Number.isFinite(player.duration) && fmt.dur(player.duration * 1000), fmtSize(f.size || 0)];
+                meta.textContent = parts.filter(Boolean).join(' · ');
+            });
+            player.addEventListener('error', () => {
+                if (S?.file !== f || !player.isConnected) return;
+                content.innerHTML = noPreview(f, 'This browser cannot play this file');
+                ui.icons(content);
+            });
         } else if (f.kind === 'binary') {
-            const node = S.index.get(f.path);
-            const [icon] = node ? fileIcon(node) : ['file-box'];
-            content.innerHTML = scroller(notice({
-                icon,
-                tone: 'text-overlay1',
-                title: 'No preview',
-                detail: `<p class="text-sm text-overlay1"><span class="font-mono text-subtext1">${ui.esc(f.path.split('/').pop())}</span> · ${fmtSize(f.size || 0)}</p>`,
-            }));
-        } else if (f.kind === 'markdown' && S.mode === 'rendered') {
+            content.innerHTML = noPreview(f);
+        } else if (f.kind === 'markdown' && showsRendered(f)) {
             if (!(await renderMarkdown(content, f, current))) return;
-        } else if (f.kind === 'code' && sepOf(f.path) && S.mode === 'rendered') {
+        } else if (showsRendered(f)) {
             const t = tableOf(f);
             content.innerHTML = t.cols ? `<div data-p-scroller data-csv-body data-scroll="lane" data-scroll-cue class="min-h-0 flex-1 overflow-auto px-2 pb-2">
                 <table class="min-w-full border-separate border-spacing-0 font-mono text-xs">
@@ -948,12 +975,15 @@
         });
     };
 
+    const pausePlayer = () => $('[data-p-content] :is(video, audio)')?.pause();
+
     const showPane = (which) => {
         const from = S.pane;
         if (from === 'chat' && which !== 'chat') views.chat.saveScroll();
         S.pane = which;
         S.el.querySelectorAll('[data-p-pane]').forEach((el) => { el.hidden = el.dataset.pPane !== which; });
         if (which === 'chat' && from !== 'chat') views.chat.restoreScroll();
+        if (which !== 'file') pausePlayer();
         if (which === 'file' && S.stale != null) renderViewer(S.stale);
         if (which === 'file' && S.file?.kind === 'pdf' && !reader.full && reader.host?.root !== S.el && $('[data-p-content] [data-reader-container]')) reader.open(S.el, S.file.url, S.file.path);
         renderPaneSwitch();
@@ -1735,6 +1765,7 @@
             holds.forEach((release) => release());
             viewer.current?.close();
             reader.close();
+            pausePlayer();
             views.chat.unmount();
             S.sheet?.close();
             shelved = $('[data-project]') ? { el: S.el, tier: S.tier, panels: S.panels, mode: S.mode } : null;
