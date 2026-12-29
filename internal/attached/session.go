@@ -545,15 +545,19 @@ func (r reply) unpack(subtype string) (jsontext.Value, error) {
 
 func (s *Session) inbound(id string, line []byte) {
 	var m struct {
-		Request struct {
-			Subtype  string `json:"subtype"`
-			ToolName string `json:"tool_name"`
-		} `json:"request"`
+		Request toolRequest `json:"request"`
 	}
 	json.Unmarshal(line, &m, lenient)
 	switch m.Request.Subtype {
 	case "can_use_tool", "elicitation":
 		s.mu.Lock()
+		if s.r.snap.PermissionMode == modeBypass && m.Request.safetyCheck() {
+			line = withDeadline(line, time.Now().Add(answerWithin))
+			time.AfterFunc(answerWithin, func() {
+				defer s.host.recovered(s.name)
+				s.expire(id, m.Request.Reason)
+			})
+		}
 		s.r.addPending(id, m.Request.Subtype, m.Request.ToolName, line)
 		s.publishLocked(s.log.append("message", line, ""))
 		s.changedLocked()
@@ -566,14 +570,27 @@ func (s *Session) inbound(id string, line []byte) {
 
 func (s *Session) withdrawn(id string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.r.takePending(id); !ok {
-		return
+	_, ok := s.r.takePending(id)
+	s.mu.Unlock()
+	if ok {
+		s.resolved(map[string]any{"request_id": id, "cancelled": true})
 	}
-	data, _ := json.Marshal(map[string]any{"request_id": id, "cancelled": true})
+}
+
+func (s *Session) resolved(outcome map[string]any) error {
+	data, err := json.Marshal(outcome, lenient)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
 	s.publishLocked(s.log.append("approval", data, ""))
 	s.changedLocked()
+	if s.acp != nil {
+		s.acpSettleLocked()
+	}
+	s.mu.Unlock()
 	s.host.notify()
+	return nil
 }
 
 func (s *Session) respond(ctx context.Context, id string, payload jsontext.Value, refusal string) error {
@@ -812,19 +829,7 @@ func (s *Session) Answer(ctx context.Context, id string, payload jsontext.Value)
 	if err := respond(); err != nil {
 		return err
 	}
-	data, err := json.Marshal(map[string]any{"request_id": id, "response": payload}, lenient)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.publishLocked(s.log.append("approval", data, ""))
-	s.changedLocked()
-	if s.acp != nil {
-		s.acpSettleLocked()
-	}
-	s.mu.Unlock()
-	s.host.notify()
-	return nil
+	return s.resolved(map[string]any{"request_id": id, "response": payload})
 }
 
 func (s *Session) Interrupt(ctx context.Context) (jsontext.Value, error) {

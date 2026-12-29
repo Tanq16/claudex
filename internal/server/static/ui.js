@@ -121,8 +121,15 @@ const ui = {
         document.addEventListener('paste', (e) => { pasted = e.clipboardData?.getData('text/plain') || ''; }, true);
         document.addEventListener('paste', (e) => {
             if (e.defaultPrevented || !pasted || e.target.readOnly || !e.target.matches?.('textarea, input:not([type]), input[type=text], input[type=search], input[type=url], input[type=email], input[type=tel], input[type=password]')) return;
-            e.preventDefault();
-            document.execCommand('insertText', false, pasted);
+            const field = e.target;
+            const text = pasted;
+            const landed = new AbortController();
+            field.addEventListener('input', () => landed.abort(), { signal: landed.signal });
+            setTimeout(() => {
+                if (landed.signal.aborted) return;
+                landed.abort();
+                if (document.activeElement === field) document.execCommand('insertText', false, text);
+            });
         });
 
         document.addEventListener('pointerdown', (e) => {
@@ -314,9 +321,9 @@ const ui = {
         </details>`;
     },
 
-    field(label, control, { hint = '', group = false } = {}) {
+    field(label, control, { hint = '', group = false, labelCls = ui.cls.label } = {}) {
         const tag = group ? 'div' : 'label';
-        return `<${tag} ${group ? `role="group" aria-label="${ui.esc(label)}"` : ''} class="flex min-w-0 flex-col gap-1.5"><span class="${ui.cls.label} px-1">${ui.esc(label)}</span>${control}${hint ? `<span class="px-1 text-xs text-overlay1">${hint}</span>` : ''}</${tag}>`;
+        return `<${tag} ${group ? `role="group" aria-label="${ui.esc(label)}"` : ''} class="flex min-w-0 flex-col gap-1.5"><span class="${labelCls} px-1">${ui.esc(label)}</span>${control}${hint ? `<span class="px-1 text-xs text-overlay1">${hint}</span>` : ''}</${tag}>`;
     },
 
     input({ name, value = '', placeholder = '', type = 'text', icon, mono = false, autocomplete = 'off', attrs = '' }) {

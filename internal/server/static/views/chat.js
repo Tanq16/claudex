@@ -159,6 +159,7 @@ views.chat = (() => {
         tasks: new Map(),
         approvals: new Map(),
         group: null,
+        unfolded: [],
         older: [],
         turn: { start: 0, tools: 0, interrupted: null },
         turnState: '',
@@ -174,7 +175,7 @@ views.chat = (() => {
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
                 <div data-chat-status class="peer pointer-events-none absolute inset-x-0 bottom-full z-10 mb-2 flex items-center gap-2 text-xs *:pointer-events-auto"></div>
-                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 rounded-full bg-mantle peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]">${ui.button('Latest', { icon: 'arrow-down', variant: 'primary', size: 'sm', action: 'chat-jump' })}</span>
+                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 rounded-full bg-mantle peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]"></span>
                 <div data-chat-banner class="mb-2 empty:hidden"></div>
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
                 <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
@@ -245,6 +246,8 @@ views.chat = (() => {
             tailing: new Set(),
             stick: kept == null,
             top: 0,
+            upAt: 0,
+            glidedAt: 0,
             kept,
             ...transcript(),
         };
@@ -299,11 +302,16 @@ views.chat = (() => {
         });
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
+        let touchY = 0;
+        C.scroller.addEventListener('wheel', (e) => { if (e.deltaY < 0) scrolledUp(); }, { passive: true });
+        C.scroller.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+        C.scroller.addEventListener('touchmove', (e) => { if (e.touches[0].clientY > touchY) scrolledUp(); }, { passive: true });
+        C.scroller.addEventListener('keydown', (e) => { if (['ArrowUp', 'PageUp', 'Home', ' ', 'Tab'].includes(e.key)) C.upAt = performance.now(); });
+        pane.addEventListener('pointermove', (e) => { if (e.buttons) C.upAt = performance.now(); });
         C.resize = new ResizeObserver(() => {
             if (!C) return;
             fillOlder();
-            const s = C.scroller;
-            if (C.stick && s.scrollHeight - s.scrollTop - s.clientHeight > 1) scrollDown();
+            if (!atEnd()) keepDown();
             jump();
         });
         C.added = new MutationObserver(collectTimers);
@@ -348,15 +356,10 @@ views.chat = (() => {
         });
         C.kept = kept;
         C.stick = kept == null;
-        if (C.pane.checkVisibility()) {
-            C.scroller.scrollTop = kept ?? C.scroller.scrollHeight;
-            C.top = C.scroller.scrollTop;
-            C.kept = null;
-        }
+        land();
         run();
         renderFiles();
         applySnapshot(C.snap);
-        jump();
         refocus();
         live.watch(C.name, onLive, C.epoch ? `${C.epoch}:${C.seq}` : '');
     };
@@ -479,10 +482,7 @@ views.chat = (() => {
         const events = data.events || [];
         if (!C.loaded || !data.session || !id || parseId(id)[0] !== C.epoch) return false;
         if (events.length && parseId(events[0].id)[1] > C.seq + 1) return false;
-        if (events.length && parseId(events.at(-1).id)[1] - C.seq > CATCH_UP_MAX) {
-            if (!C.stick) C.kept ??= C.scroller.scrollTop;
-            return false;
-        }
+        if (events.length && parseId(events.at(-1).id)[1] - C.seq > CATCH_UP_MAX) return false;
         C.init = data.init || C.init;
         C.snap = data.session;
         C.backlog = true;
@@ -516,6 +516,7 @@ views.chat = (() => {
             failed = err.message;
         }
         if (cur !== C) return;
+        const before = C.loaded ? C.older : null;
         Object.assign(C, transcript());
         C.epoch = data.session && id ? parseId(id)[0] : '';
         C.seq = 0;
@@ -552,6 +553,7 @@ views.chat = (() => {
         if (failed) built.insertAdjacentHTML('afterbegin', `<li>${ui.empty({ icon: 'history', title: 'The history did not load', hint: ui.esc(failed), action: ui.button('Retry', { size: 'sm', icon: 'rotate-cw', action: 'chat-history-retry' }), fill: false })}</li>`);
         else if (!built.children.length) built.innerHTML = emptyHtml();
         ui.icons(built);
+        if (before && C.pane.checkVisibility()) C.kept = placeOf([...before, ...shown.children]);
         C.log = built.cloneNode(false);
         C.log.className = shown.className;
         shown.replaceWith(C.log);
@@ -565,13 +567,7 @@ views.chat = (() => {
         const s = C.scroller;
         s.scrollTop = s.scrollHeight;
         fillOlder();
-        if (C.kept != null && C.pane.checkVisibility()) {
-            s.scrollTop = C.kept;
-            C.top = s.scrollTop;
-            C.stick = nearBottom();
-            C.kept = null;
-            jump();
-        }
+        land();
         C.ready = true;
     };
 
@@ -651,16 +647,45 @@ views.chat = (() => {
         else if (m.type === 'tool_progress') toolProgress(m);
     };
 
-    const nearBottom = () => {
+    const atEnd = () => {
         const s = C.scroller;
-        if (!s.clientHeight) return true;
-        return s.scrollHeight - s.scrollTop - s.clientHeight < 120;
+        return s.scrollHeight - s.scrollTop - s.clientHeight < 2;
     };
 
     const jump = () => {
-        if (!C) return;
         const el = $('[data-chat-jump]');
-        if (el) el.hidden = !C.loaded || C.stick || nearBottom();
+        el.hidden = !C.loaded || C.stick || atEnd();
+        if (!el.hidden) paint(el, ui.button(C.snap?.state === 'requires_action' ? 'Needs your answer' : 'Latest', { icon: 'arrow-down', variant: 'primary', size: 'sm', action: 'chat-jump' }));
+    };
+
+    const placeOf = (rows) => {
+        if (C.stick || atEnd()) return null;
+        const edge = C.scroller.getBoundingClientRect().top;
+        const row = rows.findIndex((li) => li.isConnected && li.getBoundingClientRect().bottom > edge);
+        if (row < 0) return null;
+        const msg = rows.slice(0, row + 1).findLast((li) => li.dataset.msg)?.dataset.msg;
+        const after = msg ? row - rows.findIndex((li) => li.dataset.msg === msg) : row;
+        return { msg, after, by: edge - rows[row].getBoundingClientRect().top };
+    };
+
+    const land = () => {
+        if (!C.loaded || !C.pane.checkVisibility()) return;
+        const s = C.scroller;
+        const at = C.kept;
+        const back = at?.msg ? C.older.findIndex((li) => li.dataset.msg === at.msg) : 0;
+        if (at && back >= 0) attach(C.older.splice(back));
+        const rows = [...C.log.children];
+        const from = at?.msg ? rows.findIndex((li) => li.dataset.msg === at.msg) : 0;
+        const li = at && from >= 0 ? rows[from + at.after] : null;
+        if (li) s.scrollTop += li.getBoundingClientRect().top - s.getBoundingClientRect().top + Math.min(at.by, li.offsetHeight);
+        else {
+            C.unfolded.splice(0).forEach(fold);
+            s.scrollTop = s.scrollHeight;
+        }
+        C.stick = !li;
+        C.kept = null;
+        C.top = s.scrollTop;
+        jump();
     };
 
     const attach = (rows) => {
@@ -678,18 +703,26 @@ views.chat = (() => {
 
     const inLog = (li) => C.log.contains(li) || C.older.includes(li);
 
-    const onScroll = () => {
-        if (!C) return;
-        fillOlder();
-        const top = C.scroller.scrollTop;
-        if (top < C.top - 2) C.stick = nearBottom();
-        else if (nearBottom()) C.stick = true;
-        C.top = top;
+    const scrolledUp = () => {
+        C.upAt = performance.now();
+        if (!C.stick || C.upAt - C.glidedAt > 100) return;
+        C.stick = false;
+        C.scroller.scrollTo({ top: C.scroller.scrollTop, behavior: 'instant' });
         jump();
     };
 
-    const scrollDown = () => {
-        if (C.replaying) return;
+    const onScroll = () => {
+        if (!C) return;
+        const s = C.scroller;
+        if (s.scrollTop < C.top && !atEnd() && performance.now() - Math.max(C.upAt, ui.keyedAt) < 1000) C.stick = false;
+        if (C.stick && s.scrollTop > C.top) C.glidedAt = performance.now();
+        fillOlder();
+        C.top = s.scrollTop;
+        jump();
+    };
+
+    const keepDown = () => {
+        if (C.replaying || !C.stick) return;
         if (document.visibilityState !== 'visible') {
             C.scroller.scrollTop = C.scroller.scrollHeight;
             return;
@@ -698,35 +731,43 @@ views.chat = (() => {
         const cur = C;
         cur.downFrame = requestAnimationFrame(() => {
             cur.downFrame = 0;
-            if (C === cur) C.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' });
+            if (C !== cur || !C.stick) return;
+            if (!atEnd()) C.glidedAt = performance.now();
+            C.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' });
         });
     };
 
+    const follow = () => {
+        C.stick = true;
+        C.upAt = 0;
+        C.unfolded.splice(0).forEach(fold);
+        keepDown();
+        jump();
+    };
+
     const append = (markup) => {
-        const stick = !C.replaying && C.stick;
         if (C.log.firstElementChild?.hasAttribute('data-chat-empty')) C.log.firstElementChild.remove();
         const tpl = document.createElement('template');
         tpl.innerHTML = markup.trim();
         const node = C.log.appendChild(tpl.content.firstElementChild);
         ui.icons(node);
-        if (stick) scrollDown();
+        keepDown();
         return node;
-    };
-
-    const keepDown = () => {
-        if (!C.replaying && C.stick) scrollDown();
     };
 
     const closeGroup = () => {
         const g = C.group;
         C.group = null;
-        if (!g) return;
-        const n = g.querySelectorAll('[data-tool-row]').length;
-        if (n < 3) return;
+        if (!g || g.querySelectorAll('[data-tool-row]').length < 3) return;
+        if (!C.replaying && !C.stick && g.getBoundingClientRect().top < C.scroller.getBoundingClientRect().bottom) C.unfolded.push(g);
+        else fold(g);
+    };
+
+    const fold = (g) => {
         const head = g.querySelector('[data-group-head]');
         head.classList.remove('hidden');
         head.classList.add('flex');
-        head.querySelector('[data-group-count]').textContent = fmt.plural(n, 'tool call');
+        head.querySelector('[data-group-count]').textContent = fmt.plural(g.querySelectorAll('[data-tool-row]').length, 'tool call');
         const body = g.querySelector('[data-group-body]');
         body.classList.add('hidden');
         g._rows = document.createDocumentFragment();
@@ -754,8 +795,8 @@ views.chat = (() => {
             <div class="flex max-w-5/6 min-w-0 flex-col items-end gap-2">${text ? '<div class="min-w-0 max-w-full rounded-3xl rounded-br-lg bg-surface0 px-4 py-2.5"><div class="markdown-body user-md"></div></div>' : ''}${thumbs(images, 'justify-end')}${docLinks(docs)}</div>
         </li>`);
         li.dataset.text = text;
-        if (text) md.render(li.querySelector('.user-md'), text, { breaks: true });
-        scrollDown();
+        if (text) md.render(li.querySelector('.user-md'), text, { breaks: true, literal: true });
+        keepDown();
     };
 
     const commandPrompt = (text) => {
@@ -1156,8 +1197,7 @@ views.chat = (() => {
         if (!body.trim()) return;
         closeGroup();
         const li = append(`<li class="rounded-2xl bg-surface0/50 px-4 py-3 ${rise()}"><article class="markdown-body chat-tile"></article></li>`);
-        const literal = ansi(body).split(/(```[\s\S]*?```|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : part.replace(/</g, '&lt;'))).join('');
-        md.render(li.querySelector('article'), literal, { breaks: true });
+        md.render(li.querySelector('article'), ansi(body), { breaks: true, literal: true });
         keepDown();
     };
 
@@ -1225,6 +1265,7 @@ views.chat = (() => {
         const keep = [...C.older, ...C.log.children].filter((li) => li.hasAttribute('data-live-task'));
         C.older = [];
         C.log.innerHTML = '';
+        C.stick = true;
         notice('eraser', 'New conversation');
         keep.forEach((li) => C.log.appendChild(li));
     };
@@ -1322,7 +1363,8 @@ views.chat = (() => {
         if (r.mcp_server) rows.push(['plug', `MCP server ${r.mcp_server.name || r.mcp_server}`]);
         if (r.decision_reason) rows.push(['shield-alert', ansi(r.decision_reason)]);
         if (r.blocked_path) rows.push(['folder-lock', r.blocked_path, true]);
-        return rows.length ? `<ul class="mt-3 flex flex-col gap-1.5">${rows.map(([icon, t, mono]) => `<li class="flex items-start gap-2 text-xs text-overlay1"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere ${mono ? 'font-mono' : ''}">${ui.esc(t)}</span></li>`).join('')}</ul>` : '';
+        if (r.expires_at) rows.push(['clock', `Will be denied ${fmt.when(r.expires_at)} if nobody answers`, false, 'data-expires']);
+        return rows.length ? `<ul class="mt-3 flex flex-col gap-1.5">${rows.map(([icon, t, mono, attrs = '']) => `<li ${attrs} class="flex items-start gap-2 text-xs text-overlay1"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere ${mono ? 'font-mono' : ''}">${ui.esc(t)}</span></li>`).join('')}</ul>` : '';
     };
 
     const requestWell = (tool, input) => {
@@ -1359,8 +1401,8 @@ views.chat = (() => {
         else if (r.tool_name === 'ExitPlanMode') card = planCard(m);
         else card = actionCard(m);
         C.approvals.set(m.request_id, { el: card, request: m, resolved: false, busy: false });
-        if (!C.replaying) {
-            scrollDown();
+        if (!C.replaying && C.stick) {
+            keepDown();
             if (!r.default_to_no && document.activeElement !== C.input) card.querySelector('[data-focus]')?.focus({ preventScroll: true });
         }
     };
@@ -1556,13 +1598,33 @@ views.chat = (() => {
         li.querySelector('[data-q-other-text]:not([hidden])')?.focus();
     };
 
+    const optionsOf = (p) => {
+        const titled = p.oneOf || p.anyOf;
+        if (Array.isArray(titled)) return titled.map((o) => ({ value: String(o.const), label: o.title || String(o.const) }));
+        return Array.isArray(p.enum) ? p.enum.map((v, i) => ({ value: String(v), label: p.enumNames?.[i] || String(v) })) : null;
+    };
+
+    const picksOf = (p) => (p.type === 'array' ? optionsOf(p.items || {}) : null);
+
+    const pickError = (p, count, required) => {
+        if (!count) return required ? 'Required' : '';
+        if (count < p.minItems) return `Pick at least ${p.minItems}`;
+        return count > p.maxItems ? `Pick at most ${p.maxItems}` : '';
+    };
+
     const elicitationCard = (m) => {
         const r = m.request;
         const id = m.request_id;
-        const title = ui.esc(ansi(r.title || r.display_name || r.mcp_server_name || 'MCP server'));
-        const sub = `<p class="mt-0.5 text-xs text-overlay1">${ui.esc(r.mcp_server_name ? `MCP server ${r.mcp_server_name}` : 'MCP server')}</p>`;
-        const message = r.message ? `<p class="mb-3 text-sm leading-relaxed whitespace-pre-wrap text-subtext0">${ui.esc(ansi(r.message))}</p>` : '';
-        let body = message;
+        const name = r.title || r.display_name || r.mcp_server_name || '';
+        const title = ui.esc(ansi(name || 'MCP server'));
+        const sub = name ? `<p class="mt-0.5 text-xs text-overlay1">${ui.esc(r.mcp_server_name && r.mcp_server_name !== name ? `MCP server ${r.mcp_server_name}` : 'MCP server')}</p>` : '';
+        const show = (footer) => {
+            const li = append(cardFrame(id, 'plug', title, sub, body, footer));
+            const message = li.querySelector('[data-el-message]');
+            if (message) md.render(message, ansi(r.message), { breaks: true, literal: true, untrusted: true }).then(() => C && keepDown());
+            return li;
+        };
+        let body = r.message ? `<article data-el-message class="markdown-body chat-tile mb-3"><p class="whitespace-pre-wrap">${ui.esc(ansi(r.message))}</p></article>` : '';
         let footer;
         const link = ['http:', 'https:'].includes(URL.parse(r.url || '')?.protocol) ? r.url : '';
         if (r.mode === 'url') {
@@ -1578,16 +1640,20 @@ views.chat = (() => {
                 const p = props[key] || {};
                 const label = `${p.title || key}${required.has(key) ? ' *' : ''}`;
                 const name = `el:${id}:${key}`;
+                const options = optionsOf(p);
+                const picks = picksOf(p);
                 let control;
-                if (Array.isArray(p.enum)) control = ui.select({ name, value: p.default !== undefined ? String(p.default) : '', placeholder: 'Choose', options: p.enum.map((v, i) => ({ value: String(v), label: p.enumNames?.[i] || String(v) })) });
+                if (picks) control = `<div data-name="${ui.esc(name)}" class="grid grid-cols-1 gap-2 sm:grid-cols-2">${picks.map((o) => ui.checkbox({ name: `${name}:${o.value}`, label: o.label, checked: !!p.default?.includes?.(o.value), card: true, attrs: `data-value="${ui.esc(o.value)}"` })).join('')}</div>`;
+                else if (options) control = ui.select({ name, value: p.default !== undefined ? String(p.default) : '', placeholder: 'Choose', options });
                 else if (p.type === 'boolean') control = `<span class="flex h-10 items-center">${ui.toggle({ name, checked: !!p.default, label })}</span>`;
                 else if (p.type === 'number' || p.type === 'integer') control = ui.input({ name, value: p.default ?? '', attrs: 'inputmode="decimal"' });
                 else control = ui.input({ name, type: p.format === 'email' ? 'email' : 'text', value: p.default ?? '' });
-                return ui.field(label, control, { hint: ui.esc(p.description || ''), group: p.type === 'boolean' });
+                const html = ui.field(label, control, { hint: ui.esc(p.description || ''), group: p.type === 'boolean' || !!picks, labelCls: 'text-sm text-text' });
+                return picks ? `<div class="sm:col-span-2">${html}</div>` : html;
             };
             body += `<div class="grid gap-3 sm:grid-cols-2">${order.map(field).join('')}</div>`;
             footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${ui.button('Submit', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
-            const li = append(cardFrame(id, 'plug', title, sub, body, footer));
+            const li = show(footer);
             li.addEventListener('click', (e) => {
                 const b = e.target.closest('[data-el]');
                 if (!b || b.disabled) return;
@@ -1596,8 +1662,16 @@ views.chat = (() => {
                 let invalid = null;
                 for (const key of order) {
                     const p = props[key] || {};
-                    const raw = ui.value(li, `el:${id}:${key}`);
                     const box = li.querySelector(`[data-name="${CSS.escape(`el:${id}:${key}`)}"]`);
+                    if (picksOf(p)) {
+                        const picked = [...box.querySelectorAll('[aria-checked="true"]')].map((c) => c.dataset.value);
+                        const error = pickError(p, picked.length, required.has(key));
+                        ui.invalid(box, error);
+                        if (error) invalid ??= box.querySelector('button');
+                        else if (picked.length) content[key] = picked;
+                        continue;
+                    }
+                    const raw = ui.value(li, `el:${id}:${key}`);
                     let v = raw;
                     if (p.type === 'number' || p.type === 'integer') v = raw.trim() === '' ? undefined : Number(raw);
                     else if (p.type !== 'boolean' && raw === '') v = undefined;
@@ -1615,7 +1689,7 @@ views.chat = (() => {
             });
             return li;
         }
-        const li = append(cardFrame(id, 'plug', title, sub, body, footer));
+        const li = show(footer);
         li.addEventListener('click', (e) => {
             const b = e.target.closest('[data-el]');
             if (!b || b.disabled) return;
@@ -1653,6 +1727,7 @@ views.chat = (() => {
         const allow = res.behavior === 'allow';
         if (r.tool_name === 'AskUserQuestion') return allow ? ['Answered', 'green', 'check'] : ['Dismissed', 'neutral', 'x'];
         if (r.tool_name === 'ExitPlanMode') return allow ? ['Approved', 'green', 'check'] : ['Kept planning', 'neutral', 'pencil'];
+        if (data.expired) return ['Denied, no answer', 'neutral', 'clock'];
         if (!allow) return ['Denied', 'red', 'x'];
         const perms = res.updatedPermissions || [];
         if (perms[0]?.type === 'setMode' && perms[0].mode === 'acceptEdits') return ['Allowed, accepting edits', 'green', 'check'];
@@ -1678,6 +1753,7 @@ views.chat = (() => {
         }
         const note = res.behavior === 'deny' && r.tool_name === 'ExitPlanMode' && res.message ? `<p class="mr-auto min-w-0 text-xs text-overlay1 italic wrap-anywhere">${ui.esc(res.message)}</p>` : '';
         a.el.querySelectorAll('[data-plan-feedback]').forEach((f) => { f.hidden = true; });
+        a.el.querySelector('[data-expires]')?.remove();
         setBusy(a.el.querySelector('[data-card-body]'), true);
         const footer = a.el.querySelector('[data-decide]');
         footer.innerHTML = `${note}${ui.chip(label, { tone, icon })}`;
@@ -1872,6 +1948,7 @@ views.chat = (() => {
         renderFiles();
         slash.close();
         saveBox(C.name);
+        follow();
         flush(C.name);
     };
 
@@ -1964,6 +2041,7 @@ views.chat = (() => {
                 document.execCommand('insertText', false, spaced(v, a, b, text));
             },
             run(snippet) {
+                if (C?.name === name) follow();
                 api.sendSequence(name, snippet.id).catch((err) => ui.toast(`Sending ${snippet.title} failed: ${err.message}`, { kind: 'error' }));
             },
         });
@@ -2110,8 +2188,9 @@ views.chat = (() => {
         if (labelEl) write(labelEl, label);
         if (C.log.hasAttribute('data-status') !== !!html) {
             C.log.toggleAttribute('data-status', !!html);
-            if (html && C.stick) scrollDown();
+            if (html) keepDown();
         }
+        jump();
         showThinking();
         tick();
     };
@@ -2421,7 +2500,7 @@ views.chat = (() => {
         const url = URL.parse(b.dataset.href, location.href);
         if (['http:', 'https:'].includes(url?.protocol)) reader.openFull(url.href, 'PDF');
     });
-    ui.on('chat-jump', () => C?.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' }));
+    ui.on('chat-jump', () => C && follow());
     ui.on('chat-send', () => C && submit());
     ui.on('chat-file-remove', (b) => {
         if (!C) return;
@@ -2443,6 +2522,7 @@ views.chat = (() => {
         box.held = false;
         box.armed = true;
         saveBox(C.name);
+        follow();
         if (!turnOf(C.name)) return flush(C.name);
         api.interrupt(C.name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
     });
@@ -2450,6 +2530,7 @@ views.chat = (() => {
         if (!C) return;
         const name = C.name;
         const busy = turnOf(name);
+        follow();
         try {
             await api.sendLaterNow(name, b.dataset.id);
         } catch (err) {
@@ -2545,16 +2626,16 @@ views.chat = (() => {
         modes: MODES,
         efforts: EFFORTS,
         saveScroll() {
-            if (C?.loaded) C.kept = nearBottom() ? null : C.scroller.scrollTop;
+            if (C?.loaded) C.kept = placeOf([...C.older, ...C.log.children]);
         },
         scrollMark() {
             if (!C) return null;
             if (!C.loaded || !C.pane.checkVisibility()) return C.kept;
-            return nearBottom() ? null : C.scroller.scrollTop;
+            return placeOf([...C.older, ...C.log.children]);
         },
         restoreScroll() {
             if (!C) return;
-            C.scroller.scrollTop = C.kept ?? C.scroller.scrollHeight;
+            land();
             tick();
             pollTails();
         },

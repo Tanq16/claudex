@@ -556,6 +556,32 @@ const limitBar = (label, win, when, cls = '') => {
     return `<div class="${cls}"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span> left${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, tone, 'h-1.5')}</div>`;
 };
 
+const hcl = (h) => {
+    const string = { scope: 'string', begin: /"/, end: /"/, contains: [h.BACKSLASH_ESCAPE, { begin: /\$\$\{|%%\{/ }] };
+    const inside = [
+        string,
+        { scope: 'number', begin: /\b\d+(\.\d+)?([eE][-+]?\d+)?\b/ },
+        { scope: 'variable', begin: /\b(var|local|module|data|each|count|self|path|terraform)(?=\.)/ },
+        { scope: 'title.function', begin: /\b[A-Za-z_][\w:-]*(?=\()/ },
+    ];
+    const keywords = { keyword: 'for in if else endif endfor', literal: 'true false null', type: 'string number bool any' };
+    const subst = { scope: 'subst', begin: /[$%]\{/, end: /\}/, keywords, contains: inside };
+    string.contains.push(subst);
+    return {
+        aliases: ['tf', 'terraform', 'tfvars'],
+        keywords,
+        contains: [
+            h.HASH_COMMENT_MODE,
+            h.C_LINE_COMMENT_MODE,
+            h.C_BLOCK_COMMENT_MODE,
+            { begin: /<<-?(?=[A-Za-z_])/, starts: { contains: [h.END_SAME_AS_BEGIN({ scope: 'string', begin: /([A-Za-z_][\w-]*)/, end: /^[ \t]*([A-Za-z_][\w-]*)[ \t]*$/, contains: [subst] })] } },
+            { scope: 'keyword', begin: /^[ \t]*[A-Za-z_][\w-]*(?=([ \t]+("[^"\n]*"|[A-Za-z_][\w-]*))*[ \t]*\{)/ },
+            { scope: 'attr', begin: /[A-Za-z_][\w-]*(?=[ \t]*=(?![=>]))/ },
+            ...inside,
+        ],
+    };
+};
+
 const md = {
     loading: null,
 
@@ -574,6 +600,7 @@ const md = {
     },
 
     init() {
+        hljs.registerLanguage('hcl', hcl);
         const icons = { tip: 'lightbulb', info: 'info', danger: 'triangle-alert', warning: 'triangle-alert', note: 'sticky-note' };
         marked.use({
             renderer: {
@@ -584,6 +611,23 @@ const md = {
                 },
                 checkbox({ checked }) {
                     return `<span role="checkbox" aria-checked="${checked}" aria-disabled="true" class="mr-2 inline-flex size-5 items-center justify-center rounded-lg align-top mt-[calc((1lh-1.25rem)/2)] ${checked ? 'bg-mauve text-crust' : 'bg-surface1'}">${checked ? '<i data-icon="check" class="size-3.5" stroke-width="3"></i>' : ''}</span>`;
+                },
+                html({ text, block }) {
+                    if (!this.options.literal) return text;
+                    return block ? `<p>${ui.esc(text.trim()).replace(/\n/g, '<br>')}</p>` : ui.esc(text);
+                },
+                image({ raw }) {
+                    return this.options.untrusted ? ui.esc(raw) : false;
+                },
+                link(token) {
+                    const { href, tokens } = token;
+                    if (!this.options.untrusted) {
+                        if (/^(?!(tel|sms|callto):)[^/:?#\s]+(:\d+(-\d+)?)+$/i.test(href)) token.href = `./${href}`;
+                        return false;
+                    }
+                    const text = this.parser.parseInline(tokens);
+                    const address = ui.esc(href);
+                    return `<a href="${address}">${text}</a>${text === address ? '' : ` (${address})`}`;
                 },
                 heading({ tokens, depth }) {
                     const text = this.parser.parseInline(tokens);
@@ -620,6 +664,9 @@ const md = {
             wrap.dataset.table = '';
             table.replaceWith(wrap);
             wrap.appendChild(table);
+        });
+        container.querySelectorAll('a[href]').forEach((a) => {
+            if (/^(https?:)?\/\//i.test(a.getAttribute('href'))) Object.assign(a, { target: '_blank', rel: 'noopener' });
         });
         md.mermaid(container);
         ui.icons(container);

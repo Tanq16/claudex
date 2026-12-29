@@ -29,6 +29,7 @@ import (
 
 const (
 	maxTextFile  = 2 << 20
+	maxTableFile = 10 << 20
 	maxUploadMem = 32 << 20
 	sniffLen     = 512
 )
@@ -39,6 +40,16 @@ var promptImages = []string{"image/png", "image/jpeg", "image/gif", "image/webp"
 
 var imageExts = []string{".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".bmp", ".avif"}
 
+var tableExts = []string{".csv", ".tsv"}
+
+var mediaTypes = map[string]string{
+	".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+	".mkv": "video/x-matroska", ".ogv": "video/ogg", ".3gp": "video/3gpp",
+	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".flac": "audio/flac",
+	".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".weba": "audio/webm",
+	".aif": "audio/aiff", ".aiff": "audio/aiff",
+}
+
 var langByExt = map[string]string{
 	".go": "go", ".mod": "go", ".sum": "plaintext",
 	".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
@@ -48,7 +59,7 @@ var langByExt = map[string]string{
 	".sh": "bash", ".bash": "bash", ".zsh": "bash", ".py": "python", ".rb": "ruby",
 	".ps1": "powershell", ".psm1": "powershell", ".psd1": "powershell",
 	".rs": "rust", ".java": "java", ".kt": "kotlin", ".c": "c", ".h": "c", ".cpp": "cpp",
-	".sql": "sql", ".lua": "lua", ".swift": "swift", ".tf": "hcl", ".hcl": "hcl",
+	".sql": "sql", ".lua": "lua", ".swift": "swift", ".tf": "hcl", ".tfvars": "hcl", ".hcl": "hcl",
 	".txt": "plaintext", ".log": "plaintext", ".env": "bash", ".gitignore": "bash",
 }
 
@@ -89,6 +100,9 @@ func classify(name string, head []byte) (kind, lang string) {
 		return "pdf", ""
 	case slices.Contains(imageExts, ext):
 		return "image", ""
+	}
+	if kind, _, ok := strings.Cut(mediaTypes[ext], "/"); ok {
+		return kind, ""
 	}
 	if lang := cmp.Or(langByName[name], langByExt[ext]); lang != "" {
 		return "code", lang
@@ -366,11 +380,15 @@ func (s *Server) readView(r *http.Request) (*fileView, string, error) {
 	size := info.Size()
 	view.Size = &size
 	kind, lang := classify(info.Name(), nil)
-	if kind == "image" || kind == "pdf" {
+	if slices.Contains([]string{"image", "pdf", "video", "audio"}, kind) {
 		view.Kind, view.URL = kind, fmt.Sprintf("%s&v=%d", rawURL(name, query), info.ModTime().UnixNano())
 		return view, tag, nil
 	}
-	if size > maxTextFile {
+	limit := int64(maxTextFile)
+	if slices.Contains(tableExts, strings.ToLower(filepath.Ext(rel))) {
+		limit = maxTableFile
+	}
+	if size > limit {
 		view.Kind = "binary"
 		return view, tag, nil
 	}
@@ -417,6 +435,9 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request, _ auth.Access
 	}
 	sandbox(w.Header())
 	w.Header().Set("Cache-Control", "no-cache")
+	if t := mediaTypes[strings.ToLower(filepath.Ext(info.Name()))]; t != "" {
+		w.Header().Set("Content-Type", t)
+	}
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
