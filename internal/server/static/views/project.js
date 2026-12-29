@@ -639,8 +639,9 @@
         if (!current()) return false;
         article.querySelectorAll('img[src]').forEach((img) => {
             const src = img.getAttribute('src');
-            if (/^([a-z]+:|\/)/i.test(src)) return;
-            img.src = api.rawUrl(S.name, resolvePath(dirname(f.path), src));
+            if (/^([a-z]+:|\/\/)/i.test(src)) return;
+            const path = linkTarget(src, dirname(f.path));
+            if (path) img.src = api.rawUrl(S.name, path);
         });
         article.querySelectorAll(':scope > *').forEach((n) => {
             n.dataset.column = '';
@@ -734,10 +735,11 @@
         } else if (f.error) {
             content.innerHTML = openFailed(f.error);
         } else if (f.kind === 'symlink') {
-            const resolved = resolvePath(dirname(f.path), f.target);
-            const node = onDisk(resolved);
-            content.innerHTML = scroller(symlinkNotice(f, resolved, node, !node));
-            if (!node) {
+            const resolved = f.target.startsWith('/') ? inProject(f.target) : resolvePath(dirname(f.path), f.target);
+            const node = resolved === null ? null : onDisk(resolved);
+            const pending = resolved !== null && !node;
+            content.innerHTML = scroller(symlinkNotice(f, resolved, node, pending));
+            if (pending) {
                 findNode(resolved).then((found) => {
                     if (S?.file !== f || !content.isConnected) return;
                     content.innerHTML = scroller(symlinkNotice(f, resolved, found, false));
@@ -824,8 +826,10 @@
     const resolvePath = (base, rel) => {
         const out = base ? base.split('/') : [];
         for (const part of rel.split('/')) {
-            if (part === '..') out.pop();
-            else if (part && part !== '.') out.push(part);
+            if (part === '..') {
+                if (!out.length) return null;
+                out.pop();
+            } else if (part && part !== '.') out.push(part);
         }
         return out.join('/');
     };
@@ -1178,13 +1182,16 @@
         e.preventDefault();
     };
 
-    const linkTarget = (href, base) => {
-        let path = href.split('#')[0].replace(/(:\d+(-\d+)?)+$/, '');
-        try { path = decodeURIComponent(path); } catch {}
+    const inProject = (path) => {
         const root = `${project().dir.replace(/^~/, '')}/`;
         const at = /^[~/]/.test(path) ? path.indexOf(root) : -1;
-        if (at >= 0) return resolvePath('', path.slice(at + root.length));
-        return resolvePath(path.startsWith('/') ? '' : base, path);
+        return at < 0 ? null : resolvePath('', path.slice(at + root.length));
+    };
+
+    const linkTarget = (href, base) => {
+        let path = href.split(/[?#]/)[0].replace(/(:\d+(-\d+)?)+$/, '');
+        try { path = decodeURIComponent(path); } catch {}
+        return inProject(path) ?? resolvePath(path.startsWith('/') ? '' : base, path);
     };
 
     const markdownLinks = async (e) => {
@@ -1198,11 +1205,11 @@
             return;
         }
         const target = linkTarget(href, a.closest('[data-p-content]') ? dirname(S.selected) : '');
-        if (!target) return;
+        if (target === '') return;
         const cur = S;
-        const node = await findNode(target);
+        const node = target && await findNode(target);
         if (S !== cur) return;
-        if (!node) return ui.toast(`${target} is not in this project`, { icon: 'file-x-2' });
+        if (!node) return ui.toast(`${target ?? href} is not in this project`, { icon: 'file-x-2' });
         if (node.type === 'dir') revealDir(target);
         else openFile(target);
     };
