@@ -514,6 +514,66 @@ const ui = {
         });
     },
 
+    seek({ label = 'Seek', attrs = '', cls = '' } = {}) {
+        return `<span data-seek data-cursor="point" class="group/seek relative -my-1.5 block h-4 w-full min-w-0 cursor-pointer touch-none select-none active:cursor-grabbing ${cls}">
+            <input type="range" min="0" max="0" step="any" value="0" aria-label="${ui.esc(label)}" ${attrs} class="pointer-events-none absolute inset-0 size-full opacity-0">
+            <span class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-[var(--track,var(--ctp-surface1))] group-has-focus-visible/seek:ring-2 group-has-focus-visible/seek:ring-mauve/40"><span class="block h-full w-[var(--seek,0%)] bg-[var(--fill,var(--ctp-mauve))]"></span></span>
+            <span data-thumb class="absolute top-1/2 left-[var(--seek,0%)] size-3 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"><span class="block size-full scale-0 rounded-full bg-text transition-transform group-hover/seek:scale-100 group-has-focus-visible/seek:scale-100 group-data-[active=true]/seek:scale-100"></span></span>
+        </span>`;
+    },
+
+    setSeek(range, value, max) {
+        const root = range.parentElement;
+        range.max = max;
+        range.value = value;
+        root.style.setProperty('--seek', `${max ? (value / max) * 100 : 0}%`);
+        if (root.matches(':hover')) ui.cursor.resolveAt();
+    },
+
+    initSeek() {
+        document.addEventListener('input', (e) => {
+            if (e.target.matches('[data-seek] input')) ui.setSeek(e.target, Number(e.target.value), Number(e.target.max));
+        });
+
+        document.addEventListener('pointerdown', (e) => {
+            const root = e.target.closest('[data-seek]');
+            if (!root || e.button !== 0) return;
+            const input = root.querySelector('input');
+            const thumb = root.querySelector('[data-thumb]');
+            const r = root.getBoundingClientRect();
+            const t = thumb.getBoundingClientRect();
+            const grab = thumb.contains(e.target) ? e.clientX - (t.left + t.width / 2) : 0;
+            const move = (ev) => {
+                input.value = ((ev.clientX - grab - r.left) / r.width) * input.max;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            };
+            const up = () => {
+                root.dataset.active = 'false';
+                root.removeEventListener('pointermove', move);
+                root.removeEventListener('pointerup', up);
+                root.removeEventListener('pointercancel', up);
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+            e.preventDefault();
+            input.focus({ preventScroll: true, focusVisible: false });
+            root.dataset.active = 'true';
+            root.setPointerCapture(e.pointerId);
+            ui.cursor.hold(thumb);
+            move(e);
+            root.addEventListener('pointermove', move);
+            root.addEventListener('pointerup', up);
+            root.addEventListener('pointercancel', up);
+        });
+    },
+
+    clock(sec) {
+        const t = Math.max(0, Math.floor(sec || 0));
+        const h = Math.floor(t / 3600);
+        const m = Math.floor(t / 60) % 60;
+        const s = String(t % 60).padStart(2, '0');
+        return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+    },
+
     select({ name, value = '', options, placeholder = 'Select', searchable = false, multiple = false, icon, pill = false, size = 'md', collapse = false, attrs = '' }) {
         const current = multiple ? ui.selectAll(options, value) : options.find((o) => o.value === value);
         ui.selectOptions[name] = { options, searchable, multiple, placeholder };
@@ -1051,12 +1111,12 @@ const ui = {
         },
     },
 
-    menu(anchor, items, { align = 'end' } = {}) {
+    menu(anchor, items, { align = 'end', width = 260 } = {}) {
         anchor.setAttribute('aria-expanded', 'true');
         const el = ui.popover.open(anchor, `<div data-scroll class="max-h-72 overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
-            <button type="button" role="menuitem" data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${item.danger ? 'text-red hover:bg-red/15 focus-visible:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text focus-visible:bg-surface0 focus-visible:text-text'}">
-                <i data-icon="${item.icon}" class="size-4 shrink-0"></i><span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}
-            </button>`)).join('')}</div>`, { align, width: 260, onClose: () => anchor.setAttribute('aria-expanded', 'false') });
+            <button type="button" ${item.checked === undefined ? 'role="menuitem"' : `role="menuitemradio" aria-checked="${item.checked}"`} data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${item.danger ? 'text-red hover:bg-red/15 focus-visible:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text focus-visible:bg-surface0 focus-visible:text-text'}">
+                ${item.icon ? `<i data-icon="${item.icon}" class="size-4 shrink-0"></i>` : ''}<span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}${item.checked ? '<i data-icon="check" class="size-4 shrink-0 text-mauve"></i>' : ''}
+            </button>`)).join('')}</div>`, { align, width, onClose: () => anchor.setAttribute('aria-expanded', 'false') });
         el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-menu-index]');
             if (!b) return;
@@ -1073,7 +1133,7 @@ const ui = {
             e.preventDefault();
             rows.at(to % rows.length)?.focus();
         });
-        rows[0]?.focus({ preventScroll: true });
+        (rows.find((r) => r.ariaChecked === 'true') || rows[0])?.focus({ preventScroll: true });
         return el;
     },
 

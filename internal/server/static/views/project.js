@@ -759,19 +759,13 @@
             content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-base">${readerBody('py-3')}</div>`;
             if (!reader.full) reader.open(S.el, f.url, f.path);
         } else if (f.kind === 'video' || f.kind === 'audio') {
-            const attrs = `src="${ui.esc(f.url)}" aria-label="${ui.esc(f.path)}" controls preload="metadata"`;
-            content.innerHTML = `<div class="flex min-h-0 flex-1 items-center justify-center p-3">${f.kind === 'video'
-                ? `<video ${attrs} playsinline class="max-h-full max-w-full [&:fullscreen]:cursor-auto!"></video>`
-                : `<audio ${attrs} class="w-full max-w-2xl"></audio>`}</div>`;
-            const player = content.querySelector('video, audio');
-            player.addEventListener('loadedmetadata', () => {
+            const el = player.open(content, f);
+            el.addEventListener('loadedmetadata', () => {
                 const meta = $('[data-p-meta]');
-                if (S?.file !== f || !meta) return;
-                const parts = [player.videoWidth && `${player.videoWidth} × ${player.videoHeight}`, Number.isFinite(player.duration) && fmt.dur(player.duration * 1000), fmtSize(f.size || 0)];
-                meta.textContent = parts.filter(Boolean).join(' · ');
+                if (S?.file === f && meta && el.videoWidth) meta.textContent = `${el.videoWidth} × ${el.videoHeight} · ${fmtSize(f.size || 0)}`;
             });
-            player.addEventListener('error', () => {
-                if (S?.file !== f || !player.isConnected) return;
+            el.addEventListener('error', () => {
+                if (S?.file !== f || !el.isConnected) return;
                 content.innerHTML = noPreview(f, 'This browser cannot play this file');
                 ui.icons(content);
             });
