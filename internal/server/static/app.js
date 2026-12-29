@@ -619,8 +619,12 @@ const md = {
                 image({ raw }) {
                     return this.options.untrusted ? ui.esc(raw) : false;
                 },
-                link({ href, tokens }) {
-                    if (!this.options.untrusted) return false;
+                link(token) {
+                    const { href, tokens } = token;
+                    if (!this.options.untrusted) {
+                        if (/^(?!(tel|sms|callto):)[^/:?#\s]+(:\d+(-\d+)?)+$/i.test(href)) token.href = `./${href}`;
+                        return false;
+                    }
                     const text = this.parser.parseInline(tokens);
                     const address = ui.esc(href);
                     return `<a href="${address}">${text}</a>${text === address ? '' : ` (${address})`}`;
