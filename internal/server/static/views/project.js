@@ -439,6 +439,7 @@
         S.selected = path;
         S.folder = dirname(path);
         S.stale = null;
+        S.outline = true;
         if (show) showPane('file');
         else renderPaneSwitch();
         expandTo(path);
@@ -612,7 +613,7 @@
                 <div data-p-scroller data-p-doc data-scroll class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto rounded-bl-3xl px-5 py-6 md:px-10 md:py-8 3xl:px-16 3xl:py-12">
                     <article data-p-markdown class="markdown-body w-full"></article>
                 </div>
-                <div data-p-outline-wrap class="flex min-h-0 max-w-0 shrink-0 overflow-hidden pl-3 opacity-0 transition-[max-width,opacity] duration-300 ease-out">
+                <div data-p-outline-wrap class="flex min-h-0 max-w-0 shrink-0 overflow-hidden opacity-0 transition-[max-width,padding,opacity] duration-300 ease-out">
                     <nav data-p-outline aria-label="Outline" class="flex min-h-0 flex-col pt-6 md:pt-8 3xl:pt-12"></nav>
                 </div>
             </div>`;
@@ -644,7 +645,6 @@
         const minDepth = Math.min(...S.headings.map(depth));
         const indent = (h) => (depth(h) - minDepth) * 12 + 12;
         nav.innerHTML = `
-            <h3 class="${ui.cls.label} mb-2 flex shrink-0 items-center gap-2 px-3"><i data-icon="list-tree" class="size-3.5"></i>On this page</h3>
             <ul data-scroll class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-3 pb-3">${S.headings.map((h, i) => `
                 <li><button type="button" data-action="project-outline" data-index="${i}" style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0 ${ui.cls.focus}"><span data-tip="${ui.esc(h.textContent)}" data-tip-truncate class="${ui.cls.rowText}">${ui.esc(h.textContent)}</span></button></li>`).join('')}
             </ul>`;
@@ -655,18 +655,31 @@
         renderOutline(true);
     };
 
+    const outlineFits = () => {
+        const wrap = $('[data-p-outline-wrap]');
+        return wrap.parentElement.clientWidth - wrap.firstElementChild.offsetWidth - 12 >= 680;
+    };
+
     const renderOutline = (instant = false) => {
         const wrap = $('[data-p-outline-wrap]');
         if (!wrap) return;
         const nav = wrap.firstElementChild;
-        const show = S.headings.length > 2 && wrap.parentElement.clientWidth - nav.offsetWidth - 12 >= 680;
+        const long = S.headings.length > 2;
+        const room = outlineFits();
+        const show = long && room && S.outline;
         if (instant) wrap.style.transition = 'none';
         wrap.classList.toggle('max-w-0', !show);
         wrap.classList.toggle('opacity-0', !show);
         wrap.classList.toggle('max-w-96', show);
+        wrap.classList.toggle('pl-3', show);
         wrap.inert = !show;
         const contents = $('[data-p-contents]');
-        if (contents) contents.hidden = show || S.headings.length < 3;
+        if (contents) {
+            contents.hidden = !long;
+            const button = contents.firstElementChild;
+            if (room) button.setAttribute('aria-pressed', String(show));
+            else button.removeAttribute('aria-pressed');
+        }
         if (instant) {
             void wrap.offsetWidth;
             wrap.style.transition = '';
@@ -1094,6 +1107,7 @@
             folder: '',
             file: null,
             mode: 'rendered',
+            outline: true,
             loading: false,
             busy: null,
             panels: {},
@@ -1603,7 +1617,11 @@
         spy();
     };
     ui.on('project-outline', (el) => goHeading(S.headings[Number(el.dataset.index)]));
-    ui.on('project-contents', (b) => ui.menu(b, S.headings.map((h) => ({ icon: h.tagName === 'H3' ? 'corner-down-right' : 'hash', label: h.textContent, onSelect: () => goHeading(h) }))));
+    ui.on('project-contents', (b) => {
+        if (!outlineFits()) return ui.menu(b, S.headings.map((h) => ({ icon: h.tagName === 'H3' ? 'corner-down-right' : 'hash', label: h.textContent, onSelect: () => goHeading(h) })));
+        S.outline = !S.outline;
+        renderOutline();
+    });
     ui.on('project-wrap', (b) => wrapLines.toggle(b));
     ui.on('project-copy-file', (b) => S.file?.content !== undefined && ui.copy(S.file.content, b));
     ui.on('project-reload-file', () => openFile(S.selected));
