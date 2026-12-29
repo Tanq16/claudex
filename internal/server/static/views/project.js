@@ -1256,7 +1256,7 @@
                 card.innerHTML = ui.jobDone({ name, detail: [fmtSize(bytes), fmt.dur(ms), `avg ${fmtSize((bytes * 1000) / ms)}/s`].join('\u00a0\u00a0') });
                 ui.icons(card);
                 setTimeout(() => {
-                    Object.assign(card.style, { transition: 'opacity .25s, transform .25s', opacity: '0', transform: 'translateY(8px)' });
+                    Object.assign(card.style, { transition: 'opacity .25s, transform .25s', opacity: '0', transform: 'translateY(calc(var(--rise) * 8px))' });
                     setTimeout(() => card.remove(), 260);
                 }, 3500);
             },
