@@ -183,10 +183,11 @@ views.chat = (() => {
                     <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
                     <div data-chat-dictation class="empty:hidden"></div>
                     <div class="@container flex items-center gap-1.5 pt-2">
-                        <span data-chat-model class="min-w-0"></span>
-                        <span data-chat-effort></span>
-                        <span data-chat-mode></span>
-                        <span data-chat-task class="whitespace-nowrap @max-2xl:[&_button]:w-8 @max-2xl:[&_button]:px-0 @max-2xl:[&_[data-label]]:hidden"></span>
+                        <span data-chat-options class="sm:hidden"></span>
+                        <span data-chat-model class="min-w-0 max-sm:hidden"></span>
+                        <span data-chat-effort class="max-sm:hidden"></span>
+                        <span data-chat-mode class="max-sm:hidden"></span>
+                        <span data-chat-task class="whitespace-nowrap empty:hidden @max-2xl:[&_button]:w-8 @max-2xl:[&_button]:px-0 @max-2xl:[&_[data-label]]:hidden"></span>
                         <span class="flex-1"></span>
                         <span data-chat-word class="empty:hidden"></span>
                         <span data-chat-ring></span>
@@ -395,6 +396,7 @@ views.chat = (() => {
         C.resize.disconnect();
         C.added.disconnect();
         slash.close();
+        C.options?.close();
         park(C);
         C = null;
         live.unwatch();
@@ -2001,6 +2003,7 @@ views.chat = (() => {
             ui.toast(`Changing the ${entry[0]} failed: ${err.message}`, { kind: 'error' });
             if (cur === C) {
                 ['[data-chat-model]', '[data-chat-effort]', '[data-chat-mode]'].forEach((s) => { $(s)._html = ''; });
+                if (C.options) optionsBody()._html = '';
                 renderComposer();
             }
         }
@@ -2011,6 +2014,36 @@ views.chat = (() => {
         const cur = C.snap?.model || 'default';
         if (!list.some((m) => m.value === cur)) list.unshift({ value: cur, label: cur });
         return list;
+    };
+
+    const pickers = (ok, look = {}) => {
+        const snap = C.snap;
+        const list = models();
+        const model = list.find((m) => m.value === (snap?.model || 'default'));
+        const efforts = model?.efforts?.length ? model.efforts : Object.keys(EFFORTS);
+        const attrs = ok ? '' : 'disabled';
+        return {
+            model: ui.select({ name: 'chat-model', value: snap?.model || 'default', icon: 'sparkles', options: list, attrs, ...look }),
+            effort: ui.select({ name: 'chat-effort', value: snap?.appliedEffort || snap?.effort || '', placeholder: 'Effort', icon: 'gauge', options: efforts.map((v) => ({ value: v, label: EFFORTS[v] || v })), attrs, ...look }),
+            mode: ui.select({ name: 'chat-mode', value: snap?.permissionMode || 'default', icon: modeIcon(), options: MODES, attrs, ...look }),
+        };
+    };
+
+    const modeIcon = () => MODES.find((x) => x.value === (C.snap?.permissionMode || 'default'))?.icon || 'shield';
+
+    const optionsBody = () => C.options.el.querySelector('[data-modal-body]');
+
+    const renderOptions = (ok) => {
+        const p = pickers(ok);
+        patch(optionsBody(), `<div class="flex flex-col gap-4 pb-1">${ui.field('Model', p.model)}${ui.field('Effort', p.effort)}${ui.field('Permissions', p.mode)}</div>`);
+    };
+
+    const openOptions = () => {
+        if (!C) return;
+        const cur = C;
+        cur.options = ui.modal.open({ title: 'Session options', icon: 'sliders-horizontal', size: 'sm', onClose: () => { cur.options = null; } });
+        cur.options.el.addEventListener('ui-change', onPicker);
+        renderComposer();
     };
 
     const renderComposer = () => {
@@ -2029,13 +2062,12 @@ views.chat = (() => {
         paint('[data-chat-snippets]', ui.iconButton('scroll-text', { tip: 'Prompts and Playbooks', variant: 'secondary', size: 'sm', action: 'chat-snippets', disabled: !ok }));
         paint('[data-chat-schedule]', ui.iconButton('calendar-clock', { tip: 'Schedule', variant: 'secondary', size: 'sm', action: 'chat-schedule', disabled: !ok }));
         paint('[data-chat-task]', locked ? ui.button('Stop scheduled task', { icon: 'square', variant: 'danger', size: 'sm', collapse: true, action: 'schedule-stop', attrs: `data-project="${ui.esc(C.name)}"` }) : '');
-        const list = models();
-        const model = list.find((m) => m.value === (snap?.model || 'default'));
-        const efforts = model?.efforts?.length ? model.efforts : Object.keys(EFFORTS);
-        const off = !ok ? 'disabled' : '';
-        paint('[data-chat-model]', ui.select({ name: 'chat-model', value: snap?.model || 'default', pill: true, size: 'sm', collapse: true, icon: 'sparkles', options: list, attrs: off }));
-        paint('[data-chat-effort]', ui.select({ name: 'chat-effort', value: snap?.appliedEffort || snap?.effort || '', placeholder: 'Effort', pill: true, size: 'sm', collapse: true, icon: 'gauge', options: efforts.map((v) => ({ value: v, label: EFFORTS[v] || v })), attrs: off }));
-        paint('[data-chat-mode]', ui.select({ name: 'chat-mode', value: snap?.permissionMode || 'default', pill: true, size: 'sm', collapse: true, icon: MODES.find((x) => x.value === (snap?.permissionMode || 'default'))?.icon || 'shield', options: MODES, attrs: off }));
+        const p = pickers(ok, { pill: true, size: 'sm', collapse: true });
+        paint('[data-chat-model]', p.model);
+        paint('[data-chat-effort]', p.effort);
+        paint('[data-chat-mode]', p.mode);
+        paint('[data-chat-options]', ui.iconButton(modeIcon(), { tip: 'Model, effort, and permissions', variant: 'secondary', size: 'sm', action: 'chat-options', disabled: !ok, attrs: 'data-name="chat-options" aria-haspopup="dialog"' }));
+        if (C.options) renderOptions(ok);
         paint('[data-chat-ring]', ringHtml());
         renderDictation();
     };
@@ -2398,6 +2430,7 @@ views.chat = (() => {
         renderFiles();
     });
     ui.on('chat-interrupt', () => interrupt());
+    ui.on('chat-options', () => openOptions());
     ui.on('chat-schedule', () => openSchedule());
     ui.on('chat-snippets', () => openSnippets());
     ui.on('chat-word', addWord);
