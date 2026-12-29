@@ -1347,7 +1347,8 @@ views.chat = (() => {
         if (r.mcp_server) rows.push(['plug', `MCP server ${r.mcp_server.name || r.mcp_server}`]);
         if (r.decision_reason) rows.push(['shield-alert', ansi(r.decision_reason)]);
         if (r.blocked_path) rows.push(['folder-lock', r.blocked_path, true]);
-        return rows.length ? `<ul class="mt-3 flex flex-col gap-1.5">${rows.map(([icon, t, mono]) => `<li class="flex items-start gap-2 text-xs text-overlay1"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere ${mono ? 'font-mono' : ''}">${ui.esc(t)}</span></li>`).join('')}</ul>` : '';
+        if (r.expires_at) rows.push(['clock', `Will be denied ${fmt.when(r.expires_at)} if nobody answers`, false, 'data-expires']);
+        return rows.length ? `<ul class="mt-3 flex flex-col gap-1.5">${rows.map(([icon, t, mono, attrs = '']) => `<li ${attrs} class="flex items-start gap-2 text-xs text-overlay1"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere ${mono ? 'font-mono' : ''}">${ui.esc(t)}</span></li>`).join('')}</ul>` : '';
     };
 
     const requestWell = (tool, input) => {
@@ -1710,6 +1711,7 @@ views.chat = (() => {
         const allow = res.behavior === 'allow';
         if (r.tool_name === 'AskUserQuestion') return allow ? ['Answered', 'green', 'check'] : ['Dismissed', 'neutral', 'x'];
         if (r.tool_name === 'ExitPlanMode') return allow ? ['Approved', 'green', 'check'] : ['Kept planning', 'neutral', 'pencil'];
+        if (data.expired) return ['Denied, no answer', 'neutral', 'clock'];
         if (!allow) return ['Denied', 'red', 'x'];
         const perms = res.updatedPermissions || [];
         if (perms[0]?.type === 'setMode' && perms[0].mode === 'acceptEdits') return ['Allowed, accepting edits', 'green', 'check'];
@@ -1735,6 +1737,7 @@ views.chat = (() => {
         }
         const note = res.behavior === 'deny' && r.tool_name === 'ExitPlanMode' && res.message ? `<p class="mr-auto min-w-0 text-xs text-overlay1 italic wrap-anywhere">${ui.esc(res.message)}</p>` : '';
         a.el.querySelectorAll('[data-plan-feedback]').forEach((f) => { f.hidden = true; });
+        a.el.querySelector('[data-expires]')?.remove();
         setBusy(a.el.querySelector('[data-card-body]'), true);
         const footer = a.el.querySelector('[data-decide]');
         footer.innerHTML = `${note}${ui.chip(label, { tone, icon })}`;
