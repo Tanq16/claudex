@@ -616,6 +616,15 @@ const md = {
                     if (!this.options.literal) return text;
                     return block ? `<p>${ui.esc(text.trim()).replace(/\n/g, '<br>')}</p>` : ui.esc(text);
                 },
+                image({ raw }) {
+                    return this.options.untrusted ? ui.esc(raw) : false;
+                },
+                link({ href, tokens }) {
+                    if (!this.options.untrusted) return false;
+                    const text = this.parser.parseInline(tokens);
+                    const address = ui.esc(href);
+                    return `<a href="${address}">${text}</a>${text === address ? '' : ` (${address})`}`;
+                },
                 heading({ tokens, depth }) {
                     const text = this.parser.parseInline(tokens);
                     return `<h${depth} id="${md.slug(text.replace(/<[^>]*>/g, ''))}">${text}</h${depth}>`;

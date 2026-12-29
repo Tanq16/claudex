@@ -321,9 +321,9 @@ const ui = {
         </details>`;
     },
 
-    field(label, control, { hint = '', group = false } = {}) {
+    field(label, control, { hint = '', group = false, labelCls = ui.cls.label } = {}) {
         const tag = group ? 'div' : 'label';
-        return `<${tag} ${group ? `role="group" aria-label="${ui.esc(label)}"` : ''} class="flex min-w-0 flex-col gap-1.5"><span class="${ui.cls.label} px-1">${ui.esc(label)}</span>${control}${hint ? `<span class="px-1 text-xs text-overlay1">${hint}</span>` : ''}</${tag}>`;
+        return `<${tag} ${group ? `role="group" aria-label="${ui.esc(label)}"` : ''} class="flex min-w-0 flex-col gap-1.5"><span class="${labelCls} px-1">${ui.esc(label)}</span>${control}${hint ? `<span class="px-1 text-xs text-overlay1">${hint}</span>` : ''}</${tag}>`;
     },
 
     input({ name, value = '', placeholder = '', type = 'text', icon, mono = false, autocomplete = 'off', attrs = '' }) {

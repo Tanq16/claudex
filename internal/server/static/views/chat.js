@@ -1555,13 +1555,33 @@ views.chat = (() => {
         li.querySelector('[data-q-other-text]:not([hidden])')?.focus();
     };
 
+    const optionsOf = (p) => {
+        const titled = p.oneOf || p.anyOf;
+        if (Array.isArray(titled)) return titled.map((o) => ({ value: String(o.const), label: o.title || String(o.const) }));
+        return Array.isArray(p.enum) ? p.enum.map((v, i) => ({ value: String(v), label: p.enumNames?.[i] || String(v) })) : null;
+    };
+
+    const picksOf = (p) => (p.type === 'array' ? optionsOf(p.items || {}) : null);
+
+    const pickError = (p, count, required) => {
+        if (!count) return required ? 'Required' : '';
+        if (count < p.minItems) return `Pick at least ${p.minItems}`;
+        return count > p.maxItems ? `Pick at most ${p.maxItems}` : '';
+    };
+
     const elicitationCard = (m) => {
         const r = m.request;
         const id = m.request_id;
-        const title = ui.esc(ansi(r.title || r.display_name || r.mcp_server_name || 'MCP server'));
-        const sub = `<p class="mt-0.5 text-xs text-overlay1">${ui.esc(r.mcp_server_name ? `MCP server ${r.mcp_server_name}` : 'MCP server')}</p>`;
-        const message = r.message ? `<p class="mb-3 text-sm leading-relaxed whitespace-pre-wrap text-subtext0">${ui.esc(ansi(r.message))}</p>` : '';
-        let body = message;
+        const name = r.title || r.display_name || r.mcp_server_name || '';
+        const title = ui.esc(ansi(name || 'MCP server'));
+        const sub = name ? `<p class="mt-0.5 text-xs text-overlay1">${ui.esc(r.mcp_server_name && r.mcp_server_name !== name ? `MCP server ${r.mcp_server_name}` : 'MCP server')}</p>` : '';
+        const show = (footer) => {
+            const li = append(cardFrame(id, 'plug', title, sub, body, footer));
+            const message = li.querySelector('[data-el-message]');
+            if (message) md.render(message, ansi(r.message), { breaks: true, literal: true, untrusted: true }).then(() => C && keepDown());
+            return li;
+        };
+        let body = r.message ? `<article data-el-message class="markdown-body chat-tile mb-3"><p class="whitespace-pre-wrap">${ui.esc(ansi(r.message))}</p></article>` : '';
         let footer;
         const link = ['http:', 'https:'].includes(URL.parse(r.url || '')?.protocol) ? r.url : '';
         if (r.mode === 'url') {
@@ -1577,16 +1597,20 @@ views.chat = (() => {
                 const p = props[key] || {};
                 const label = `${p.title || key}${required.has(key) ? ' *' : ''}`;
                 const name = `el:${id}:${key}`;
+                const options = optionsOf(p);
+                const picks = picksOf(p);
                 let control;
-                if (Array.isArray(p.enum)) control = ui.select({ name, value: p.default !== undefined ? String(p.default) : '', placeholder: 'Choose', options: p.enum.map((v, i) => ({ value: String(v), label: p.enumNames?.[i] || String(v) })) });
+                if (picks) control = `<div data-name="${ui.esc(name)}" class="grid grid-cols-1 gap-2 sm:grid-cols-2">${picks.map((o) => ui.checkbox({ name: `${name}:${o.value}`, label: o.label, checked: !!p.default?.includes?.(o.value), card: true, attrs: `data-value="${ui.esc(o.value)}"` })).join('')}</div>`;
+                else if (options) control = ui.select({ name, value: p.default !== undefined ? String(p.default) : '', placeholder: 'Choose', options });
                 else if (p.type === 'boolean') control = `<span class="flex h-10 items-center">${ui.toggle({ name, checked: !!p.default, label })}</span>`;
                 else if (p.type === 'number' || p.type === 'integer') control = ui.input({ name, value: p.default ?? '', attrs: 'inputmode="decimal"' });
                 else control = ui.input({ name, type: p.format === 'email' ? 'email' : 'text', value: p.default ?? '' });
-                return ui.field(label, control, { hint: ui.esc(p.description || ''), group: p.type === 'boolean' });
+                const html = ui.field(label, control, { hint: ui.esc(p.description || ''), group: p.type === 'boolean' || !!picks, labelCls: 'text-sm text-text' });
+                return picks ? `<div class="sm:col-span-2">${html}</div>` : html;
             };
             body += `<div class="grid gap-3 sm:grid-cols-2">${order.map(field).join('')}</div>`;
             footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${ui.button('Submit', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
-            const li = append(cardFrame(id, 'plug', title, sub, body, footer));
+            const li = show(footer);
             li.addEventListener('click', (e) => {
                 const b = e.target.closest('[data-el]');
                 if (!b || b.disabled) return;
@@ -1595,8 +1619,16 @@ views.chat = (() => {
                 let invalid = null;
                 for (const key of order) {
                     const p = props[key] || {};
-                    const raw = ui.value(li, `el:${id}:${key}`);
                     const box = li.querySelector(`[data-name="${CSS.escape(`el:${id}:${key}`)}"]`);
+                    if (picksOf(p)) {
+                        const picked = [...box.querySelectorAll('[aria-checked="true"]')].map((c) => c.dataset.value);
+                        const error = pickError(p, picked.length, required.has(key));
+                        ui.invalid(box, error);
+                        if (error) invalid ??= box.querySelector('button');
+                        else if (picked.length) content[key] = picked;
+                        continue;
+                    }
+                    const raw = ui.value(li, `el:${id}:${key}`);
                     let v = raw;
                     if (p.type === 'number' || p.type === 'integer') v = raw.trim() === '' ? undefined : Number(raw);
                     else if (p.type !== 'boolean' && raw === '') v = undefined;
@@ -1614,7 +1646,7 @@ views.chat = (() => {
             });
             return li;
         }
-        const li = append(cardFrame(id, 'plug', title, sub, body, footer));
+        const li = show(footer);
         li.addEventListener('click', (e) => {
             const b = e.target.closest('[data-el]');
             if (!b || b.disabled) return;
