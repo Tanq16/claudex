@@ -754,7 +754,7 @@ views.chat = (() => {
             <div class="flex max-w-5/6 min-w-0 flex-col items-end gap-2">${text ? '<div class="min-w-0 max-w-full rounded-3xl rounded-br-lg bg-surface0 px-4 py-2.5"><div class="markdown-body user-md"></div></div>' : ''}${thumbs(images, 'justify-end')}${docLinks(docs)}</div>
         </li>`);
         li.dataset.text = text;
-        if (text) md.render(li.querySelector('.user-md'), text, { breaks: true });
+        if (text) md.render(li.querySelector('.user-md'), text, { breaks: true, literal: true });
         scrollDown();
     };
 
@@ -1156,8 +1156,7 @@ views.chat = (() => {
         if (!body.trim()) return;
         closeGroup();
         const li = append(`<li class="rounded-2xl bg-surface0/50 px-4 py-3 ${rise()}"><article class="markdown-body chat-tile"></article></li>`);
-        const literal = ansi(body).split(/(```[\s\S]*?```|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : part.replace(/</g, '&lt;'))).join('');
-        md.render(li.querySelector('article'), literal, { breaks: true });
+        md.render(li.querySelector('article'), ansi(body), { breaks: true, literal: true });
         keepDown();
     };
 

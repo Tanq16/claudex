@@ -585,6 +585,10 @@ const md = {
                 checkbox({ checked }) {
                     return `<span role="checkbox" aria-checked="${checked}" aria-disabled="true" class="mr-2 inline-flex size-5 items-center justify-center rounded-lg align-top mt-[calc((1lh-1.25rem)/2)] ${checked ? 'bg-mauve text-crust' : 'bg-surface1'}">${checked ? '<i data-icon="check" class="size-3.5" stroke-width="3"></i>' : ''}</span>`;
                 },
+                html({ text, block }) {
+                    if (!this.options.literal) return text;
+                    return block ? `<p>${ui.esc(text.trim()).replace(/\n/g, '<br>')}</p>` : ui.esc(text);
+                },
                 heading({ tokens, depth }) {
                     const text = this.parser.parseInline(tokens);
                     return `<h${depth} id="${md.slug(text.replace(/<[^>]*>/g, ''))}">${text}</h${depth}>`;
@@ -620,6 +624,9 @@ const md = {
             wrap.dataset.table = '';
             table.replaceWith(wrap);
             wrap.appendChild(table);
+        });
+        container.querySelectorAll('a[href]').forEach((a) => {
+            if (/^(https?:)?\/\//i.test(a.getAttribute('href'))) Object.assign(a, { target: '_blank', rel: 'noopener' });
         });
         md.mermaid(container);
         ui.icons(container);

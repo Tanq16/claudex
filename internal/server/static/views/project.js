@@ -624,10 +624,6 @@
             if (/^([a-z]+:|\/)/i.test(src)) return;
             img.src = api.rawUrl(S.name, resolvePath(dirname(f.path), src));
         });
-        article.querySelectorAll('a[href^="http"]').forEach((a) => {
-            a.target = '_blank';
-            a.rel = 'noopener';
-        });
         article.querySelectorAll(':scope > *').forEach((n) => {
             n.dataset.column = '';
             n.classList.add('mx-auto', 'transition-[max-width]', 'duration-300', 'ease-out', column.cls());
@@ -954,7 +950,6 @@
         views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: turnEnded, onFileChange: treeSoon }, S.restore?.chat);
         renderPaneSwitch();
         const content = $('[data-p-content]');
-        content.addEventListener('click', markdownLinks);
         new ResizeObserver(() => {
             if (!S || !content.isConnected) return;
             renderOutline();
@@ -1053,6 +1048,7 @@
             if (files.length) upload(S.folder, files);
         });
         $('[data-p-tree-list]').addEventListener('keydown', treeKeys);
+        root.addEventListener('click', markdownLinks);
         root.addEventListener('ui-change', (e) => {
             if (e.detail.name === 'project-pane') switchPane(e.detail.value);
             if (e.detail.name !== 'project-mode') return;
@@ -1138,17 +1134,27 @@
         e.preventDefault();
     };
 
+    const linkTarget = (href, base) => {
+        let path = href.split('#')[0].replace(/(:\d+(-\d+)?)+$/, '');
+        try { path = decodeURIComponent(path); } catch {}
+        const root = `${project().dir.replace(/^~/, '')}/`;
+        const at = /^[~/]/.test(path) ? path.indexOf(root) : -1;
+        if (at >= 0) return resolvePath('', path.slice(at + root.length));
+        return resolvePath(path.startsWith('/') ? '' : base, path);
+    };
+
     const markdownLinks = async (e) => {
         const a = e.target.closest('.markdown-body a[href]');
         if (!a) return;
         const href = a.getAttribute('href');
-        if (/^[a-z]+:/i.test(href)) return;
+        if (/^([a-z]+:|\/\/)/i.test(href)) return;
         e.preventDefault();
         if (href.startsWith('#')) {
-            document.getElementById(href.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            a.closest('.markdown-body').querySelector(`[id="${CSS.escape(href.slice(1))}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             return;
         }
-        const target = resolvePath(dirname(S.selected), href.split('#')[0]);
+        const target = linkTarget(href, a.closest('[data-p-content]') ? dirname(S.selected) : '');
+        if (!target) return;
         const cur = S;
         const node = await findNode(target);
         if (S !== cur) return;
