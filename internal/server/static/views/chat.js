@@ -672,6 +672,8 @@ views.chat = (() => {
         if (!C.loaded || !C.pane.checkVisibility()) return;
         const s = C.scroller;
         const at = C.kept;
+        const back = at?.msg ? C.older.findIndex((li) => li.dataset.msg === at.msg) : 0;
+        if (at && back >= 0) attach(C.older.splice(back));
         const rows = [...C.log.children];
         const from = at?.msg ? rows.findIndex((li) => li.dataset.msg === at.msg) : 0;
         const li = at && from >= 0 ? rows[from + at.after] : null;
