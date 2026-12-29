@@ -121,8 +121,15 @@ const ui = {
         document.addEventListener('paste', (e) => { pasted = e.clipboardData?.getData('text/plain') || ''; }, true);
         document.addEventListener('paste', (e) => {
             if (e.defaultPrevented || !pasted || e.target.readOnly || !e.target.matches?.('textarea, input:not([type]), input[type=text], input[type=search], input[type=url], input[type=email], input[type=tel], input[type=password]')) return;
-            e.preventDefault();
-            document.execCommand('insertText', false, pasted);
+            const field = e.target;
+            const text = pasted;
+            const landed = new AbortController();
+            field.addEventListener('input', () => landed.abort(), { signal: landed.signal });
+            setTimeout(() => {
+                if (landed.signal.aborted) return;
+                landed.abort();
+                if (document.activeElement === field) document.execCommand('insertText', false, text);
+            });
         });
 
         document.addEventListener('pointerdown', (e) => {
