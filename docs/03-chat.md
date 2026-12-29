@@ -3,7 +3,7 @@
 The chat shows replies, tool calls, subagents, background commands, and workflows as they happen.
 
 - **Approvals:** cards answer tool permissions, questions, plans, and MCP prompts. A pending approval in a project that is not on screen raises a toast and marks the Dashboard link.
-- **Composer:** it switches the model, effort, and permission mode, and suggests slash commands. Esc stops the turn.
+- **Composer:** it switches the model, effort, and permission mode, and suggests slash commands. On a phone, one button opens all three. Esc stops the turn.
 - **Messages during a turn** queue until it ends. Each queued message can be removed or sent at once.
 - **Images:** pasted and dropped images reach the model inside the message, up to 32 MiB per message. Other files go in through the file tree's Upload button.
 - **Dictation:** the mic beside Send types for you. [Dictation](06-dictation.md) covers it.

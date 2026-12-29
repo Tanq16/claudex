@@ -53,7 +53,7 @@
       @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
       @keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
       @keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
-      @keyframes toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+      @keyframes toast-in { from { opacity: 0; transform: translateY(calc(var(--rise) * 12px)); } to { opacity: 1; transform: none; } }
       @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
       @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 

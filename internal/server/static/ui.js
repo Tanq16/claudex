@@ -1221,10 +1221,10 @@ const ui = {
             host.id = 'toasts';
             host.hidden = true;
             host.setAttribute('aria-label', 'Notifications');
-            host.className = 'group/toasts pointer-events-none fixed inset-x-3 bottom-3 z-[80] flex flex-col md:inset-x-auto md:right-5 md:bottom-5 md:w-[28rem] data-[open]:pointer-events-auto';
+            host.className = 'group/toasts pointer-events-none fixed inset-x-3 top-3 z-[80] flex flex-col-reverse [--rise:-1] md:inset-x-auto md:top-auto md:right-5 md:bottom-5 md:w-[28rem] md:flex-col md:[--rise:1] data-[open]:pointer-events-auto';
             host.innerHTML = `
-                <div data-toast-jobs class="mb-2 flex flex-col gap-2 empty:hidden"></div>
-                <header class="mb-2 hidden items-center gap-2 group-data-[many]/toasts:group-data-[open]/toasts:flex"><span data-toast-count class="rounded-full bg-surface0 px-3 py-1.5 text-xs font-medium text-subtext0 ring-1 ring-surface1"></span><span class="ml-auto">${ui.button('Clear all', { size: 'sm', attrs: 'data-toast-clear' })}</span></header>
+                <div data-toast-jobs class="mt-2 flex md:mt-0 md:mb-2 flex-col gap-2 empty:hidden"></div>
+                <header class="mt-2 hidden items-center gap-2 md:mt-0 md:mb-2 group-data-[many]/toasts:group-data-[open]/toasts:flex"><span data-toast-count class="rounded-full bg-surface0 px-3 py-1.5 text-xs font-medium text-subtext0 ring-1 ring-surface1"></span><span class="ml-auto">${ui.button('Clear all', { size: 'sm', attrs: 'data-toast-clear' })}</span></header>
                 <div class="relative">
                     <button type="button" data-toast-more class="pointer-events-auto absolute -top-2 -left-2 z-[100] hidden h-5 min-w-5 items-center justify-center rounded-full bg-surface1 px-1.5 font-mono text-[11px] text-text tabular-nums ring-2 ring-crust group-data-[many]/toasts:flex group-data-[open]/toasts:hidden! ${ui.cls.focus}"></button>
                     <ol data-toast-list data-scroll class="relative transition-[height] duration-200 group-data-[open]/toasts:pointer-events-auto group-data-[open]/toasts:-m-0.5 group-data-[open]/toasts:flex group-data-[open]/toasts:max-h-[min(70dvh,40rem)] group-data-[open]/toasts:flex-col group-data-[open]/toasts:gap-2 group-data-[open]/toasts:overflow-y-auto group-data-[open]/toasts:p-0.5"></ol>
@@ -1251,6 +1251,10 @@ const ui = {
             document.addEventListener('visibilitychange', () => T.resume());
         },
 
+        add(li) {
+            ui.toasts.list[ui.media.mobile() ? 'prepend' : 'append'](li);
+        },
+
         show() {
             const T = ui.toasts;
             T.host.hidden = !T.items.length && !T.jobs.children.length;
@@ -1275,7 +1279,7 @@ const ui = {
             T.host.toggleAttribute('data-open', on);
             T.layout();
             T.resume();
-            if (on) T.list.scrollTop = T.list.scrollHeight;
+            if (on) T.list.scrollTop = ui.media.mobile() ? 0 : T.list.scrollHeight;
             if (on && document.activeElement === T.host.querySelector('[data-toast-more]')) T.items[0].li.querySelector('button').focus();
         },
 
@@ -1293,7 +1297,7 @@ const ui = {
             const heights = T.open ? gone.map((t) => t.li.offsetHeight) : [];
             gone.forEach((t, i) => {
                 clearTimeout(t.timer);
-                Object.assign(t.li.style, { pointerEvents: 'none' }, T.open ? { height: `${heights[i]}px`, overflow: 'hidden' } : { opacity: '0', transform: 'translateY(12px)' });
+                Object.assign(t.li.style, { pointerEvents: 'none' }, T.open ? { height: `${heights[i]}px`, overflow: 'hidden' } : { opacity: '0', transform: 'translateY(calc(var(--rise) * 12px))' });
             });
             if (T.open) {
                 T.list.getBoundingClientRect();
@@ -1322,7 +1326,7 @@ const ui = {
                 Object.assign(t.li.style, T.open ? { position: '', inset: '', transform: '', opacity: '', height: '', zIndex: '' } : {
                     position: 'absolute',
                     inset: 'auto 0 0 0',
-                    transform: d ? `translateY(${-10 * d}px) scale(${1 - 0.05 * d})` : '',
+                    transform: d ? `translateY(calc(var(--rise) * ${-10 * d}px)) scale(${1 - 0.05 * d})` : '',
                     opacity: i > 2 ? '0' : '1',
                     height: i ? `${h}px` : '',
                     zIndex: String(n - i),
@@ -1344,7 +1348,7 @@ const ui = {
         const wait = timeout ?? k.timeout;
         const closable = !wait || kind === 'error';
         const li = document.createElement('li');
-        li.className = 'group/t pointer-events-auto origin-top transition-[transform,opacity,height,margin] duration-200 ease-out';
+        li.className = 'group/t pointer-events-auto origin-bottom md:origin-top transition-[transform,opacity,height,margin] duration-200 ease-out';
         li.innerHTML = `<div class="flex min-h-12 items-center gap-3 overflow-hidden rounded-2xl bg-surface0 p-2 text-sm text-text ${k.ring} [animation:toast-in_.18s_ease-out]">
             <span class="grid size-8 shrink-0 place-items-center rounded-xl transition-opacity group-data-[behind]/t:opacity-0 ${k.tile}"><i data-icon="${icon || k.icon}" class="size-4"></i></span>
             <span data-tip="${ui.esc(message)}" data-tip-truncate class="line-clamp-2 min-w-0 flex-1 transition-opacity group-data-[behind]/t:opacity-0">${ui.esc(message)}</span>
@@ -1371,7 +1375,7 @@ const ui = {
                 times.hidden = false;
                 T.items.splice(T.items.indexOf(entry), 1);
                 T.items.unshift(entry);
-                T.list.append(li);
+                T.add(li);
                 T.layout();
                 entry.wait();
             },
@@ -1385,7 +1389,7 @@ const ui = {
         });
         li.querySelector('[data-toast-close]').addEventListener('click', () => entry.close());
         T.items.unshift(entry);
-        T.list.append(li);
+        T.add(li);
         T.show();
         ui.icons(li);
         T.layout();
