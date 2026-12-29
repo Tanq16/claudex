@@ -247,6 +247,7 @@ views.chat = (() => {
             stick: kept == null,
             top: 0,
             upAt: 0,
+            glidedAt: 0,
             kept,
             ...transcript(),
         };
@@ -301,11 +302,12 @@ views.chat = (() => {
         });
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
-        const up = () => { C.upAt = performance.now(); };
-        C.scroller.addEventListener('wheel', (e) => { if (e.deltaY < 0) up(); }, { passive: true });
-        C.scroller.addEventListener('touchmove', up, { passive: true });
-        C.scroller.addEventListener('keydown', up);
-        pane.addEventListener('pointermove', (e) => { if (e.buttons) up(); });
+        let touchY = 0;
+        C.scroller.addEventListener('wheel', (e) => { if (e.deltaY < 0) scrolledUp(); }, { passive: true });
+        C.scroller.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+        C.scroller.addEventListener('touchmove', (e) => { if (e.touches[0].clientY > touchY) scrolledUp(); }, { passive: true });
+        C.scroller.addEventListener('keydown', (e) => { if (['ArrowUp', 'PageUp', 'Home', ' ', 'Tab'].includes(e.key)) C.upAt = performance.now(); });
+        pane.addEventListener('pointermove', (e) => { if (e.buttons) C.upAt = performance.now(); });
         C.resize = new ResizeObserver(() => {
             if (!C) return;
             fillOlder();
@@ -699,10 +701,19 @@ views.chat = (() => {
 
     const inLog = (li) => C.log.contains(li) || C.older.includes(li);
 
+    const scrolledUp = () => {
+        C.upAt = performance.now();
+        if (!C.stick || C.upAt - C.glidedAt > 100) return;
+        C.stick = false;
+        C.scroller.scrollTo({ top: C.scroller.scrollTop, behavior: 'instant' });
+        jump();
+    };
+
     const onScroll = () => {
         if (!C) return;
         const s = C.scroller;
         if (s.scrollTop < C.top && !atEnd() && performance.now() - Math.max(C.upAt, ui.keyedAt) < 1000) C.stick = false;
+        if (C.stick && s.scrollTop > C.top) C.glidedAt = performance.now();
         fillOlder();
         C.top = s.scrollTop;
         jump();
@@ -718,12 +729,15 @@ views.chat = (() => {
         const cur = C;
         cur.downFrame = requestAnimationFrame(() => {
             cur.downFrame = 0;
-            if (C === cur && C.stick) C.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' });
+            if (C !== cur || !C.stick) return;
+            if (!atEnd()) C.glidedAt = performance.now();
+            C.scroller.scrollTo({ top: C.scroller.scrollHeight, behavior: 'smooth' });
         });
     };
 
     const follow = () => {
         C.stick = true;
+        C.upAt = 0;
         C.unfolded.splice(0).forEach(fold);
         keepDown();
         jump();
