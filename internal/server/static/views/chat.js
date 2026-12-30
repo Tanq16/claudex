@@ -37,6 +37,7 @@ views.chat = (() => {
     const PARK_CAP = 7;
     const NOTE_MAX = 600;
     const HAS_IMAGE = /!\[|<(img|picture)\b/i;
+    const OPENED = '[aria-expanded="true"]:not([data-group-body].hidden *, [data-detail].hidden *)';
     const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
     const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
     const TASK_KINDS = {
@@ -759,7 +760,7 @@ views.chat = (() => {
     const follow = () => {
         C.stick = true;
         C.upAt = 0;
-        foldWaiting();
+        foldWaiting(() => false);
         keepDown();
         jump();
     };
@@ -777,14 +778,24 @@ views.chat = (() => {
     const closeGroup = () => {
         const g = C.group;
         C.group = null;
-        if (!g || g.querySelectorAll('[data-tool-row]').length < 3) return;
-        if (reading(g)) C.unfolded.push(() => fold(g));
+        if (g && g.querySelectorAll('[data-tool-row]').length >= 3) foldGroup(g);
+    };
+
+    const foldGroup = (g, waits = readingOrInUse) => {
+        if (waits([g], g)) C.unfolded.push((next) => foldGroup(g, next));
         else fold(g);
     };
 
     const reading = (li) => !C.replaying && !C.stick && li.getBoundingClientRect().top < C.scroller.getBoundingClientRect().bottom;
 
-    const foldWaiting = () => C.unfolded.splice(0).forEach((run) => run());
+    const inUse = (rows) => {
+        const picked = getSelection();
+        return rows.some((li) => li.querySelector(OPENED) || (!picked.isCollapsed && picked.containsNode(li, true)));
+    };
+
+    const readingOrInUse = (rows, first) => reading(first) || inUse(rows);
+
+    const foldWaiting = (waits = inUse) => C.unfolded.splice(0).forEach((run) => run(waits));
 
     const fold = (g) => {
         if (g._rows) return;
@@ -826,17 +837,18 @@ views.chat = (() => {
         return rows;
     };
 
-    const foldTurn = (li, now = false) => {
+    const foldTurn = (li, waits = readingOrInUse) => {
         if (!li || (li.parentNode !== C.log && !C.older.includes(li))) return;
         const rows = turnAround(li);
         const lastStep = rows.findLast((n) => n.hasAttribute('data-step'));
         if (!lastStep) return;
-        if (!now && reading(rows[0])) return C.unfolded.push(() => foldTurn(li, true));
         const reply = rows.findLast((n) => n.dataset.msg !== undefined);
         const notes = new Set(rows.slice(0, rows.indexOf(lastStep)).filter((n) => n.dataset.msg !== undefined && n !== reply && n.dataset.text.length <= NOTE_MAX && !HAS_IMAGE.test(n.dataset.text)));
-        rows.filter((n) => n.hasAttribute('data-live-task')).forEach((n) => C.unfinished.add(n));
         const folds = (n) => notes.has(n) || foldable(n);
-        runsOf(rows, folds).filter((run) => folds(run[0]) && !run.every((n) => n.matches('[data-fold], [data-lone]'))).forEach(foldRun);
+        const runs = runsOf(rows, folds).filter((run) => folds(run[0]) && !run.every((n) => n.matches('[data-fold], [data-lone]')));
+        if (waits(runs.flat(), rows[0])) return C.unfolded.push((next) => foldTurn(li, next));
+        rows.filter((n) => n.hasAttribute('data-live-task')).forEach((n) => C.unfinished.add(n));
+        runs.forEach(foldRun);
     };
 
     const foldWithWork = (li) => {
