@@ -224,6 +224,7 @@ func (s *Server) Setup() error {
 	s.route("GET /api/projects/{name}/git", auth.Account, s.api(s.handleGit))
 	s.route("GET /api/projects/{name}/file", auth.Account, s.handleFile)
 	s.route("GET /api/projects/{name}/raw", auth.Account, s.handleRaw)
+	s.route("GET /api/projects/{name}/page", auth.Account, s.handlePage)
 	s.route("POST /api/projects/{name}/files", auth.Account, s.api(s.handleCreateFile))
 	s.route("POST /api/projects/{name}/upload", auth.Account, s.api(s.handleUpload))
 

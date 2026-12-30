@@ -33,6 +33,7 @@ The page holds the chat, the project's files, and the session's controls.
 
 - **Files:** browse and render them, create new ones, and upload up to 1 GiB at a time.
 - **Previews:** PDFs and images open full screen. Video and audio play in the page when the browser supports the format.
+- **HTML pages:** an HTML file in the project's `.agents/artifacts/` opens as a working page, with a full-screen button and a Source view for files up to 2 MB. The page cannot reach ClaudeX, other files, or the network, so its styles, scripts, and images have to be inside the file. HTML files anywhere else open as code.
 - **Tables:** CSV and TSV files up to 10 MB show as a table. Files up to 2 MB also have a Source view.
 - **Deleted files:** a file that `git status` reports as deleted shows in red with any missing parent folders, and does not open.
 - **Shell commands** run in the project directory.

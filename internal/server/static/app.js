@@ -268,6 +268,10 @@ const viewer = {
         el.innerHTML = html;
         ui.layer().appendChild(el);
         ui.icons(el);
+        return viewer.enter(el, () => el.remove(), onClose);
+    },
+
+    enter(el, leave, onClose) {
         const entry = {
             el,
             dismissible: true,
@@ -275,13 +279,19 @@ const viewer = {
                 if (viewer.current !== entry) return;
                 viewer.current = null;
                 ui.tooltip.hide();
-                el.remove();
+                leave();
                 ui.modal.drop(entry, onClose);
             },
         };
         ui.modal.push(entry);
         viewer.current = entry;
         return entry;
+    },
+
+    expand(el, onClose) {
+        viewer.current?.close();
+        el.dataset.full = '';
+        return viewer.enter(el, () => { delete el.dataset.full; }, onClose);
     },
 
     image(src, title, close, ground = 'dark bg-crust') {
