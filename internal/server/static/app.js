@@ -278,8 +278,8 @@ const viewer = {
         return entry;
     },
 
-    image(src, title, close) {
-        return viewer.open(`<img src="${ui.esc(src)}" alt="${ui.esc(title)}" class="max-h-full max-w-full object-contain">${viewer.bar(title, '', close)}`, { ground: 'dark bg-crust', cls: 'flex items-center justify-center' });
+    image(src, title, close, ground = 'dark bg-crust') {
+        return viewer.open(`<img src="${ui.esc(src)}" alt="${ui.esc(title)}" class="max-h-full max-w-full object-contain">${viewer.bar(title, '', close)}`, { ground, cls: 'flex items-center justify-center' });
     },
 };
 
@@ -647,7 +647,10 @@ const md = {
 
     async render(container, source, opts) {
         await md.ready();
-        container.innerHTML = DOMPurify.sanitize(marked.parse(source, opts), { ALLOW_DATA_ATTR: false, ADD_ATTR: ['data-scroll', 'data-scroll-cue', 'data-icon'], FORBID_TAGS: ['form', 'style'] });
+        const doc = DOMPurify.sanitize(marked.parse(source, opts), { ALLOW_DATA_ATTR: false, ADD_ATTR: ['data-scroll', 'data-scroll-cue', 'data-icon'], FORBID_TAGS: ['form', 'style'], RETURN_DOM_FRAGMENT: true });
+        md.images(doc, opts);
+        md.pictures(doc);
+        container.replaceChildren(doc);
         const copy = `<span class="absolute top-2 right-2 ${ui.cls.reveal}">${ui.iconButton('copy', { tip: 'Copy', size: 'sm', variant: 'secondary', attrs: 'data-action="md-copy"' })}</span>`;
         container.querySelectorAll('.group > pre > code[class*="language-"]').forEach((code) => {
             const language = code.className.split('language-')[1];
@@ -671,6 +674,31 @@ const md = {
         });
         md.mermaid(container);
         ui.icons(container);
+    },
+
+    images(root, { file, version } = {}) {
+        const url = (src) => views.project.imageUrl(src, file, version);
+        root.querySelectorAll('img').forEach((n) => {
+            if (n.hasAttribute('src')) n.src = url(n.getAttribute('src'));
+            if (file) return;
+            n.loading = 'lazy';
+            if (n.closest('a')) return;
+            const opens = { role: 'button', tabindex: '0', 'data-action': 'chat-image', 'data-tip': 'Full screen' };
+            for (const [name, value] of Object.entries(opens)) n.setAttribute(name, value);
+            n.classList.add(...ui.cls.focus.split(' '));
+            n.addEventListener('error', () => Object.keys(opens).forEach((name) => n.removeAttribute(name)), { once: true });
+        });
+        root.querySelectorAll('img[srcset], source[srcset]').forEach((n) => {
+            n.srcset = n.srcset.replace(/([^\s,]\S*[^\s,]|[^\s,])([^,]*)/g, (_, src, size) => url(src) + size);
+        });
+    },
+
+    pictures(root) {
+        const theme = ui.theme.light() ? 'light' : 'dark';
+        root.querySelectorAll('source[data-media], source[media*="prefers-color-scheme" i]').forEach((n) => {
+            n.dataset.media ??= n.media;
+            n.media = n.dataset.media.replace(/\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)/gi, (_, want) => (want.toLowerCase() === theme ? '(min-width: 0)' : '(max-width: 0)'));
+        });
     },
 
     mermaid(container) {
@@ -747,7 +775,10 @@ const md = {
 };
 ui.on('md-copy', (b) => ui.copy(b.closest('.group').querySelector('code').textContent, b));
 ui.on('md-retry', (b) => md.mermaid(b.closest('.markdown-body')));
-window.addEventListener('themechange', () => md.mermaid(document.body));
+window.addEventListener('themechange', () => {
+    md.pictures(document.body);
+    md.mermaid(document.body);
+});
 
 const mermaidConfig = () => {
     const css = getComputedStyle(document.documentElement);

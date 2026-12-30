@@ -35,6 +35,9 @@ views.chat = (() => {
     const CATCH_UP_MAX = 300;
     const OLDER_BATCH = 20;
     const PARK_CAP = 7;
+    const NOTE_MAX = 600;
+    const HAS_IMAGE = /!\[|<(img|picture)\b/i;
+    const OPENED = '[aria-expanded="true"]:not([data-group-body].hidden *, [data-detail].hidden *)';
     const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
     const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
     const TASK_KINDS = {
@@ -160,6 +163,7 @@ views.chat = (() => {
         approvals: new Map(),
         group: null,
         unfolded: [],
+        unfinished: new Set(),
         older: [],
         turn: { start: 0, tools: 0, interrupted: null },
         turnState: '',
@@ -591,6 +595,7 @@ views.chat = (() => {
         for (const t of C.tasks.values()) if (t.card) bgDone(t.card, 'stopped');
         for (const a of C.agents.values()) if (!a.done) agentDone(a, { status: 'completed' });
         endRows(ended);
+        foldFinished();
     };
 
     const endRows = (icon) => {
@@ -664,22 +669,31 @@ views.chat = (() => {
         const row = rows.findIndex((li) => li.isConnected && li.getBoundingClientRect().bottom > edge);
         if (row < 0) return null;
         const msg = rows.slice(0, row + 1).findLast((li) => li.dataset.msg)?.dataset.msg;
-        const after = msg ? row - rows.findIndex((li) => li.dataset.msg === msg) : row;
-        return { msg, after, by: edge - rows[row].getBoundingClientRect().top };
+        const runs = runsOf(rows);
+        const run = runs.findIndex((r) => r.includes(rows[row]));
+        const after = msg ? run - runs.findIndex(([li]) => li.dataset.msg === msg) : run;
+        return { msg, after, step: runs[run].indexOf(rows[row]), by: edge - rows[row].getBoundingClientRect().top };
+    };
+
+    const rowAt = (at) => {
+        const rows = [...C.log.children];
+        const start = at.msg ? rows.find((li) => holds(li, at.msg)) : rows[0];
+        if (!start || start.hasAttribute('data-fold')) return start;
+        const runs = runsOf(rows);
+        const run = runs[runs.findIndex((r) => r.includes(start)) + at.after];
+        return run?.[Math.min(at.step, run.length - 1)];
     };
 
     const land = () => {
         if (!C.loaded || !C.pane.checkVisibility()) return;
         const s = C.scroller;
         const at = C.kept;
-        const back = at?.msg ? C.older.findIndex((li) => li.dataset.msg === at.msg) : 0;
+        const back = at?.msg ? C.older.findIndex((li) => holds(li, at.msg)) : 0;
         if (at && back >= 0) attach(C.older.splice(back));
-        const rows = [...C.log.children];
-        const from = at?.msg ? rows.findIndex((li) => li.dataset.msg === at.msg) : 0;
-        const li = at && from >= 0 ? rows[from + at.after] : null;
+        const li = at && rowAt(at);
         if (li) s.scrollTop += li.getBoundingClientRect().top - s.getBoundingClientRect().top + Math.min(at.by, li.offsetHeight);
         else {
-            C.unfolded.splice(0).forEach(fold);
+            foldWaiting();
             s.scrollTop = s.scrollHeight;
         }
         C.stick = !li;
@@ -688,9 +702,14 @@ views.chat = (() => {
         jump();
     };
 
+    const refresh = (li) => {
+        md.pictures(li);
+        md.mermaid(li);
+    };
+
     const attach = (rows) => {
         C.log.prepend(...rows);
-        rows.forEach((li) => md.mermaid(li));
+        rows.forEach(refresh);
     };
 
     const fillOlder = () => {
@@ -716,6 +735,7 @@ views.chat = (() => {
         const s = C.scroller;
         if (s.scrollTop < C.top && !atEnd() && performance.now() - Math.max(C.upAt, ui.keyedAt) < 1000) C.stick = false;
         if (C.stick && s.scrollTop > C.top) C.glidedAt = performance.now();
+        if (atEnd() && !C.snap?.turn) foldWaiting();
         fillOlder();
         C.top = s.scrollTop;
         jump();
@@ -740,7 +760,7 @@ views.chat = (() => {
     const follow = () => {
         C.stick = true;
         C.upAt = 0;
-        C.unfolded.splice(0).forEach(fold);
+        foldWaiting(() => false);
         keepDown();
         jump();
     };
@@ -758,20 +778,127 @@ views.chat = (() => {
     const closeGroup = () => {
         const g = C.group;
         C.group = null;
-        if (!g || g.querySelectorAll('[data-tool-row]').length < 3) return;
-        if (!C.replaying && !C.stick && g.getBoundingClientRect().top < C.scroller.getBoundingClientRect().bottom) C.unfolded.push(g);
+        if (g && g.querySelectorAll('[data-tool-row]').length >= 3) foldGroup(g);
+    };
+
+    const foldGroup = (g, waits = readingOrInUse) => {
+        if (waits([g], g)) C.unfolded.push((next) => foldGroup(g, next));
         else fold(g);
     };
 
+    const reading = (li) => !C.replaying && !C.stick && li.getBoundingClientRect().top < C.scroller.getBoundingClientRect().bottom;
+
+    const inUse = (rows) => {
+        const picked = getSelection();
+        return rows.some((li) => li.querySelector(OPENED) || (!picked.isCollapsed && picked.containsNode(li, true)));
+    };
+
+    const readingOrInUse = (rows, first) => reading(first) || inUse(rows);
+
+    const foldWaiting = (waits = inUse) => C.unfolded.splice(0).forEach((run) => run(waits));
+
     const fold = (g) => {
+        if (g._rows) return;
         const head = g.querySelector('[data-group-head]');
         head.classList.remove('hidden');
         head.classList.add('flex');
+        head.setAttribute('aria-expanded', 'false');
         head.querySelector('[data-group-count]').textContent = fmt.plural(g.querySelectorAll('[data-tool-row]').length, 'tool call');
         const body = g.querySelector('[data-group-body]');
         body.classList.add('hidden');
         g._rows = document.createDocumentFragment();
         g._rows.append(...body.children);
+    };
+
+    const foldable = (li) => li.matches('[data-step]:not([data-live-task])');
+    const holds = (li, msg) => li.dataset.msg === msg || (li.hasAttribute('data-fold') && contentsOf(li).some((n) => n.dataset.msg === msg));
+    const contentsOf = (li) => [...(li._rows || li.querySelector('[data-group-body]')).children];
+
+    const runsOf = (rows, joins = (li) => li.hasAttribute('data-step')) => {
+        const runs = [];
+        rows.forEach((li, i) => {
+            if (i && joins(li) && joins(rows[i - 1])) runs.at(-1).push(li);
+            else runs.push([li]);
+        });
+        return runs;
+    };
+
+    const beside = (li, by) => {
+        const i = C.older.indexOf(li);
+        if (i >= 0) return C.older[i + by] || (by > 0 ? C.log.firstElementChild : null);
+        return by > 0 ? li.nextElementSibling : li.previousElementSibling || C.older.at(-1);
+    };
+
+    const turnAround = (li) => {
+        const inside = (n) => n && !n.matches('[data-user], [data-footer]');
+        const rows = [];
+        for (let n = li; inside(n); n = beside(n, -1)) rows.unshift(n);
+        if (rows.length) for (let n = beside(li, 1); inside(n); n = beside(n, 1)) rows.push(n);
+        return rows;
+    };
+
+    const foldTurn = (li, waits = readingOrInUse) => {
+        if (!li || (li.parentNode !== C.log && !C.older.includes(li))) return;
+        const rows = turnAround(li);
+        const lastStep = rows.findLast((n) => n.hasAttribute('data-step'));
+        if (!lastStep) return;
+        const reply = rows.findLast((n) => n.dataset.msg !== undefined);
+        const notes = new Set(rows.slice(0, rows.indexOf(lastStep)).filter((n) => n.dataset.msg !== undefined && n !== reply && n.dataset.text.length <= NOTE_MAX && !HAS_IMAGE.test(n.dataset.text)));
+        const folds = (n) => notes.has(n) || foldable(n);
+        const runs = runsOf(rows, folds).filter((run) => folds(run[0]) && !run.every((n) => n.matches('[data-fold], [data-lone]')));
+        if (waits(runs.flat(), rows[0])) return C.unfolded.push((next) => foldTurn(li, next));
+        rows.filter((n) => n.hasAttribute('data-live-task')).forEach((n) => C.unfinished.add(n));
+        runs.forEach(foldRun);
+    };
+
+    const foldWithWork = (li) => {
+        if (turnAround(li).some((n) => n.hasAttribute('data-step'))) li.dataset.step = '';
+    };
+
+    const foldFinished = () => {
+        for (const li of C.unfinished) {
+            if (li.hasAttribute('data-live-task')) continue;
+            C.unfinished.delete(li);
+            foldTurn(li);
+        }
+    };
+
+    const endTurn = () => {
+        closeGroup();
+        foldFinished();
+        foldTurn(C.log.lastElementChild);
+    };
+
+    const summaryOf = (rows) => {
+        const count = ([sel, icon, word]) => [rows.reduce((n, li) => n + li.matches(sel) + (li._rows || li).querySelectorAll(sel).length, 0), icon, word];
+        const work = [['[data-tool-row]:not([data-nested] > *)', 'wrench', 'tool call'], ['[data-agent]', 'bot', 'subagent'], ['[data-workflow]', 'workflow', 'workflow']];
+        const rest = [['[data-bg]', 'terminal', 'background command'], ['[data-thought]', 'brain', 'thought']];
+        const parts = [work, rest].map((list) => list.map(count).filter(([n]) => n)).find((list) => list.length);
+        return parts && { icon: parts[0][1], label: parts.map(([n, , word]) => fmt.plural(n, word)).join(' · ') };
+    };
+
+    const foldRun = (run) => {
+        const rows = run.flatMap((li) => (li.hasAttribute('data-fold') ? contentsOf(li) : [li]));
+        const summary = summaryOf(rows);
+        if (!summary) return;
+        if (rows.length === 1 && rows[0].matches('[data-thought], [data-tools]')) {
+            rows[0].dataset.lone = '';
+            if (rows[0].hasAttribute('data-tools')) fold(rows[0]);
+            return;
+        }
+        const tpl = document.createElement('template');
+        tpl.innerHTML = `<li data-step data-fold><button type="button" data-action="chat-group" aria-expanded="false" class="group mx-auto flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-icon="${summary.icon}" class="size-3.5 shrink-0"></i><span class="min-w-0 truncate">${summary.label}</span><i data-icon="chevron-right" class="size-3.5 shrink-0 transition-transform group-aria-expanded:rotate-90"></i></button><ul data-group-body class="hidden flex flex-col gap-4 pt-4"></ul></li>`;
+        const li = tpl.content.firstElementChild;
+        ui.icons(li);
+        const at = C.older.indexOf(run[0]);
+        if (at >= 0) C.older.splice(at, 0, li);
+        else run[0].before(li);
+        C.older = C.older.filter((n) => !run.includes(n));
+        run.forEach((n) => n.remove());
+        rows.forEach((n) => delete n.dataset.lone);
+        li._rows = document.createDocumentFragment();
+        li._rows.append(...rows);
+        resolveCursor();
     };
 
     const notice = (icon, text, tone = 'overlay1') => {
@@ -787,7 +914,7 @@ views.chat = (() => {
     const docLinks = (urls) => (urls.length ? `<div class="flex flex-wrap justify-end gap-2">${urls.map((u) => ui.button('PDF', { icon: 'file-text', size: 'sm', action: 'chat-doc', attrs: `data-href="${ui.esc(u)}"` })).join('')}</div>` : '');
 
     const userBubble = (text, images = [], docs = []) => {
-        closeGroup();
+        endTurn();
         C.turn.interrupted = null;
         C.turn.tools = 0;
         const li = append(`<li data-user class="group flex items-end justify-end gap-1 ${rise()}">
@@ -815,7 +942,9 @@ views.chat = (() => {
         if (kind === 'hidden') return;
         if (kind === 'notification') {
             const summary = t.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.trim();
-            return notice('bell', summary || 'A background task finished');
+            const li = notice('bell', summary || 'A background task finished');
+            if (t.includes('<status>completed</status>')) foldWithWork(li);
+            return;
         }
         if (kind === 'interrupt') return interrupted();
         if (m.isCompactSummary) return notice('shrink', 'Conversation compacted');
@@ -824,6 +953,7 @@ views.chat = (() => {
 
     const interrupted = () => {
         endRows('<i data-icon="circle-x" class="size-3.5 text-red"></i>');
+        endTurn();
         C.turn.interrupted = notice('octagon-x', 'Interrupted', 'red');
     };
 
@@ -861,8 +991,8 @@ views.chat = (() => {
         const secs = ((m.thinking_duration_ms || 0) / 1000).toFixed(1);
         const has = block.thinking?.trim();
         const label = m.thinking_duration_ms ? `Thought for ${secs}s` : 'Thought';
-        append(`<li class="${rise()}">
-            <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors enabled:hover:text-text ${ui.cls.focus}">
+        append(`<li data-step data-thought class="${rise()}">
+            <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group in-data-lone:mx-auto flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors enabled:hover:text-text ${ui.cls.focus}">
                 <i data-icon="brain" class="size-3.5"></i>${label}${has ? '<i data-icon="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i>' : ''}
             </button>
             ${has ? `<p data-detail class="mt-1 hidden border-l-2 border-surface0 pl-4 text-sm leading-relaxed whitespace-pre-wrap text-overlay1 italic">${ui.esc(block.thinking)}</p>` : ''}
@@ -879,11 +1009,11 @@ views.chat = (() => {
         const last = C.log.lastElementChild;
         if (id && last?.dataset.msg === id && last.dataset.text !== undefined) {
             last.dataset.text += `\n\n${block.text}`;
-            md.render(last.querySelector('article'), last.dataset.text);
+            md.render(last.querySelector('article'), last.dataset.text, { version: id });
         } else {
             const li = append(`<li data-msg="${ui.esc(id)}" class="${rise()}"><article class="markdown-body chat-reply"></article></li>`);
             li.dataset.text = block.text;
-            md.render(li.querySelector('article'), block.text);
+            md.render(li.querySelector('article'), block.text, { version: id });
         }
         keepDown();
     };
@@ -894,8 +1024,8 @@ views.chat = (() => {
         if (block.name === 'Workflow') return workflowStart(m, block);
         if (HIDDEN.has(block.name)) return;
         if (!C.group) {
-            C.group = append(`<li class="${rise()}">
-                <button type="button" data-group-head data-action="chat-group" class="group mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-icon="wrench" class="size-3.5"></i><span data-group-count></span><i data-icon="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
+            C.group = append(`<li data-step data-tools class="${rise()}">
+                <button type="button" data-group-head data-action="chat-group" class="group in-data-lone:mx-auto mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-icon="wrench" class="size-3.5"></i><span data-group-count></span><i data-icon="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
                 <ul data-group-body class="flex flex-col"></ul>
             </li>`);
         }
@@ -979,7 +1109,10 @@ views.chat = (() => {
         }
         const images = imageUrls(c.content);
         if (!images.length && r.file?.url) images.push(r.file.url);
-        if (images.length) el.insertAdjacentHTML('beforeend', thumbs(images, 'pt-1 pb-2 pl-8'));
+        if (images.length) {
+            meta.insertAdjacentHTML('beforeend', `<span>${fmt.plural(images.length, 'image')}</span>`);
+            detail.insertAdjacentHTML('beforeend', thumbs(images, detail.innerHTML ? 'mt-2' : ''));
+        }
         if (!detail.innerHTML) el.querySelector('button').removeAttribute('data-action');
         ui.icons(el);
         if (!m.parent_tool_use_id) C.activity = waiting();
@@ -999,7 +1132,7 @@ views.chat = (() => {
         let group = C.groups.get(id);
         if (!group || !inLog(group)) {
             closeGroup();
-            group = append(`<li class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-2">
+            group = append(`<li data-step class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-2">
                 <header class="flex items-center gap-2 px-2 pt-1 pb-2 text-xs text-overlay1"><i data-icon="bot" class="size-3.5"></i><span data-agent-count></span></header>
                 <ul data-agents class="flex flex-col gap-1"></ul>
             </section></li>`);
@@ -1019,7 +1152,7 @@ views.chat = (() => {
         </li>`);
         const el = list.lastElementChild;
         ui.icons(el);
-        C.agents.set(block.id, { el, group, tone, done: false });
+        C.agents.set(block.id, { id: block.id, el, group, tone, done: false });
         group.querySelector('[data-agent-count]').textContent = fmt.plural(list.children.length, 'agent');
         group.setAttribute('data-live-task', '');
         C.activity = waiting();
@@ -1069,7 +1202,7 @@ views.chat = (() => {
         const first = String(summary || '').trim();
         if (first) {
             a.el.querySelector('[data-activity]').textContent = first.split('\n')[0];
-            md.render(a.el.querySelector('[data-summary]'), first);
+            md.render(a.el.querySelector('[data-summary]'), first, { version: a.id });
         } else if (status === 'completed') {
             a.el.querySelector('[data-activity]').textContent = 'Done';
         }
@@ -1084,7 +1217,7 @@ views.chat = (() => {
     const workflowStart = (m, block) => {
         closeGroup();
         const start = ts(m) || Date.now();
-        const li = append(`<li data-workflow="${ui.esc(block.id)}" data-live-task class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-3">
+        const li = append(`<li data-step data-workflow="${ui.esc(block.id)}" data-live-task class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-3">
             <header class="flex items-center gap-3 px-1">
                 ${ui.tile('workflow', 'lavender', 'sm')}
                 <span class="min-w-0 flex-1"><span data-wf-title data-tip="${ui.esc(workflowTitle(block.input?.script))}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-text">${ui.esc(workflowTitle(block.input?.script))}</span><span data-wf-sub class="block truncate font-mono text-xs text-overlay1">Starting</span></span>
@@ -1146,7 +1279,7 @@ views.chat = (() => {
     const bgStart = (m) => {
         closeGroup();
         const command = C.rows.get(m.tool_use_id)?.block.input?.command || '';
-        const li = append(`<li data-bg="${ui.esc(m.task_id)}" data-live-task class="${rise()}"><section class="rounded-2xl bg-surface0/50 p-3">
+        const li = append(`<li data-step data-bg="${ui.esc(m.task_id)}" data-live-task class="${rise()}"><section class="rounded-2xl bg-surface0/50 p-3">
             <header class="flex items-center gap-3">
                 ${ui.tile('terminal', 'green', 'sm')}
                 <span class="min-w-0 flex-1"><span data-tip="${ui.esc(m.description || 'Background command')}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-truncate class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
@@ -1236,7 +1369,7 @@ views.chat = (() => {
     };
 
     const result = (m) => {
-        closeGroup();
+        endTurn();
         const { interrupted, tools } = C.turn;
         C.turn.interrupted = null;
         C.turn.tools = 0;
@@ -1315,7 +1448,9 @@ views.chat = (() => {
             if (wf) workflowDone(wf, m);
             if (t?.card) {
                 bgDone(t.card, m.status);
-                notice(m.status === 'completed' ? 'circle-check' : 'circle-stop', `${t.description} ${m.status === 'killed' ? 'stopped' : m.status}`, m.status === 'completed' ? 'overlay1' : 'peach');
+                const done = m.status === 'completed';
+                const li = notice(done ? 'circle-check' : 'circle-stop', `${t.description} ${m.status === 'killed' ? 'stopped' : m.status}`, done ? 'overlay1' : 'peach');
+                if (done) foldWithWork(li);
             }
             renderStatus();
         },
@@ -2023,24 +2158,38 @@ views.chat = (() => {
         const rows = [...C.older, ...C.log.children];
         ui.copy(replyText(rows.slice(0, rows.indexOf(b.closest('li')))), b);
     });
+    const stayAt = (b) => {
+        if (!C || !b.closest('[data-fold], [data-lone]') || atEnd()) return;
+        C.stick = false;
+        jump();
+    };
     ui.on('chat-detail', (b) => {
         const d = b.parentElement.querySelector(':scope > [data-detail]');
         if (!d) return;
         const open = d.classList.toggle('hidden') === false;
         b.setAttribute('aria-expanded', String(open));
+        if (open) stayAt(b);
     });
     ui.on('chat-group', (b) => {
         const g = b.parentElement;
         const body = g.querySelector('[data-group-body]');
         if (g._rows) {
+            const rows = [...g._rows.children];
             body.append(g._rows);
             g._rows = null;
+            rows.forEach(refresh);
         }
         const open = body.classList.toggle('hidden') === false;
         b.setAttribute('aria-expanded', String(open));
+        if (open) stayAt(b);
     });
 
-    ui.on('chat-image', (b) => viewer.image(b.dataset.src, 'Image', 'chat-image-close'));
+    ui.on('chat-image', (b) => viewer.image(b.currentSrc || b.dataset.src, b.alt || 'Image', 'chat-image-close', b.closest('picture') ? 'bg-crust' : undefined));
+    document.addEventListener('keydown', (e) => {
+        if (!['Enter', ' '].includes(e.key) || !e.target.matches?.('img[data-action="chat-image"]')) return;
+        e.preventDefault();
+        e.target.click();
+    });
     ui.on('chat-image-close', () => viewer.current?.close());
     ui.on('chat-doc', (b) => {
         const url = URL.parse(b.dataset.href, location.href);

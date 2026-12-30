@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const answerWithin = 5 * time.Minute
+const answerWithin = 3 * time.Minute
 
 type toolRequest struct {
 	Subtype    string         `json:"subtype"`
