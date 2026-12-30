@@ -635,14 +635,8 @@
                 </div>
             </div>`;
         const article = content.querySelector('[data-p-markdown]');
-        await md.render(article, f.content);
+        await md.render(article, f.content, { file: f.path });
         if (!current()) return false;
-        article.querySelectorAll('img[src]').forEach((img) => {
-            const src = img.getAttribute('src');
-            if (/^([a-z]+:|\/\/)/i.test(src)) return;
-            const path = linkTarget(src, dirname(f.path));
-            if (path) img.src = api.rawUrl(S.name, path);
-        });
         article.querySelectorAll(':scope > *').forEach((n) => {
             n.dataset.column = '';
             n.classList.add('mx-auto', 'transition-[max-width]', 'duration-300', 'ease-out', column.cls());
@@ -1188,6 +1182,12 @@
         return inProject(path) ?? resolvePath(path.startsWith('/') ? '' : base, path);
     };
 
+    const imageUrl = (src, file = '', version = '') => {
+        if (/^([a-z]+:|\/\/|\/api\/projects\/[^/]+\/raw\?)/i.test(src) || !S || !project()) return src;
+        const path = linkTarget(src, dirname(file));
+        return path ? `${api.rawUrl(S.name, path)}${version ? `&v=${encodeURIComponent(version)}` : ''}` : src;
+    };
+
     const markdownLinks = async (e) => {
         const a = e.target.closest('.markdown-body a[href]');
         if (!a) return;
@@ -1684,6 +1684,8 @@
     };
 
     views.project = {
+        imageUrl,
+
         compose() {
             if (!S) return;
             if (S.pane !== 'chat') showPane('chat');

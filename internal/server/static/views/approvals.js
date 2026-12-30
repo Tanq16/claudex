@@ -91,7 +91,7 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
             ${always ? ui.button(always.label.replace(/^Allow/, 'Approve'), { size: 'sm', attrs: 'data-plan="always"' }) : ''}
             ${ui.button('Approve', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-plan="approve" data-focus' })}`;
         const li = append(cardFrame(m.request_id, 'list-checks', 'Approve the plan?', '', body, footer));
-        md.render(li.querySelector('article'), String(input.plan || ''));
+        md.render(li.querySelector('article'), String(input.plan || ''), { version: m.request_id });
         li.addEventListener('click', (e) => {
             const b = e.target.closest('[data-plan]');
             if (!b || b.disabled) return;

@@ -690,7 +690,10 @@ views.chat = (() => {
 
     const attach = (rows) => {
         C.log.prepend(...rows);
-        rows.forEach((li) => md.mermaid(li));
+        rows.forEach((li) => {
+            md.pictures(li);
+            md.mermaid(li);
+        });
     };
 
     const fillOlder = () => {
@@ -879,11 +882,11 @@ views.chat = (() => {
         const last = C.log.lastElementChild;
         if (id && last?.dataset.msg === id && last.dataset.text !== undefined) {
             last.dataset.text += `\n\n${block.text}`;
-            md.render(last.querySelector('article'), last.dataset.text);
+            md.render(last.querySelector('article'), last.dataset.text, { version: id });
         } else {
             const li = append(`<li data-msg="${ui.esc(id)}" class="${rise()}"><article class="markdown-body chat-reply"></article></li>`);
             li.dataset.text = block.text;
-            md.render(li.querySelector('article'), block.text);
+            md.render(li.querySelector('article'), block.text, { version: id });
         }
         keepDown();
     };
@@ -979,7 +982,10 @@ views.chat = (() => {
         }
         const images = imageUrls(c.content);
         if (!images.length && r.file?.url) images.push(r.file.url);
-        if (images.length) el.insertAdjacentHTML('beforeend', thumbs(images, 'pt-1 pb-2 pl-8'));
+        if (images.length) {
+            meta.insertAdjacentHTML('beforeend', `<span>${fmt.plural(images.length, 'image')}</span>`);
+            detail.insertAdjacentHTML('beforeend', thumbs(images, detail.innerHTML ? 'mt-2' : ''));
+        }
         if (!detail.innerHTML) el.querySelector('button').removeAttribute('data-action');
         ui.icons(el);
         if (!m.parent_tool_use_id) C.activity = waiting();
@@ -1019,7 +1025,7 @@ views.chat = (() => {
         </li>`);
         const el = list.lastElementChild;
         ui.icons(el);
-        C.agents.set(block.id, { el, group, tone, done: false });
+        C.agents.set(block.id, { id: block.id, el, group, tone, done: false });
         group.querySelector('[data-agent-count]').textContent = fmt.plural(list.children.length, 'agent');
         group.setAttribute('data-live-task', '');
         C.activity = waiting();
@@ -1069,7 +1075,7 @@ views.chat = (() => {
         const first = String(summary || '').trim();
         if (first) {
             a.el.querySelector('[data-activity]').textContent = first.split('\n')[0];
-            md.render(a.el.querySelector('[data-summary]'), first);
+            md.render(a.el.querySelector('[data-summary]'), first, { version: a.id });
         } else if (status === 'completed') {
             a.el.querySelector('[data-activity]').textContent = 'Done';
         }
@@ -2040,7 +2046,12 @@ views.chat = (() => {
         b.setAttribute('aria-expanded', String(open));
     });
 
-    ui.on('chat-image', (b) => viewer.image(b.dataset.src, 'Image', 'chat-image-close'));
+    ui.on('chat-image', (b) => viewer.image(b.currentSrc || b.dataset.src, b.alt || 'Image', 'chat-image-close', b.closest('picture') ? 'bg-crust' : undefined));
+    document.addEventListener('keydown', (e) => {
+        if (!['Enter', ' '].includes(e.key) || !e.target.matches?.('img[data-action="chat-image"]')) return;
+        e.preventDefault();
+        e.target.click();
+    });
     ui.on('chat-image-close', () => viewer.current?.close());
     ui.on('chat-doc', (b) => {
         const url = URL.parse(b.dataset.href, location.href);

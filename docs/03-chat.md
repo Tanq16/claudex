@@ -7,6 +7,7 @@ The chat shows replies, tool calls, subagents, background commands, and workflow
 - **Composer:** it switches the model, effort, and permission mode, and suggests slash commands. On a phone, one button opens all three. Esc stops the turn.
 - **Messages during a turn** queue until it ends. Each queued message can be removed or sent at once.
 - **Images:** pasted and dropped images reach the model inside the message, up to 32 MiB per message. Other files go in through the file tree's Upload button.
+- **Images in replies:** an image an agent writes as Markdown, such as `![mock](docs/mock.png)`, shows in the chat when the file is inside the project, and a click opens it full screen. Images a tool returns stay inside that tool's row until you open it. A `<picture>` with a light and a dark version follows ClaudeX's Light mode switch, here and in file previews.
 - **Dictation:** the mic beside Send types for you. [Dictation](06-dictation.md) covers it.
 
 ## Prompts and playbooks
