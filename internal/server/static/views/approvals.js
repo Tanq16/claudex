@@ -391,7 +391,7 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         a.resolved = true;
         const r = a.request.request || {};
         const res = data.response || {};
-        if (res.behavior === 'allow' && !['AskUserQuestion', 'ExitPlanMode'].includes(r.tool_name)) a.el.dataset.step = '';
+        if (data.expired || (res.behavior === 'allow' && !['AskUserQuestion', 'ExitPlanMode'].includes(r.tool_name))) a.el.dataset.step = '';
         const card = a.el.querySelector('[data-card]');
         card.classList.replace('bg-yellow/10', 'bg-surface0/50');
         const [label, tone, icon] = outcome(r, data);
