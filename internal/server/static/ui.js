@@ -1137,12 +1137,20 @@ const ui = {
         return el;
     },
 
+    selected() {
+        const s = getSelection();
+        const range = s.rangeCount ? s.getRangeAt(0) : null;
+        return range && !range.collapsed ? range : null;
+    },
+
     modal: {
         stack: [],
         shut: [],
 
         push(entry) {
             entry.opener = document.activeElement;
+            entry.picked = ui.selected();
+            getSelection().removeAllRanges();
             ui.modal.stack.push(entry);
             ui.modal.shield();
             ui.cursor.wait();
@@ -1154,6 +1162,10 @@ const ui = {
             ui.cursor.wait();
             onClose?.();
             ui.refocus(entry.opener);
+            if (entry.picked && !entry.picked.collapsed) {
+                getSelection().removeAllRanges();
+                getSelection().addRange(entry.picked);
+            }
             document.dispatchEvent(new Event('ui-overlay-close'));
         },
 

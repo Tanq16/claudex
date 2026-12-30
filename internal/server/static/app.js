@@ -46,6 +46,11 @@ const app = {
         app.renderNav();
         new ResizeObserver(app.fitSessions).observe(document.getElementById('nav-sessions').parentElement);
         document.fonts.ready.then(app.fitSessions);
+        document.addEventListener('selectionchange', () => {
+            const picked = getSelection();
+            // While a page is hidden or inert, Chromium searches all of it for a visible caret position on every frame that changes anything.
+            if ((app.shelf || ui.modal.stack.length) && picked.type === 'Caret' && !document.activeElement.matches(TEXT_FIELD)) picked.removeAllRanges();
+        });
         window.addEventListener('hashchange', () => app.route());
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState !== 'visible') return;
@@ -153,6 +158,7 @@ const app = {
             old.classList.add(...CONCEALED);
             Object.assign(old.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
             app.shelf = old;
+            getSelection().removeAllRanges();
         } else {
             old.replaceWith(el);
             if (gate) {
