@@ -1868,7 +1868,7 @@ views.chat = (() => {
         paint('[data-chat-model]', p.model);
         paint('[data-chat-effort]', p.effort);
         paint('[data-chat-mode]', p.mode);
-        paint('[data-chat-options]', ui.iconButton(modeIcon(), { tip: 'Model, effort, and permissions', variant: 'secondary', size: 'sm', action: 'chat-options', disabled: !ok, attrs: 'data-name="chat-options" aria-haspopup="dialog"' }));
+        paint('[data-chat-options]', ui.iconButton('sparkles', { tip: 'Model, effort, and permissions', variant: 'secondary', size: 'sm', action: 'chat-options', disabled: !ok, attrs: 'data-name="chat-options" aria-haspopup="dialog"' }));
         if (C.options) renderOptions(ok);
         paint('[data-chat-ring]', ringHtml());
         renderDictation();
