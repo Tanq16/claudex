@@ -32,6 +32,8 @@ const (
 	maxTableFile = 10 << 20
 	maxUploadMem = 32 << 20
 	sniffLen     = 512
+	pageDir      = ".agents/artifacts/"
+	pageCSP      = "sandbox allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'"
 )
 
 var skippedNames = []string{".git", "node_modules", ".venv"}
@@ -326,8 +328,14 @@ func sniff(root *os.Root, rel string) []byte {
 	return head[:n]
 }
 
-func rawURL(name, rel string) string {
-	return "/api/projects/" + url.PathEscape(name) + "/raw?path=" + url.QueryEscape(rel)
+func isPage(rel string) bool {
+	rel = path.Clean(rel)
+	ext := strings.ToLower(path.Ext(rel))
+	return strings.HasPrefix(rel, pageDir) && (ext == ".html" || ext == ".htm")
+}
+
+func fileURL(route, name, rel string, info fs.FileInfo) string {
+	return fmt.Sprintf("/api/projects/%s/%s?path=%s&v=%d", url.PathEscape(name), route, url.QueryEscape(rel), info.ModTime().UnixNano())
 }
 
 func (s *Server) handleFile(w http.ResponseWriter, r *http.Request, _ auth.Access) {
@@ -381,15 +389,18 @@ func (s *Server) readView(r *http.Request) (*fileView, string, error) {
 	view.Size = &size
 	kind, lang := classify(info.Name(), nil)
 	if slices.Contains([]string{"image", "pdf", "video", "audio"}, kind) {
-		view.Kind, view.URL = kind, fmt.Sprintf("%s&v=%d", rawURL(name, query), info.ModTime().UnixNano())
+		view.Kind, view.URL = kind, fileURL("raw", name, query, info)
 		return view, tag, nil
+	}
+	if isPage(query) {
+		view.Kind, view.URL = "page", fileURL("page", name, query, info)
 	}
 	limit := int64(maxTextFile)
 	if slices.Contains(tableExts, strings.ToLower(filepath.Ext(rel))) {
 		limit = maxTableFile
 	}
 	if size > limit {
-		view.Kind = "binary"
+		view.Kind = cmp.Or(view.Kind, "binary")
 		return view, tag, nil
 	}
 	data, err := root.ReadFile(rel)
@@ -402,7 +413,7 @@ func (s *Server) readView(r *http.Request) (*fileView, string, error) {
 	if kind != "binary" && !utf8.Valid(data) {
 		kind, lang = "binary", ""
 	}
-	view.Kind, view.Lang = kind, lang
+	view.Kind, view.Lang = cmp.Or(view.Kind, kind), lang
 	if kind != "binary" {
 		view.Content = new(string(data))
 	}
@@ -410,6 +421,21 @@ func (s *Server) readView(r *http.Request) (*fileView, string, error) {
 }
 
 func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request, _ auth.Access) {
+	s.sendFile(w, r, sandbox)
+}
+
+func (s *Server) handlePage(w http.ResponseWriter, r *http.Request, _ auth.Access) {
+	if !isPage(r.URL.Query().Get("path")) {
+		respond.Error(w, r, http.StatusBadRequest, "only an HTML file in "+pageDir+" opens as a page")
+		return
+	}
+	s.sendFile(w, r, func(h http.Header) {
+		h.Set("Content-Security-Policy", pageCSP)
+		h.Set("Content-Type", "text/html; charset=utf-8")
+	})
+}
+
+func (s *Server) sendFile(w http.ResponseWriter, r *http.Request, protect func(http.Header)) {
 	_, root, err := s.projectRoot(r)
 	if err != nil {
 		respond.Error(w, r, statusOf(err), err.Error())
@@ -433,7 +459,7 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request, _ auth.Access
 		respond.Error(w, r, http.StatusBadRequest, query+" is not a file")
 		return
 	}
-	sandbox(w.Header())
+	protect(w.Header())
 	w.Header().Set("Cache-Control", "no-cache")
 	if t := mediaTypes[strings.ToLower(filepath.Ext(info.Name()))]; t != "" {
 		w.Header().Set("Content-Type", t)

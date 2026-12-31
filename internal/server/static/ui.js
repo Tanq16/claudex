@@ -989,6 +989,9 @@ const ui = {
             };
             const listening = new AbortController();
             setTimeout(() => document.addEventListener('pointerdown', outside, { signal: listening.signal }), 0);
+            window.addEventListener('blur', () => {
+                if (document.activeElement.matches('iframe')) ui.popover.close();
+            }, { signal: listening.signal });
             ui.popover.current = { el, close() {
                 const held = document.activeElement === document.body || el.contains(document.activeElement);
                 listening.abort();
@@ -1137,12 +1140,20 @@ const ui = {
         return el;
     },
 
+    selected() {
+        const s = getSelection();
+        const range = s.rangeCount ? s.getRangeAt(0) : null;
+        return range && !range.collapsed ? range : null;
+    },
+
     modal: {
         stack: [],
         shut: [],
 
         push(entry) {
             entry.opener = document.activeElement;
+            entry.picked = ui.selected();
+            getSelection().removeAllRanges();
             ui.modal.stack.push(entry);
             ui.modal.shield();
             ui.cursor.wait();
@@ -1154,6 +1165,10 @@ const ui = {
             ui.cursor.wait();
             onClose?.();
             ui.refocus(entry.opener);
+            if (entry.picked && !entry.picked.collapsed) {
+                getSelection().removeAllRanges();
+                getSelection().addRange(entry.picked);
+            }
             document.dispatchEvent(new Event('ui-overlay-close'));
         },
 
@@ -1161,7 +1176,7 @@ const ui = {
             ui.modal.shut.forEach((s) => { s.inert = false; });
             ui.modal.shut = [];
             for (let n = ui.modal.stack.at(-1)?.el; n && n !== document.body; n = n.parentElement) {
-                for (const s of n.parentElement.children) if (s !== n && s.id !== 'toasts' && !s.inert) ui.modal.shut.push(Object.assign(s, { inert: true }));
+                for (const s of n.parentElement.children) if (s !== n && !['toasts', 'layer-root'].includes(s.id) && !s.inert) ui.modal.shut.push(Object.assign(s, { inert: true }));
             }
         },
 
@@ -2057,7 +2072,7 @@ Object.assign(ui, {
 
             document.addEventListener('pointermove', (e) => {
                 const c = ui.cursor;
-                if (e.pointerType !== 'mouse' || !c.drawn || !document.hasFocus()) return c.show(false);
+                if (e.pointerType !== 'mouse' || !c.drawn || !document.hasFocus() || e.target.matches('iframe')) return c.show(false);
                 const moved = e.clientX !== c.x || e.clientY !== c.y;
                 if (!moved && c.masked) return;
                 c.mask(true);
@@ -2077,7 +2092,9 @@ Object.assign(ui, {
                 c.request();
             }, { passive: true });
             document.addEventListener('pointerover', (e) => {
-                if (e.pointerType === 'mouse' && ui.cursor.drawn) ui.cursor.resolve(e.target);
+                if (e.pointerType !== 'mouse' || !ui.cursor.drawn) return;
+                if (e.target.matches('iframe')) ui.cursor.show(false);
+                else ui.cursor.resolve(e.target);
             });
             document.addEventListener('pointerout', (e) => {
                 if (!e.relatedTarget) ui.cursor.leave();

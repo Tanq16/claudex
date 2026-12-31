@@ -789,8 +789,8 @@ views.chat = (() => {
     const reading = (li) => !C.replaying && !C.stick && li.getBoundingClientRect().top < C.scroller.getBoundingClientRect().bottom;
 
     const inUse = (rows) => {
-        const picked = getSelection();
-        return rows.some((li) => li.querySelector(OPENED) || (!picked.isCollapsed && picked.containsNode(li, true)));
+        const picked = ui.modal.stack[0]?.picked ?? ui.selected();
+        return rows.some((li) => li.querySelector(OPENED) || (picked && !picked.collapsed && picked.intersectsNode(li)));
     };
 
     const readingOrInUse = (rows, first) => reading(first) || inUse(rows);

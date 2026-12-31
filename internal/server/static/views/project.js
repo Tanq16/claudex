@@ -116,8 +116,9 @@
     };
     const SOURCE_MAX = 2 * 1024 * 1024;
     const isTable = (f) => f.kind === 'code' && !!sepOf(f.path);
-    const tableOnly = (f) => isTable(f) && f.size > SOURCE_MAX;
-    const showsRendered = (f) => (f.kind === 'markdown' || isTable(f)) && (S.mode === 'rendered' || tableOnly(f));
+    const renderedOnly = (f) => (isTable(f) && f.size > SOURCE_MAX) || (f.kind === 'page' && f.content === undefined);
+    const modeKey = (f) => (f.kind === 'page' ? 'pageMode' : 'mode');
+    const showsRendered = (f) => (f.kind === 'markdown' || f.kind === 'page' || isTable(f)) && (S[modeKey(f)] === 'rendered' || renderedOnly(f));
 
     const indexTree = (node, map = new Map()) => {
         map.set(node.path, node);
@@ -458,6 +459,7 @@
             const f = await api.file(S.name, path);
             if (S !== cur || S.selected !== path) return;
             S.file = f;
+            S.pageMode = 'rendered';
         } catch (err) {
             if (S !== cur || S.selected !== path) return;
             S.file = { path, error: err.message };
@@ -489,6 +491,10 @@
         if (!f || f.error) return;
         if (f.kind === 'image') {
             viewer.image(f.url, f.path, 'project-image-close');
+            return;
+        }
+        if (f.kind === 'page') {
+            viewer.expand($('[data-p-page]'), onMedia);
             return;
         }
         if (f.kind === 'pdf') reader.openFull(f.url, f.path);
@@ -543,20 +549,19 @@
         if (!header) return;
         const f = S.file;
         const ok = f && !f.error;
-        const textual = ok && (f.kind === 'markdown' || f.kind === 'code');
-        const table = textual && isTable(f);
-        const rendered = textual && showsRendered(f);
-        const modes = f?.kind === 'markdown' ? [['Rendered', 'eye']] : table && !tableOnly(f) ? [['Table', 'sheet']] : [];
-        const media = ok && (f.kind === 'image' || f.kind === 'pdf');
+        const textual = ok && f.content !== undefined;
+        const rendered = ok && showsRendered(f);
+        const [label, icon] = !ok || renderedOnly(f) ? [] : f.kind === 'markdown' ? ['Rendered', 'eye'] : f.kind === 'page' ? ['Page', 'eye'] : isTable(f) ? ['Table', 'sheet'] : [];
+        const full = ok && (f.kind === 'image' || f.kind === 'pdf' || (f.kind === 'page' && rendered));
         ui.redraw(header, `
             <nav data-p-crumbs aria-label="Path" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">${crumbs(S.selected || '')}</nav>
             <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-icon="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span data-p-meta class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
-            ${ok && modes.length ? ui.segmented({ name: 'project-mode', value: S.mode, options: [{ value: 'rendered', label: modes[0][0], icon: modes[0][1], compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
+            ${label ? ui.segmented({ name: 'project-mode', value: S[modeKey(f)], options: [{ value: 'rendered', label, icon, compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
             ${textual && !rendered ? ui.iconButton('wrap-text', { tip: 'Wrap lines', size: 'sm', pressed: wrapLines.on, action: 'project-wrap' }) : ''}
-            ${rendered && !table ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
+            ${rendered && f.kind === 'markdown' ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
             ${textual ? ui.iconButton('copy', { tip: 'Copy file contents', action: 'project-copy-file', size: 'sm' }) : ''}
             ${ok && f.kind === 'pdf' ? `<span class="flex shrink-0 items-center gap-0.5">${readerTools(false)}</span>` : ''}
-            ${media ? `<span data-p-full ${f.kind === 'image' ? 'hidden' : ''}>${ui.iconButton('maximize-2', { tip: 'Full screen', size: 'sm', action: 'project-view-open' })}</span>` : ''}`);
+            ${full ? `<span data-p-full ${f.kind === 'image' ? 'hidden' : ''}>${ui.iconButton('maximize-2', { tip: 'Full screen', size: 'sm', action: 'project-view-open' })}</span>` : ''}`);
         requestAnimationFrame(fitCrumbs);
     };
 
@@ -621,6 +626,13 @@
             ? ui.button(node.type === 'dir' ? `Reveal ${resolved}/` : `Open ${resolved}`, { icon: node.type === 'dir' ? 'folder-open' : 'file-text', variant: 'primary', action: 'project-open-target', attrs: `data-path="${ui.esc(resolved)}"` })
             : pending ? ui.spinner('size-5 text-overlay1') : '<p class="text-sm text-overlay1">The target is outside the project or missing.</p>',
     });
+
+    const pageFrame = (f) => `<iframe src="${ui.esc(f.url)}&theme=${ui.theme.light() ? 'light' : 'dark'}" title="${ui.esc(f.path)}" class="min-h-0 w-full flex-1 in-data-dropping:pointer-events-none"></iframe>`;
+
+    const pageHtml = (f) => `<section data-p-page data-path="${ui.esc(f.path)}" class="group/page flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-3xl data-full:fixed data-full:inset-0 data-full:z-50 data-full:rounded-none data-full:bg-crust">
+        <div class="relative hidden h-16 shrink-0 group-data-full/page:block">${viewer.bar(f.path, '', 'project-image-close')}</div>
+        ${pageFrame(f)}
+    </section>`;
 
     const scroller = (inner) => `<div data-p-scroller data-scroll class="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-b-3xl">${inner}</div>`;
 
@@ -724,6 +736,12 @@
         const f = S.file;
         S.headings = [];
         if (!reader.full) reader.close();
+        const page = content.querySelector('[data-p-page]');
+        if (page && f?.kind === 'page' && showsRendered(f) && page.dataset.path === f.path) {
+            page.querySelector('iframe').outerHTML = pageFrame(f);
+            return;
+        }
+        if (page && viewer.current?.el === page) viewer.current.close();
         if (!S.selected || !f) {
             content.innerHTML = scroller(ui.empty({ icon: 'file-search', title: S.tree ? 'Nothing selected' : 'Loading files', hint: S.tree ? 'Pick a file from the tree.' : '' }));
         } else if (f.error) {
@@ -752,6 +770,8 @@
         } else if (f.kind === 'pdf') {
             content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-base">${readerBody('py-3')}</div>`;
             if (!reader.full) reader.open(S.el, f.url, f.path);
+        } else if (f.kind === 'page' && showsRendered(f)) {
+            content.innerHTML = pageHtml(f);
         } else if (f.kind === 'video' || f.kind === 'audio') {
             const el = player.open(content, f);
             el.addEventListener('loadedmetadata', () => {
@@ -1041,6 +1061,7 @@
         S.tier = tierOf();
         S.panels = {};
         S.sheet?.close();
+        if (pageFull()) viewer.current.close();
         const p = project();
         if (!p) {
             S.el.innerHTML = `<section class="h-full rounded-3xl bg-mantle">${ui.empty({
@@ -1087,7 +1108,7 @@
         root.addEventListener('ui-change', (e) => {
             if (e.detail.name === 'project-pane') switchPane(e.detail.value);
             if (e.detail.name !== 'project-mode') return;
-            S.mode = e.detail.value;
+            S[modeKey(S.file)] = e.detail.value;
             renderViewer(true);
         });
         ui.icons(S.el);
@@ -1129,6 +1150,7 @@
             folder: '',
             file: null,
             mode: 'rendered',
+            pageMode: 'rendered',
             outline: true,
             loading: false,
             busy: null,
@@ -1211,6 +1233,7 @@
     const showDrop = (folder) => {
         const overlay = $('[data-p-drop]');
         if (!overlay) return;
+        overlay.parentElement.toggleAttribute('data-dropping', folder !== null);
         overlay.classList.toggle('hidden', folder === null);
         overlay.classList.toggle('flex', folder !== null);
         if (folder !== null) overlay.querySelector('[data-p-drop-target]').textContent = folderLabel(folder);
@@ -1256,8 +1279,10 @@
         if (e.key === 'Escape' && S.drawer && !ui.modal.stack.length) setDrawer(false);
     };
 
+    const pageFull = () => !!viewer.current?.el.matches('[data-p-page]');
+
     const onMedia = () => {
-        if (tierOf() !== S.tier) {
+        if (tierOf() !== S.tier && !pageFull()) {
             S.drawer = false;
             render();
         }
@@ -1769,6 +1794,7 @@
             viewer.current?.close();
             reader.close();
             pausePlayer();
+            $('[data-p-page]')?.remove();
             views.chat.unmount();
             S.sheet?.close();
             shelved = $('[data-project]') ? { el: S.el, tier: S.tier, panels: S.panels, mode: S.mode } : null;
