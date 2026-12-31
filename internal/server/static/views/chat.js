@@ -306,12 +306,13 @@ views.chat = (() => {
         });
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
+        let touchX = 0;
         let touchY = 0;
         C.scroller.addEventListener('wheel', (e) => { if (e.deltaY < 0) scrolledUp(); }, { passive: true });
-        C.scroller.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
-        C.scroller.addEventListener('touchmove', (e) => { if (e.touches[0].clientY > touchY) scrolledUp(); }, { passive: true });
+        C.scroller.addEventListener('touchstart', (e) => { ({ clientX: touchX, clientY: touchY } = e.touches[0]); }, { passive: true });
+        C.scroller.addEventListener('touchmove', (e) => { if (e.touches[0].clientY - touchY > Math.abs(e.touches[0].clientX - touchX)) scrolledUp(); }, { passive: true });
         C.scroller.addEventListener('keydown', (e) => { if (['ArrowUp', 'PageUp', 'Home', ' ', 'Tab'].includes(e.key)) C.upAt = performance.now(); });
-        pane.addEventListener('pointermove', (e) => { if (e.buttons) C.upAt = performance.now(); });
+        pane.addEventListener('pointermove', (e) => { if (e.buttons && (e.pointerType === 'mouse' || e.target.matches('[data-thumb]'))) C.upAt = performance.now(); });
         C.resize = new ResizeObserver(() => {
             if (!C) return;
             fillOlder();
@@ -789,6 +790,7 @@ views.chat = (() => {
     const reading = (li) => !C.replaying && !C.stick && li.getBoundingClientRect().top < C.scroller.getBoundingClientRect().bottom;
 
     const inUse = (rows) => {
+        if (ui.media.mobile()) return false;
         const picked = ui.modal.stack[0]?.picked ?? ui.selected();
         return rows.some((li) => li.querySelector(OPENED) || (picked && !picked.collapsed && picked.intersectsNode(li)));
     };
