@@ -46,11 +46,18 @@ const app = {
         app.renderNav();
         new ResizeObserver(app.fitSessions).observe(document.getElementById('nav-sessions').parentElement);
         document.fonts.ready.then(app.fitSessions);
-        document.addEventListener('selectionchange', () => {
+        let held = false;
+        const dropCaret = () => {
             const picked = getSelection();
             // While a page is hidden or inert, Chromium searches all of it for a visible caret position on every frame that changes anything.
-            if ((app.shelf || ui.modal.stack.length) && picked.type === 'Caret' && !document.activeElement.matches(TEXT_FIELD)) picked.removeAllRanges();
-        });
+            if (!held && (app.shelf || ui.modal.stack.length) && picked.type === 'Caret' && !document.activeElement.matches(TEXT_FIELD)) picked.removeAllRanges();
+        };
+        document.addEventListener('selectionchange', dropCaret);
+        document.addEventListener('pointerdown', () => { held = true; }, true);
+        for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => {
+            held = false;
+            dropCaret();
+        }, true);
         window.addEventListener('hashchange', () => app.route());
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState !== 'visible') return;
