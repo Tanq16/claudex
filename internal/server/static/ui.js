@@ -2007,6 +2007,7 @@ const ui = {
     media: {
         mobile: () => matchMedia('(max-width: 767px)').matches,
         wide: () => matchMedia('(min-width: 1920px)').matches,
+        touch: () => matchMedia('(pointer: coarse)').matches,
     },
 };
 

@@ -294,7 +294,7 @@ views.chat = (() => {
         });
         C.input.addEventListener('keydown', (e) => {
             if (slash.keys(e)) return;
-            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !ui.media.touch()) {
                 e.preventDefault();
                 submit();
             }
