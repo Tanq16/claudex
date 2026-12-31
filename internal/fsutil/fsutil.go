@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 func Resolve(path string) string {
@@ -14,6 +15,35 @@ func Resolve(path string) string {
 		return resolved
 	}
 	return path
+}
+
+func Canonical(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	out := string(filepath.Separator)
+	for name := range strings.SplitSeq(strings.Trim(resolved, out), string(filepath.Separator)) {
+		out = filepath.Join(out, nameOnDisk(out, name))
+	}
+	return out, nil
+}
+
+func nameOnDisk(dir, name string) string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return name
+	}
+	found := name
+	for _, e := range entries {
+		if e.Name() == name {
+			return name
+		}
+		if strings.EqualFold(e.Name(), name) {
+			found = e.Name()
+		}
+	}
+	return found
 }
 
 func Mode(path string, fallback os.FileMode) os.FileMode {

@@ -35,14 +35,14 @@ func (s *Server) compaction(c *schedule.Compact) *attached.Compaction {
 	}}
 }
 
-func (s *Server) storeCompact(name string, change func(p *state.Project)) error {
+func (s *Server) storeCompact(id string, change func(p *state.Project)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
 	if err != nil {
 		return err
 	}
-	dir, p, err := s.project(st, name)
+	dir, p, err := s.project(st, id)
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func (s *Server) storeCompact(name string, change func(p *state.Project)) error 
 	if err := s.saveState(st); err != nil {
 		return err
 	}
-	if sess, err := s.host.Session(name); err == nil {
+	if sess, err := s.host.Session(id); err == nil {
 		sess.SetCompaction(s.compaction(p.Compact))
 	}
 	return nil
@@ -70,12 +70,12 @@ func (s *Server) handleSetCompact(r *http.Request) (any, error) {
 			return nil, failField(http.StatusBadRequest, "snippet", "%v", err)
 		}
 	}
-	return c, s.storeCompact(r.PathValue("name"), func(p *state.Project) { p.Compact = &c })
+	return c, s.storeCompact(r.PathValue("project"), func(p *state.Project) { p.Compact = &c })
 }
 
 func (s *Server) handleStopCompact(r *http.Request) (any, error) {
-	name := r.PathValue("name")
-	return map[string]string{"project": name}, s.storeCompact(name, func(p *state.Project) {
+	id := r.PathValue("project")
+	return map[string]string{"project": id}, s.storeCompact(id, func(p *state.Project) {
 		if p.Compact != nil {
 			p.Compact.Off = true
 		}

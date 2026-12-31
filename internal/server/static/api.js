@@ -1,6 +1,6 @@
 const api = (() => {
     const enc = encodeURIComponent;
-    const project = (name) => `/api/projects/${enc(name)}`;
+    const project = (id) => `/api/projects/${enc(id)}`;
 
     const unreachable = () => new Error('ClaudeX is not reachable');
 
@@ -72,56 +72,60 @@ const api = (() => {
             log: () => get('/api/auth/log'),
         },
 
-        state: () => get('/api/state'),
+        state: (branches) => get(`/api/state${branches ? '?branches=1' : ''}`),
         repos: () => get('/api/repos'),
+        lookRoot: (path, signal) => post('/api/roots/look', { path }, signal),
+        addRoot: (path) => post('/api/roots', { path }),
+        removeRoot: (id) => del(`/api/roots/${enc(id)}`),
 
         start: (req) => post('/api/sessions', req),
         command: (req) => post('/api/sessions/command', req),
-        stop: (name) => post(`${project(name)}/stop`),
-        restart: (name) => post(`${project(name)}/restart`),
-        setConnectors: (name, connectors, servers) => put(`${project(name)}/connectors`, { connectors, servers }),
+        stop: (id) => post(`${project(id)}/stop`),
+        opened: (id) => post(`${project(id)}/opened`),
+        restart: (id) => post(`${project(id)}/restart`),
+        setConnectors: (id, connectors, servers) => put(`${project(id)}/connectors`, { connectors, servers }),
 
-        clean: (name) => post(`${project(name)}/clean`),
-        presetStatus: (name) => get(`${project(name)}/presets`),
-        applyPresets: (name, presets, existing) => put(`${project(name)}/presets`, { presets, existing }),
+        clean: (id) => post(`${project(id)}/clean`),
+        presetStatus: (id) => get(`${project(id)}/presets`),
+        applyPresets: (id, presets, existing) => put(`${project(id)}/presets`, { presets, existing }),
 
-        history: (name) => get(`${project(name)}/history`),
-        shell: (name, command) => post(`${project(name)}/shell`, { command }),
-        prompt: (name, text, files = []) => {
+        history: (id) => get(`${project(id)}/history`),
+        shell: (id, command) => post(`${project(id)}/shell`, { command }),
+        prompt: (id, text, files = []) => {
             const form = new FormData();
             form.append('text', text);
             for (const f of files) form.append('files', f);
-            return post(`${project(name)}/prompt`, form);
+            return post(`${project(id)}/prompt`, form);
         },
-        answer: (name, id, payload) => post(`${project(name)}/approvals/${enc(id)}`, payload),
-        interrupt: (name) => post(`${project(name)}/interrupt`),
-        stopTask: (name, id) => post(`${project(name)}/tasks/${enc(id)}/stop`),
-        taskOutput: (name, id) => get(`${project(name)}/tasks/${enc(id)}/output`),
-        setModel: (name, model) => put(`${project(name)}/model`, { model }),
-        setEffort: (name, effort) => put(`${project(name)}/effort`, { effort }),
-        setPermissionMode: (name, mode) => put(`${project(name)}/permission-mode`, { mode }),
-        setSchedule: (name, task) => put(`${project(name)}/schedule`, task),
-        stopSchedule: (name) => del(`${project(name)}/schedule`),
-        setCompaction: (name, compaction) => put(`${project(name)}/compaction`, compaction),
-        stopCompaction: (name) => del(`${project(name)}/compaction`),
-        sendLater: (name, message) => post(`${project(name)}/later`, message),
-        sendLaterNow: (name, id) => post(`${project(name)}/later/${enc(id)}/send`),
-        removeLater: (name, id) => del(`${project(name)}/later/${enc(id)}`),
-        sendSequence: (name, snippet) => post(`${project(name)}/sequences`, { snippet }),
-        resumeSequence: (name, id) => post(`${project(name)}/sequences/${enc(id)}/resume`),
-        skipSequence: (name, id) => post(`${project(name)}/sequences/${enc(id)}/skip`),
-        removeSequence: (name, id) => del(`${project(name)}/sequences/${enc(id)}`),
+        answer: (id, item, payload) => post(`${project(id)}/approvals/${enc(item)}`, payload),
+        interrupt: (id) => post(`${project(id)}/interrupt`),
+        stopTask: (id, item) => post(`${project(id)}/tasks/${enc(item)}/stop`),
+        taskOutput: (id, item) => get(`${project(id)}/tasks/${enc(item)}/output`),
+        setModel: (id, model) => put(`${project(id)}/model`, { model }),
+        setEffort: (id, effort) => put(`${project(id)}/effort`, { effort }),
+        setPermissionMode: (id, mode) => put(`${project(id)}/permission-mode`, { mode }),
+        setSchedule: (id, task) => put(`${project(id)}/schedule`, task),
+        stopSchedule: (id) => del(`${project(id)}/schedule`),
+        setCompaction: (id, compaction) => put(`${project(id)}/compaction`, compaction),
+        stopCompaction: (id) => del(`${project(id)}/compaction`),
+        sendLater: (id, message) => post(`${project(id)}/later`, message),
+        sendLaterNow: (id, item) => post(`${project(id)}/later/${enc(item)}/send`),
+        removeLater: (id, item) => del(`${project(id)}/later/${enc(item)}`),
+        sendSequence: (id, snippet) => post(`${project(id)}/sequences`, { snippet }),
+        resumeSequence: (id, item) => post(`${project(id)}/sequences/${enc(item)}/resume`),
+        skipSequence: (id, item) => post(`${project(id)}/sequences/${enc(item)}/skip`),
+        removeSequence: (id, item) => del(`${project(id)}/sequences/${enc(item)}`),
 
-        tree: (name, path = '') => get(`${project(name)}/tree${path ? `?path=${enc(path)}` : ''}`),
-        git: (name, latest = false) => get(`${project(name)}/git${latest ? '?latest=1' : ''}`),
-        file: (name, path) => get(`${project(name)}/file?path=${enc(path)}`),
-        rawUrl: (name, path) => `${project(name)}/raw?path=${enc(path)}`,
-        createFile: (name, path, content) => post(`${project(name)}/files`, { path, content }),
-        upload: (name, folder, files, { overwrite = false, onProgress } = {}) => {
+        tree: (id, path = '') => get(`${project(id)}/tree${path ? `?path=${enc(path)}` : ''}`),
+        git: (id, latest = false) => get(`${project(id)}/git${latest ? '?latest=1' : ''}`),
+        file: (id, path) => get(`${project(id)}/file?path=${enc(path)}`),
+        rawUrl: (id, path) => `${project(id)}/raw?path=${enc(path)}`,
+        createFile: (id, path, content) => post(`${project(id)}/files`, { path, content }),
+        upload: (id, folder, files, { overwrite = false, onProgress } = {}) => {
             const form = new FormData();
             form.append('folder', folder || '');
             for (const f of files) form.append('files', f);
-            return send(`${project(name)}/upload${overwrite ? '?overwrite=1' : ''}`, form, onProgress);
+            return send(`${project(id)}/upload${overwrite ? '?overwrite=1' : ''}`, form, onProgress);
         },
 
         machine: () => get('/api/machine'),

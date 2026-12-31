@@ -4,10 +4,12 @@ views.compact = (() => {
 
     const agentOf = (p) => (p?.agent === 'antigravity' ? 'Antigravity' : 'Claude');
 
-    const notice = (name, native) => {
-        const p = store.state?.projects.find((x) => x.name === name);
+    const enabled = (p) => Boolean(p?.compact && !p.compact.off);
+
+    const notice = (id, native) => {
+        const p = projects.find(id);
         const agent = agentOf(p);
-        const parts = [p?.compact && !p.compact.off && `at ${p.compact.threshold}% with ClaudeX`, native && `at ${native}% with ${agent}`].filter(Boolean);
+        const parts = [enabled(p) && `at ${p.compact.threshold}% with ClaudeX`, native && `at ${native}% with ${agent}`].filter(Boolean);
         if (parts.length) return `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span>Compacts ${parts.join(', and ')}</span></p>`;
         if (native === null) return '';
         const other = agent === 'Claude' ? ', or turn on <span class="font-mono">autoCompactEnabled</span> in Settings > Config' : '';
@@ -28,7 +30,7 @@ views.compact = (() => {
         const limits = [now?.threshold ?? 60, now?.stopAt ?? 70];
         const agent = agentOf(p);
         const net = agent === 'Claude' ? 'The ClaudeX defaults also have Claude compact itself at 90%.' : 'ClaudeX also has Antigravity compact itself at 90%.';
-        let on = Boolean(now && !now.off);
+        let on = enabled(p);
         const picked = list.some((x) => x.id === now?.snippet) ? now.snippet : '';
         const m = ui.modal.open({
             title: 'Auto-compaction',
@@ -72,12 +74,12 @@ views.compact = (() => {
                 ui.invalid(field('snippet'), 'Pick a prompt or playbook');
                 return field('snippet').focus();
             }
-            const r = await ui.submit(m, () => (on ? api.setCompaction(p.name, { threshold, stopAt, [send]: value }) : api.stopCompaction(p.name)));
+            const r = await ui.submit(m, () => (on ? api.setCompaction(p.id, { threshold, stopAt, [send]: value }) : api.stopCompaction(p.id)));
             if (!r.ok) return;
             ui.toast(on ? `${p.name} compacts from ${threshold}%` : `Auto-compaction is off for ${p.name}`, { kind: 'success' });
             app.refresh();
         });
     };
 
-    return { icon, open, notice };
+    return { icon, open, notice, enabled };
 })();

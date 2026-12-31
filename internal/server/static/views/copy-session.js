@@ -22,11 +22,11 @@ views.copySession = (() => {
         return out;
     };
 
-    const copy = async (name, tags) => {
-        let messages = views.chat.heldMessages(name);
+    const copy = async (id, tags) => {
+        let messages = views.chat.heldMessages(id);
         if (!messages) {
             try {
-                messages = (await api.history(name)).messages || [];
+                messages = (await api.history(id)).messages || [];
             } catch (err) {
                 return ui.toast(`Copy failed: ${err.message}`, { kind: 'error' });
             }

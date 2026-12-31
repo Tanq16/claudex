@@ -32,6 +32,11 @@ type Summary struct {
 	Hours      int    `json:"hours,omitzero"`
 	NextAt     int64  `json:"nextAt,omitzero"`
 	Sequencing bool   `json:"sequencing,omitzero"`
+	Question   bool   `json:"question,omitzero"`
+	Tasks      bool   `json:"tasks,omitzero"`
+	Unread     bool   `json:"unread,omitzero"`
+	Failed     bool   `json:"failed,omitzero"`
+	TurnAt     int64  `json:"turnAt,omitzero"`
 }
 
 type Anchor struct {
@@ -214,7 +219,10 @@ func (h *Host) Summary() map[string]Summary {
 	out := map[string]Summary{}
 	for name, s := range h.list() {
 		s.mu.Lock()
-		sum := Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Sequencing: s.sequencingLocked() || s.r.snap.Settling}
+		sum := Summary{State: s.r.snap.State, Turn: s.r.snap.Turn, Pending: len(s.r.pending), Epoch: s.log.epoch, Sequencing: s.sequencingLocked() || s.r.snap.Settling, Question: s.r.onlyQuestions(), Tasks: s.r.tasksRunning(), Unread: s.unread, Failed: s.failed}
+		if s.r.snap.Turn {
+			sum.TurnAt = s.turnAt.UnixMilli()
+		}
 		if t := s.r.snap.Schedule; t != nil {
 			sum.Scheduled, sum.Every, sum.Hours, sum.NextAt = true, t.Every, t.Hours, t.NextAt
 		}

@@ -234,12 +234,12 @@ func (d *dictationSocket) follow(rec *dictation.Recording, received int64, wake 
 	}
 }
 
-func (s *Server) dictationRequest(name string, in dictationIn) (dictation.Request, error) {
+func (s *Server) dictationRequest(id string, in dictationIn) (dictation.Request, error) {
 	st, err := s.loadState()
 	if err != nil {
 		return dictation.Request{}, err
 	}
-	_, p, err := s.project(st, name)
+	_, p, err := s.project(st, id)
 	if err != nil {
 		return dictation.Request{}, err
 	}
@@ -247,7 +247,7 @@ func (s *Server) dictationRequest(name string, in dictationIn) (dictation.Reques
 	if !agent.Antigravity {
 		agent.Env = accounts.Env(p.Account, s.defaultAccount)
 	}
-	return dictation.Request{ID: in.ID, Project: name, Agent: agent}, nil
+	return dictation.Request{ID: in.ID, Project: nameOf(id), Agent: agent}, nil
 }
 
 func (s *Server) handleDictate(w http.ResponseWriter, r *http.Request, a auth.Access) {
@@ -286,7 +286,7 @@ func (s *Server) handleDictate(w http.ResponseWriter, r *http.Request, a auth.Ac
 		}
 		switch {
 		case in.T == "start" && rec == nil:
-			req, err := s.dictationRequest(r.PathValue("name"), in)
+			req, err := s.dictationRequest(r.PathValue("project"), in)
 			if err == nil {
 				rec, err = s.dictation.Open(req)
 			}

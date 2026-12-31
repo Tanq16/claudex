@@ -21,7 +21,8 @@ views.newSession = (() => {
     function open(prefill = {}) {
         const s = {
             source: 'existing',
-            dir: prefill.name || '',
+            id: prefill.id || '',
+            root: '',
             emptyName: '',
             initGit: true,
             repo: '',
@@ -50,10 +51,12 @@ views.newSession = (() => {
 
         let data = store.state;
         const state = () => data;
-        const root = () => state().root;
-        const project = () => (s.source === 'existing' ? state().projects.find((p) => p.name === s.dir) : undefined);
-        const target = () => ({ existing: s.dir, empty: s.emptyName.trim(), clone: s.cloneName.trim() })[s.source];
-        const taken = (name) => state().projects.some((p) => p.name === name);
+        const roots = () => state().roots;
+        const root = () => roots().find((r) => r.id === s.root) || roots().find((r) => !r.error) || roots()[0];
+        const rootOf = (p) => roots().find((r) => r.id === p.root);
+        const project = () => (s.source === 'existing' ? state().projects.find((p) => p.id === s.id) : undefined);
+        const target = () => ({ existing: project()?.name, empty: s.emptyName.trim(), clone: s.cloneName.trim() })[s.source];
+        const taken = (name) => state().projects.some((p) => p.root === root().id && p.name === name);
         const canContinue = () => Boolean(project());
         const continuing = () => canContinue() && s.continue;
         const agy = () => s.agent === 'antigravity';
@@ -75,7 +78,7 @@ views.newSession = (() => {
         const nameError = (name) => {
             if (!name) return 'Enter a directory name';
             if (!slug.test(name)) return 'Use lowercase letters, digits, dots, dashes, and underscores, starting with a letter or digit.';
-            if (taken(name)) return `${root()}/${name} already exists. Pick it under Existing instead.`;
+            if (taken(name)) return `${root().path}/${name} already exists. Pick it under Existing instead.`;
             return '';
         };
 
@@ -83,7 +86,7 @@ views.newSession = (() => {
             const slot = 'data-region="name-check"';
             if (!name) return note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.', slot);
             if (nameError(name)) return `<p ${slot} hidden></p>`;
-            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root()}/${name}`)}</span>`, slot);
+            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root().path}/${name}`)}</span>`, slot);
         };
 
         const validity = () => {
@@ -97,7 +100,7 @@ views.newSession = (() => {
 
         const applyDefaults = () => {
             const p = project();
-            const key = p ? s.dir : null;
+            const key = p ? s.id : null;
             if (s.prefilledFor === key) return;
             s.prefilledFor = key;
             s.connectors = p ? p.connectors : false;
@@ -115,17 +118,17 @@ views.newSession = (() => {
         };
 
         const directoryOptions = () => state().projects.map((p) => ({
-            value: p.name,
+            value: p.id,
             label: p.name,
             icon: 'folder',
-            hint: [p.active ? 'Active' : 'Inactive', agent.agy(p) || agent.n(p) ? agent.label(p) : ''].filter(Boolean).join(' · '),
+            hint: [roots().length > 1 ? rootOf(p).path : '', p.active ? 'Active' : 'Inactive', agent.agy(p) || agent.n(p) ? agent.label(p) : ''].filter(Boolean).join(' · '),
         }));
 
-        const selectHtml = () => ui.select({ name: 'ns-directory', value: s.dir, options: directoryOptions(), placeholder: 'Pick a directory', searchable: true, icon: 'folder-search' });
+        const selectHtml = () => ui.select({ name: 'ns-directory', value: s.id, options: directoryOptions(), placeholder: 'Pick a directory', searchable: true, icon: 'folder-search' });
 
         const dirInfoHtml = () => {
             const p = project();
-            if (!p) return note('muted', 'info', 'Every folder under the root is listed. Type to filter.');
+            if (!p) return note('muted', 'info', `Every folder in ${roots().length > 1 ? 'the project roots' : 'the project root'} is listed. Type to filter.`);
             const chips = [
                 p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'),
                 agent.agy(p) || agent.n(p) ? ui.chip(agent.label(p), { icon: agent.icon(p), tip: agent.tip(p) }) : '',
@@ -134,7 +137,7 @@ views.newSession = (() => {
             const blocked = p.active
                 ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
                 : '';
-            return `<p class="truncate px-1 font-mono text-xs text-overlay1">${ui.esc(`${root()}/${s.dir}`)}</p><p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
+            return `<p class="truncate px-1 font-mono text-xs text-overlay1">${ui.esc(p.dir)}</p><p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
         };
 
         const reposHtml = () => {
@@ -166,6 +169,7 @@ views.newSession = (() => {
         };
 
         const nameField = (field, value, placeholder) => `
+            ${roots().length > 1 ? ui.field('Project root', ui.select({ name: 'ns-root', value: root().id, icon: 'folder-root', options: roots().map((r) => ({ value: r.id, label: r.path, hint: r.error ? `Unavailable: ${r.error}` : '' })) })) : ''}
             ${ui.field('Directory name', ui.input({ name: `ns-${field}`, value, placeholder, mono: true, attrs: 'autocapitalize="off"' }))}
             ${nameNote(value.trim())}`;
 
@@ -192,7 +196,7 @@ views.newSession = (() => {
         const sourceHtml = () => section({
             icon: 'folder-tree',
             title: 'Directory',
-            aside: `<span class="font-mono text-xs text-overlay1">${ui.esc(root())}</span>`,
+            aside: roots().length > 1 ? '' : `<span class="font-mono text-xs text-overlay1">${ui.esc(root().path)}</span>`,
             body: `
                 ${ui.segmented({
                     name: 'ns-source',
@@ -276,6 +280,7 @@ views.newSession = (() => {
 
         const launchRequest = () => {
             const req = {
+                root: (project() ? rootOf(project()) : root()).id,
                 name: target(),
                 source: s.source,
                 agent: s.agent,
@@ -470,7 +475,7 @@ views.newSession = (() => {
             if (r.ok) {
                 const wasClosed = s.closed;
                 m.close();
-                if (!wasClosed) app.go(`#/project/${encodeURIComponent(r.result.name)}`);
+                if (!wasClosed) app.go(projects.link(r.result.id));
                 return;
             }
             body.inert = false;
@@ -488,9 +493,12 @@ views.newSession = (() => {
                 paintTargetDependents();
                 if (value === 'clone' && !s.repos && !s.reposError) loadRepos();
             } else if (name === 'ns-directory') {
-                s.dir = value;
+                s.id = value;
                 paint('dir-info', dirInfoHtml());
                 paintTargetDependents();
+            } else if (name === 'ns-root') {
+                s.root = value;
+                checkName();
             } else if (name === 'ns-init-git') {
                 s.initGit = value;
             } else if (name === 'ns-account') {
@@ -566,9 +574,8 @@ views.newSession = (() => {
             } else if (action === 'cancel') {
                 m.close();
             } else if (action === 'open-project') {
-                const name = s.dir;
                 m.close();
-                app.go(`#/project/${encodeURIComponent(name)}`);
+                app.go(projects.link(s.id));
             } else {
                 return;
             }

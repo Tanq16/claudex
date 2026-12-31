@@ -26,6 +26,8 @@ type Attached struct {
 	PermissionMode string `json:"permissionMode,omitzero"`
 	PID            int    `json:"pid,omitzero"`
 	StartedAt      int64  `json:"startedAt,omitzero"`
+	Unread         bool   `json:"unread,omitzero"`
+	Failed         bool   `json:"failed,omitzero"`
 }
 
 func (p Project) Antigravity() bool {
@@ -41,6 +43,7 @@ type RemotePreset struct {
 }
 
 type State struct {
+	Roots         []string                `json:"roots,omitempty"`
 	Projects      map[string]Project      `json:"projects"`
 	RemotePresets map[string]RemotePreset `json:"remotePresets"`
 }

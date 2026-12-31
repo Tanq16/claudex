@@ -34,12 +34,12 @@ const (
 	heartbeat      = 15 * time.Second
 )
 
-func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bool) attached.Config {
-	cfg := attached.Config{Name: name, Dir: dir, Continue: continueLast, Schedule: p.Schedule, Later: p.Later, Sequences: p.Sequences, Compaction: s.compaction(p.Compact)}
+func (s *Server) launchConfig(id, dir string, p state.Project, continueLast bool) attached.Config {
+	cfg := attached.Config{Name: id, Dir: dir, Continue: continueLast, Schedule: p.Schedule, Later: p.Later, Sequences: p.Sequences, Compaction: s.compaction(p.Compact)}
 	if p.Antigravity() {
 		cfg.Antigravity = true
 		cfg.Env = os.Environ()
-		cfg.LogFile = paths.AgyLogFile(s.config, name)
+		cfg.LogFile = paths.AgyLogFile(s.config, id)
 		cfg.ClientVersion = s.cfg.Version
 	} else {
 		if continueLast {
@@ -49,23 +49,24 @@ func (s *Server) launchConfig(name, dir string, p state.Project, continueLast bo
 		cfg.Env = accounts.Env(p.Account, s.defaultAccount)
 		cfg.Args = session.SharedArgs(p.Connectors)
 		if slices.ContainsFunc(p.MCP, s.mcp.Has) {
-			cfg.Args = append(cfg.Args, "--mcp-config", paths.MCPSessionFile(s.config, name))
+			cfg.Args = append(cfg.Args, "--mcp-config", paths.MCPSessionFile(s.config, id))
 		}
 	}
 	if p.Attached != nil {
 		cfg.Model, cfg.Effort, cfg.PermissionMode = p.Attached.Model, p.Attached.Effort, p.Attached.PermissionMode
+		cfg.Unread, cfg.Failed = p.Attached.Unread, p.Attached.Failed
 	}
 	cfg.PermissionMode = cmp.Or(cfg.PermissionMode, "bypassPermissions")
 	return cfg
 }
 
-func (s *Server) startAttached(name, dir string, p state.Project, continueLast bool) error {
-	cfg := s.launchConfig(name, dir, p, continueLast)
-	picked, err := s.mcp.Grant(name, s.localURL(), p.MCP)
+func (s *Server) startAttached(id, dir string, p state.Project, continueLast bool) error {
+	cfg := s.launchConfig(id, dir, p, continueLast)
+	picked, err := s.mcp.Grant(id, s.localURL(), p.MCP)
 	if err != nil {
 		return err
 	}
-	sessionFile := paths.MCPSessionFile(s.config, name)
+	sessionFile := paths.MCPSessionFile(s.config, id)
 	if !cfg.Antigravity && len(picked) > 0 {
 		if err := fsutil.WriteJSON(sessionFile, map[string]any{"mcpServers": picked}); err != nil {
 			return err
@@ -123,17 +124,17 @@ func (s *Server) syncAttached() {
 	live := s.host.Settings()
 	changed := false
 	for dir, p := range st.Projects {
-		if filepath.Dir(dir) != s.root {
+		if !s.hasRoot(filepath.Dir(dir)) {
 			continue
 		}
-		cur, running := live[filepath.Base(dir)]
+		cur, running := live[projectID(dir)]
 		if !running && p.Attached == nil {
 			continue
 		}
 		var next state.Attached
 		task, later, sequences := p.Schedule, p.Later, p.Sequences
 		if running {
-			next = state.Attached{Model: cur.Model, Effort: cur.Effort, PermissionMode: cur.PermissionMode, PID: cur.PID, StartedAt: cur.StartedAt.UnixMilli()}
+			next = state.Attached{Model: cur.Model, Effort: cur.Effort, PermissionMode: cur.PermissionMode, PID: cur.PID, StartedAt: cur.StartedAt.UnixMilli(), Unread: cur.Unread, Failed: cur.Failed}
 			task, later, sequences = cur.Schedule, cur.Later, cur.Sequences
 		} else {
 			next = state.Attached{Model: p.Attached.Model, Effort: p.Attached.Effort, PermissionMode: p.Attached.PermissionMode}
@@ -153,26 +154,22 @@ func (s *Server) syncAttached() {
 	}
 }
 
-func (s *Server) resumeAttached() error {
-	st, err := s.loadState()
-	if err != nil {
-		return err
-	}
+func (s *Server) resumeAttached(st *state.State, roots ...string) (resumed int) {
 	for dir, p := range st.Projects {
-		if p.Attached == nil || p.Attached.PID == 0 || filepath.Dir(dir) != s.root {
+		if p.Attached == nil || p.Attached.PID == 0 || !slices.Contains(roots, filepath.Dir(dir)) {
 			continue
 		}
-		name := filepath.Base(dir)
 		if attached.KillLeftover(p.Attached.PID, time.UnixMilli(p.Attached.StartedAt)) {
-			slog.Info("stopped a leftover attached session", "project", name, "pid", p.Attached.PID)
+			slog.Info("stopped a leftover attached session", "project", dir, "pid", p.Attached.PID)
 		}
-		if err := s.startAttached(name, dir, p, true); err != nil {
-			slog.Warn("could not respawn the attached session", "project", name, "err", err)
+		if err := s.startAttached(projectID(dir), dir, p, true); err != nil {
+			slog.Warn("could not respawn the attached session", "project", dir, "err", err)
 			continue
 		}
-		slog.Info("attached session respawned with --continue", "project", name)
+		slog.Info("attached session respawned with --continue", "project", dir)
+		resumed++
 	}
-	return nil
+	return resumed
 }
 
 func (s *Server) shutdown() {
@@ -183,15 +180,23 @@ func (s *Server) shutdown() {
 	s.lock.Close()
 }
 
-func (s *Server) attachedSession(name string) (*attached.Session, error) {
-	if _, err := s.dirOf(name); err != nil {
+func (s *Server) attachedSession(id string) (*attached.Session, error) {
+	if _, err := s.dirOf(id); err != nil {
 		return nil, err
 	}
-	sess, err := s.host.Session(name)
+	sess, err := s.host.Session(id)
 	if err != nil {
-		return nil, fail(http.StatusConflict, "%s has no running attached session", name)
+		return nil, fail(http.StatusConflict, "%s has no running attached session", nameOf(id))
 	}
 	return sess, nil
+}
+
+func (s *Server) handleOpened(r *http.Request) (any, error) {
+	id := r.PathValue("project")
+	if sess, err := s.host.Session(id); err == nil {
+		sess.Opened()
+	}
+	return map[string]string{"id": id}, nil
 }
 
 func commandContext(r *http.Request) (context.Context, context.CancelFunc) {
@@ -206,7 +211,7 @@ func payloadOrEmpty(v jsontext.Value) jsontext.Value {
 }
 
 func (s *Server) handlePrompt(r *http.Request) (any, error) {
-	sess, err := s.attachedSession(r.PathValue("name"))
+	sess, err := s.attachedSession(r.PathValue("project"))
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +238,7 @@ func (s *Server) handleAnswer(r *http.Request) (any, error) {
 	if err := decode(r, &payload); err != nil {
 		return nil, err
 	}
-	sess, err := s.attachedSession(r.PathValue("name"))
+	sess, err := s.attachedSession(r.PathValue("project"))
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +251,7 @@ func (s *Server) handleAnswer(r *http.Request) (any, error) {
 }
 
 func (s *Server) handleInterrupt(r *http.Request) (any, error) {
-	sess, err := s.attachedSession(r.PathValue("name"))
+	sess, err := s.attachedSession(r.PathValue("project"))
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +262,7 @@ func (s *Server) handleInterrupt(r *http.Request) (any, error) {
 }
 
 func (s *Server) handleStopTask(r *http.Request) (any, error) {
-	sess, err := s.attachedSession(r.PathValue("name"))
+	sess, err := s.attachedSession(r.PathValue("project"))
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +273,7 @@ func (s *Server) handleStopTask(r *http.Request) (any, error) {
 }
 
 func (s *Server) handleTaskOutput(r *http.Request) (any, error) {
-	sess, err := s.attachedSession(r.PathValue("name"))
+	sess, err := s.attachedSession(r.PathValue("project"))
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +293,7 @@ func (s *Server) handleSetting(apply func(*attached.Session, context.Context, st
 		if value == "" {
 			return nil, fail(http.StatusBadRequest, "%s is required", field)
 		}
-		sess, err := s.attachedSession(r.PathValue("name"))
+		sess, err := s.attachedSession(r.PathValue("project"))
 		if err != nil {
 			return nil, err
 		}
@@ -310,8 +315,8 @@ func (s *Server) handlePermissionMode(r *http.Request) (any, error) {
 	if mode == "" {
 		return nil, fail(http.StatusBadRequest, "mode is required")
 	}
-	name := r.PathValue("name")
-	sess, err := s.attachedSession(name)
+	id := r.PathValue("project")
+	sess, err := s.attachedSession(id)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +324,7 @@ func (s *Server) handlePermissionMode(r *http.Request) (any, error) {
 	defer cancel()
 	err = sess.SetPermissionMode(ctx, mode)
 	if errors.Is(err, attached.ErrNeedsRestart) {
-		err = s.restartProject(name, func(p *state.Project) {
+		err = s.restartProject(id, func(p *state.Project) {
 			next := state.Attached{}
 			if p.Attached != nil {
 				next = *p.Attached
@@ -391,9 +396,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, a auth.Acc
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	defer s.auth.Track(a, cancel)()
-	name := r.URL.Query().Get("session")
-	if name != "" {
-		if _, err := s.dirOf(name); err != nil {
+	id := r.URL.Query().Get("session")
+	if id != "" {
+		if _, err := s.dirOf(id); err != nil {
 			respond.Error(w, r, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -409,8 +414,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, a auth.Acc
 	sw.summary(s.host)
 
 	var sub *attached.Subscription
-	if name != "" {
-		sub = s.host.Subscribe(name, cursor)
+	if id != "" {
+		sub = s.host.Subscribe(id, cursor)
 		defer func() { sub.Close() }()
 		sw.open(sub)
 	}
@@ -439,9 +444,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, a auth.Acc
 			if sub == nil {
 				break
 			}
-			if s.host.Epoch(name) != sub.Epoch {
+			if s.host.Epoch(id) != sub.Epoch {
 				sub.Close()
-				sub = s.host.Subscribe(name, "")
+				sub = s.host.Subscribe(id, "")
 				sw.open(sub)
 			} else if data, ok := sub.Snapshot(); ok {
 				sw.event("", "session", data)

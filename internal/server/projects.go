@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tanq16/claudex/internal/attached"
@@ -29,6 +30,8 @@ var (
 )
 
 type projectView struct {
+	ID         string            `json:"id"`
+	Root       string            `json:"root"`
 	Dir        string            `json:"dir"`
 	Name       string            `json:"name"`
 	Agent      string            `json:"agent"`
@@ -41,6 +44,9 @@ type projectView struct {
 	Connectors bool              `json:"connectors"`
 	Cleanable  bool              `json:"cleanable"`
 	Compact    *schedule.Compact `json:"compact"`
+	Run        *attached.Summary `json:"run,omitzero"`
+	Branch     string            `json:"branch,omitempty"`
+	path       string
 }
 
 func millis(t time.Time) *int64 {
@@ -55,40 +61,50 @@ func (s *Server) handleState(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	projects, err := s.projects(st)
-	if err != nil {
-		return nil, err
+	roots, names := s.rootViews()
+	projects := s.projects(st, names)
+	if r.URL.Query().Has("branches") {
+		var wg sync.WaitGroup
+		for i := range projects {
+			if projects[i].Active {
+				wg.Go(func() {
+					defer logPanic()
+					projects[i].Branch, _ = currentBranch(r.Context(), projects[i].path)
+				})
+			}
+		}
+		wg.Wait()
 	}
 	return map[string]any{
-		"root":     s.abbrev(s.root),
+		"roots":    roots,
 		"accounts": s.accounts(),
 		"projects": projects,
 		"presets":  s.presets(st),
 	}, nil
 }
 
-func (s *Server) projects(st *state.State) ([]projectView, error) {
-	entries, err := os.ReadDir(s.root)
-	if err != nil {
-		return nil, err
-	}
-	live := s.host.Settings()
+func (s *Server) projects(st *state.State, names map[string][]string) []projectView {
+	live, runs := s.host.Settings(), s.host.Summary()
 
-	views := []projectView{}
-	for _, e := range entries {
-		name := e.Name()
-		if !e.IsDir() || strings.HasPrefix(name, ".") {
-			continue
+	var dirs []string
+	for root, found := range names {
+		for _, name := range found {
+			dirs = append(dirs, filepath.Join(root, name))
 		}
-		dir := filepath.Join(s.root, name)
+	}
+	views := []projectView{}
+	for _, dir := range dirs {
+		id := projectID(dir)
 		p := s.entry(st, dir)
-		run, active := live[name]
+		run, active := live[id]
 		picked := slices.DeleteFunc(slices.Clone(p.MCP), func(server string) bool { return !s.mcp.Has(server) })
 		servers := slices.Concat(mcp.ProjectNames(dir), picked)
 		slices.Sort(servers)
 		v := projectView{
+			ID:         id,
+			Root:       rootID(filepath.Dir(dir)),
 			Dir:        s.abbrev(dir),
-			Name:       name,
+			Name:       filepath.Base(dir),
 			Agent:      p.Agent,
 			Account:    s.abbrev(p.Account),
 			Active:     active,
@@ -97,6 +113,10 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 			Connectors: p.Connectors,
 			Cleanable:  workspace.Applied(dir),
 			Compact:    p.Compact.Filled(),
+			path:       dir,
+		}
+		if sum, ok := runs[id]; ok {
+			v.Run = &sum
 		}
 		if active {
 			v.StartedAt = millis(run.StartedAt)
@@ -121,9 +141,9 @@ func (s *Server) projects(st *state.State) ([]projectView, error) {
 		if c := cmp.Compare(deref(b.LastActive), deref(a.LastActive)); c != 0 {
 			return c
 		}
-		return strings.Compare(a.Name, b.Name)
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Dir, b.Dir))
 	})
-	return views, nil
+	return views
 }
 
 func deref(p *int64) int64 {
@@ -139,6 +159,7 @@ func fileExists(path string) bool {
 }
 
 type startRequest struct {
+	Root           string   `json:"root"`
 	Name           string   `json:"name"`
 	Agent          string   `json:"agent"`
 	Source         string   `json:"source"`
@@ -153,6 +174,8 @@ type startRequest struct {
 	InitGit        bool     `json:"initGit"`
 }
 
+func (r startRequest) id() string { return r.Root + idSep + r.Name }
+
 func (s *Server) readStart(r *http.Request) (req startRequest, agent, dir, account string, err error) {
 	if err = decode(r, &req); err != nil {
 		return
@@ -166,7 +189,7 @@ func (s *Server) readStart(r *http.Request) (req startRequest, agent, dir, accou
 	if req.Servers, err = s.pickedServers(req.Servers); err != nil {
 		return
 	}
-	if dir, err = s.dirOf(req.Name); err != nil {
+	if dir, err = s.dirOf(req.id()); err != nil {
 		return
 	}
 	account, err = s.resolveAccount(req.Account)
@@ -215,13 +238,13 @@ func (s *Server) handleCommand(r *http.Request) (any, error) {
 		return nil, err
 	}
 	p := launchProject(req, agent, account, st.Projects[dir])
-	cfg := s.launchConfig(req.Name, dir, p, req.Continue)
+	cfg := s.launchConfig(req.id(), dir, p, req.Continue)
 	l := attached.LaunchFor(cfg)
 	if !cfg.Antigravity && account != s.defaultAccount {
 		l.Env = append([]string{"CLAUDE_CONFIG_DIR=" + s.abbrev(account)}, l.Env...)
 	}
 	for i, arg := range l.Args {
-		if arg == cfg.LogFile || arg == paths.MCPSessionFile(s.config, req.Name) {
+		if arg == cfg.LogFile || arg == paths.MCPSessionFile(s.config, req.id()) {
 			l.Args[i] = s.abbrev(arg)
 		}
 	}
@@ -234,7 +257,7 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 		return nil, err
 	}
 
-	if s.host.Live(req.Name) {
+	if s.host.Live(req.id()) {
 		return nil, fail(http.StatusConflict, "%s already has a running session", req.Name)
 	}
 	if err := s.prepareSource(r, req, dir); err != nil {
@@ -251,17 +274,21 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, err := s.dirOf(req.id()); err != nil {
+		discard()
+		return nil, err
+	}
 	st, err := s.loadState()
 	if err != nil {
 		discard()
 		return nil, err
 	}
-	if s.host.Live(req.Name) {
+	if s.host.Live(req.id()) {
 		return nil, fail(http.StatusConflict, "%s already has a running session", req.Name)
 	}
 
 	p := launchProject(req, agent, account, st.Projects[dir])
-	if err := s.startAttached(req.Name, dir, p, req.Continue); err != nil {
+	if err := s.startAttached(req.id(), dir, p, req.Continue); err != nil {
 		discard()
 		return nil, err
 	}
@@ -269,8 +296,8 @@ func (s *Server) handleStart(r *http.Request) (any, error) {
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	slog.Info("session started", "project", req.Name, "agent", cmp.Or(agent, "claude"), "continue", req.Continue)
-	return map[string]any{"name": req.Name, "continue": req.Continue}, nil
+	slog.Info("session started", "project", dir, "agent", cmp.Or(agent, "claude"), "continue", req.Continue)
+	return map[string]any{"id": req.id(), "continue": req.Continue}, nil
 }
 
 func agentOf(v string) (string, error) {
@@ -285,7 +312,7 @@ func agentOf(v string) (string, error) {
 
 func (s *Server) prepareSource(r *http.Request, req startRequest, dir string) error {
 	if req.Source == "existing" {
-		return s.requireDir(req.Name, dir)
+		return s.requireDir(dir)
 	}
 	if req.Source != "empty" && req.Source != "clone" {
 		return fail(http.StatusBadRequest, "source must be existing, empty, or clone")
@@ -319,33 +346,34 @@ func (s *Server) prepareSource(r *http.Request, req startRequest, dir string) er
 	return nil
 }
 
-func (s *Server) stopProject(name string) (*state.State, string, state.Project, error) {
+func (s *Server) stopProject(id string) (*state.State, string, state.Project, error) {
 	st, err := s.loadState()
 	if err != nil {
 		return nil, "", state.Project{}, err
 	}
-	dir, p, err := s.project(st, name)
+	dir, p, err := s.project(st, id)
 	if err != nil {
 		return nil, "", state.Project{}, err
 	}
-	if live, ok := s.host.Settings()[name]; ok {
+	if live, ok := s.host.Settings()[id]; ok {
 		next := state.Attached{}
 		if p.Attached != nil {
 			next = *p.Attached
 		}
 		next.Model, next.Effort, next.PermissionMode = live.Model, live.Effort, live.PermissionMode
+		next.Unread, next.Failed = live.Unread, live.Failed
 		p.Attached, p.Schedule, p.Later, p.Sequences = &next, live.Schedule, live.Later, live.Sequences
 	}
-	return st, dir, p, s.host.Stop(name)
+	return st, dir, p, s.host.Stop(id)
 }
 
 func (s *Server) handleStop(r *http.Request) (any, error) {
-	name := r.PathValue("name")
+	id := r.PathValue("project")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, dir, p, err := s.stopProject(name)
+	st, dir, p, err := s.stopProject(id)
 	if errors.Is(err, attached.ErrNotRunning) {
-		return nil, fail(http.StatusConflict, "%s is not running", name)
+		return nil, fail(http.StatusConflict, "%s is not running", nameOf(id))
 	}
 	if err != nil {
 		return nil, err
@@ -355,21 +383,21 @@ func (s *Server) handleStop(r *http.Request) (any, error) {
 	if err := s.saveState(st); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": name}, nil
+	return map[string]string{"id": id}, nil
 }
 
 func (s *Server) handleRestart(r *http.Request) (any, error) {
-	name := r.PathValue("name")
-	if err := s.restartProject(name, nil); err != nil {
+	id := r.PathValue("project")
+	if err := s.restartProject(id, nil); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": name}, nil
+	return map[string]string{"id": id}, nil
 }
 
-func (s *Server) restartProject(name string, change func(*state.Project)) error {
+func (s *Server) restartProject(id string, change func(*state.Project)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st, dir, p, err := s.stopProject(name)
+	st, dir, p, err := s.stopProject(id)
 	if err != nil && !errors.Is(err, attached.ErrNotRunning) {
 		return err
 	}
@@ -381,7 +409,7 @@ func (s *Server) restartProject(name string, change func(*state.Project)) error 
 	if err := s.saveState(st); err != nil {
 		return err
 	}
-	return s.startAttached(name, dir, p, true)
+	return s.startAttached(id, dir, p, true)
 }
 
 func (s *Server) pickedServers(names []string) ([]string, error) {
@@ -406,54 +434,54 @@ func (s *Server) handleSetConnectors(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := r.PathValue("name")
-	running, err := s.storeConnectors(name, req.Connectors, servers)
+	id := r.PathValue("project")
+	running, err := s.storeConnectors(id, req.Connectors, servers)
 	if err != nil {
 		return nil, err
 	}
 	if running {
-		if err := s.restartProject(name, nil); err != nil {
+		if err := s.restartProject(id, nil); err != nil {
 			return nil, err
 		}
 	}
-	return map[string]any{"name": name, "restarted": running}, nil
+	return map[string]any{"id": id, "restarted": running}, nil
 }
 
-func (s *Server) storeConnectors(name string, on bool, servers []string) (running bool, err error) {
+func (s *Server) storeConnectors(id string, on bool, servers []string) (running bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.loadState()
 	if err != nil {
 		return false, err
 	}
-	dir, p, err := s.project(st, name)
+	dir, p, err := s.project(st, id)
 	if err != nil {
 		return false, err
 	}
 	if on && p.Antigravity() {
-		return false, fail(http.StatusBadRequest, "%s runs Antigravity, which has no claude.ai connectors", name)
+		return false, fail(http.StatusBadRequest, "%s runs Antigravity, which has no claude.ai connectors", nameOf(id))
 	}
 	p.Connectors, p.MCP = on, servers
 	st.Projects[dir] = p
-	return s.host.Live(name), s.saveState(st)
+	return s.host.Live(id), s.saveState(st)
 }
 
 func (s *Server) handleClean(r *http.Request) (any, error) {
-	name := r.PathValue("name")
+	id := r.PathValue("project")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	dir, err := s.projectDir(name)
+	dir, err := s.projectDir(id)
 	if err != nil {
 		return nil, err
 	}
 	if err := workspace.Clean(dir); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": name}, nil
+	return map[string]string{"id": id}, nil
 }
 
 func (s *Server) handlePresetStatus(r *http.Request) (any, error) {
-	dir, err := s.projectDir(r.PathValue("name"))
+	dir, err := s.projectDir(r.PathValue("project"))
 	if err != nil {
 		return nil, err
 	}
@@ -469,7 +497,7 @@ func (s *Server) handlePresetStatus(r *http.Request) (any, error) {
 }
 
 func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
-	name := r.PathValue("name")
+	id := r.PathValue("project")
 	var req struct {
 		Presets  []string `json:"presets"`
 		Existing string   `json:"existing"`
@@ -479,7 +507,7 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	dir, err := s.projectDir(name)
+	dir, err := s.projectDir(id)
 	if err != nil {
 		return nil, err
 	}
@@ -492,13 +520,13 @@ func (s *Server) handleApplyPresets(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	slog.Info("presets applied", "project", name, "presets", req.Presets, "renamed", len(res.Renamed))
+	slog.Info("presets applied", "project", dir, "presets", req.Presets, "renamed", len(res.Renamed))
 	return res, nil
 }
 
-func (s *Server) requireDir(name, dir string) error {
+func (s *Server) requireDir(dir string) error {
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return fail(http.StatusNotFound, "%s is not a directory under %s", name, s.abbrev(s.root))
+		return fail(http.StatusNotFound, "%s is not a directory", s.abbrev(dir))
 	}
 	return nil
 }

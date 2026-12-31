@@ -244,7 +244,7 @@ views.mcp = (() => {
         });
         const go = m.el.querySelector('[data-submit]');
         const submit = async () => {
-            const r = await ui.submit(m, () => api.setConnectors(p.name, connectors, picks(chosen)));
+            const r = await ui.submit(m, () => api.setConnectors(p.id, connectors, picks(chosen)));
             if (!r.ok) return;
             ui.toast(r.result.restarted ? `Connectors changed, restarted ${p.name} with --continue` : `Connectors saved for ${p.name}`, { kind: 'success' });
             app.refresh();

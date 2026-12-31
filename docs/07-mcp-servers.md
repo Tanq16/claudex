@@ -23,4 +23,4 @@ Sign in opens the service's page in a new tab, which returns to ClaudeX at `/mcp
 
 ## Storage
 
-Servers and their tokens live unencrypted in `~/.config/claudex/mcp-servers.json`, readable only by your user. Each session's server list is in `~/.config/claudex/mcp-sessions/<project>.json`.
+Servers and their tokens live unencrypted in `~/.config/claudex/mcp-servers.json`, readable only by your user. Each session's server list is in `~/.config/claudex/mcp-sessions/`.

@@ -159,7 +159,7 @@ const dictation = (() => {
         }
         landed.set(r.project, { raw: r.pieces.map((p) => p.raw).join(' '), notes: r.pieces.map((p) => p.note).filter(Boolean), parts: r.pieces.length, bytes: r.bytes });
         const seen = views.chat.receive(r.project, text);
-        if (!seen) ui.toast(`Dictation added to ${r.project}`, { kind: 'success', action: { label: 'Open', onClick: () => app.go(`#/project/${encodeURIComponent(r.project)}`) } });
+        if (!seen) ui.toast(`Dictation added to ${projects.name(r.project)}`, { kind: 'success', action: { label: 'Open', onClick: () => app.go(projects.link(r.project)) } });
         changed();
     };
 
@@ -243,11 +243,11 @@ const dictation = (() => {
     const line = (lead, text, actions) => `<div class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-3 text-sm">${lead}${text}<span class="ml-auto flex shrink-0 items-center gap-1.5">${actions}</span></div>`;
     const spinner = () => ui.spinner('size-4 shrink-0 text-mauve');
 
-    const recordingHtml = (name) => {
-        const here = rec.project === name;
+    const recordingHtml = (id) => {
+        const here = rec.project === id;
         const open = here ? '' : ui.button('Open', { size: 'sm', variant: 'ghost', action: 'dictation-open' });
         const drop = here ? ui.button('Cancel', { size: 'sm', variant: 'ghost', action: 'dictation-discard' }) : '';
-        const elsewhere = here ? '' : ` <span class="text-overlay1">in ${ui.esc(rec.project)}</span>`;
+        const elsewhere = here ? '' : ` <span class="text-overlay1">in ${ui.esc(projects.name(rec.project))}</span>`;
         if (rec.phase === 'opening') return line(spinner(), '<span class="text-subtext0">Waiting for the microphone</span>', `${open}${drop}`);
         if (rec.phase === 'finishing') return line(spinner(), `<span class="text-subtext0">${rec.lost ? 'Reconnecting' : 'Transcribing'}${elsewhere}</span>`, `${open}${drop}`);
         if (rec.phase === 'failed') {
@@ -260,8 +260,8 @@ const dictation = (() => {
             `${open}${drop}${ui.button('Stop', { icon: 'square', size: 'sm', action: 'dictation-stop' })}`);
     };
 
-    const landedHtml = (name) => {
-        const l = landed.get(name);
+    const landedHtml = (id) => {
+        const l = landed.get(id);
         const failed = l.notes.length;
         const note = failed ? `<span data-tip="${ui.esc(l.notes[0])}" class="flex min-w-0 items-center gap-1.5 text-xs ink-peach"><i data-icon="triangle-alert" class="size-3.5 shrink-0"></i>${failed === l.parts ? 'Not cleaned up' : `${failed} of ${l.parts} parts not cleaned up`}</span>` : '';
         return line('<i data-icon="check" class="size-4 shrink-0 text-green"></i>', `<span class="text-subtext0">Dictated ${fmt.dur(seconds(l.bytes) * 1000)}</span>${note}`,
@@ -272,7 +272,7 @@ const dictation = (() => {
     ui.on('dictation-stop', stop);
     ui.on('dictation-discard', discard);
     ui.on('dictation-retry', retry);
-    ui.on('dictation-open', () => rec && app.go(`#/project/${encodeURIComponent(rec.project)}`));
+    ui.on('dictation-open', () => rec && app.go(projects.link(rec.project)));
     ui.on('dictation-dismiss', () => {
         landed.delete(app.params[0]);
         changed();
@@ -304,14 +304,14 @@ const dictation = (() => {
         enabled: () => Boolean(view?.enabled),
         ready: () => Boolean(view?.enabled && view.ready),
         tick,
-        clear(name) {
-            if (landed.delete(name)) changed();
+        clear(id) {
+            if (landed.delete(id)) changed();
         },
-        barHtml: (name) => (rec && (rec.project === name || rec.phase !== 'failed') ? recordingHtml(name) : landed.has(name) ? landedHtml(name) : ''),
+        barHtml: (id) => (rec && (rec.project === id || rec.phase !== 'failed') ? recordingHtml(id) : landed.has(id) ? landedHtml(id) : ''),
         micHtml(ok) {
             if (!view?.enabled && !rec) return '';
             const on = rec?.phase === 'recording';
-            const tip = on ? 'Stop dictating' : rec ? `Dictation is running in ${rec.project}` : view && !view.ready ? 'Set up dictation' : 'Dictate';
+            const tip = on ? 'Stop dictating' : rec ? `Dictation is running in ${projects.name(rec.project)}` : view && !view.ready ? 'Set up dictation' : 'Dictate';
             return ui.iconButton('mic', { tip, variant: on ? 'danger' : 'secondary', size: 'sm', action: 'dictation-toggle', disabled: !on && (!ok || Boolean(rec)) });
         },
     };

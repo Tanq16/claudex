@@ -153,6 +153,17 @@ views.settings = (() => {
         return panel('ClaudeX', `<ul class="-mx-2 flex flex-col">${accountRow('package', 'Version', r ? `<span class="font-mono">${esc(r.version)}</span>` : ui.skeleton('mt-1 h-3 w-24'), action)}</ul>`);
     };
 
+    const rootRow = (r) => `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5">
+        ${ui.tile('folder-root', r.error ? 'red' : 'neutral', 'sm')}
+        <div class="min-w-0 flex-1">
+            <p data-tip="${esc(r.path)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm text-text">${esc(r.path)}</p>
+            <p class="text-xs ${r.error ? 'text-red' : 'text-overlay1'}">${r.error ? `Unavailable: ${esc(r.error)}` : `${fmt.plural(r.projects, 'project')}${r.default ? ', used until you add a root' : ''}`}</p>
+        </div>
+        ${r.default ? '' : ui.iconButton('trash-2', { tip: 'Remove', size: 'sm', variant: 'danger', disabled: busy(`root:${r.id}`), action: 'settings-root-remove', attrs: `data-id="${esc(r.id)}" data-name="root-${esc(r.id)}"` })}
+    </li>`;
+
+    const rootsPanel = () => panel('Project roots', `<ul class="-mx-2 flex flex-col">${s.data.roots.map(rootRow).join('')}</ul>`, { aside: ui.button('Add', { icon: 'plus', size: 'sm', action: 'settings-root-add' }) });
+
     const securityPanel = () => {
         const me = app.me;
         if (!me) return '';
@@ -191,7 +202,7 @@ views.settings = (() => {
     const generalBody = () => `<div data-scroll="lane" data-scroll-key="general" class="-mr-3 min-h-0 flex-1 overflow-y-auto sm:-mr-3.5">
         <div class="grid gap-4 sm:grid-cols-2 lg:min-h-full lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_minmax(18rem,1fr)] 3xl:grid-cols-[minmax(0,1fr)_28rem]">
             ${accountsPanel()}
-            <div class="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">${releasePanel()}${browserPanel()}${securityPanel()}</div>
+            <div class="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">${rootsPanel()}${releasePanel()}${browserPanel()}${securityPanel()}</div>
             ${activityPanel()}
         </div>
     </div>`;
@@ -227,12 +238,6 @@ views.settings = (() => {
             ${groupHeader('Agents')}
             <ul class="flex flex-col gap-1 md:flex-row md:flex-wrap md:gap-x-6">${agentRow('fa-claude', 'Claude Code', m?.claude)}${agentRow('antigravity', 'Antigravity', m?.agy)}</ul>
         </section>
-        ${s.data ? `<p class="flex items-center gap-3 rounded-2xl bg-base px-4 py-3">
-            <i data-icon="folder-root" class="size-4 shrink-0 text-overlay1"></i>
-            <span class="${ui.cls.label}">Projects root</span>
-            <span data-tip="${esc(s.data.root)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} text-right font-mono text-sm text-text">${esc(s.data.root)}</span>
-            <span data-tip="Read-only" class="text-overlay0">${icon('lock', 'size-3.5')}</span>
-        </p>` : ''}
         <section class="flex flex-col gap-2">
             ${groupHeader('Listening ports', m && !m.portsError ? m.ports.length : undefined)}
             ${ports}
@@ -692,20 +697,20 @@ views.settings = (() => {
         enter(next);
     };
 
-    const addPreset = () => {
+    const lookModal = ({ title, icon: tile, field, verb, verbIcon, ready, wait, look, found: foundHtml, send, done }) => {
         let looking = null;
         let timer = 0;
         const m = ui.modal.open({
-            title: 'Track a preset',
-            icon: 'package',
-            body: `<form id="preset-form" novalidate class="flex flex-col gap-4 pt-1">
-                ${ui.field('Repository path', ui.input({ name: 'source', icon: 'fa-github', placeholder: 'owner/repo/path/to/skills', mono: true, attrs: 'autofocus autocapitalize="off"' }), { hint: 'A link to the folder on GitHub works too.' })}
+            title,
+            icon: tile,
+            body: `<form id="look-form" novalidate class="flex flex-col gap-4 pt-1">
+                ${field}
                 <div data-found aria-live="polite" class="empty:hidden"></div>
             </form>`,
-            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Track', { icon: 'plus', variant: 'primary', type: 'submit', attrs: 'form="preset-form" hidden' })}`,
+            footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button(verb, { icon: verbIcon, variant: 'primary', type: 'submit', attrs: 'form="look-form" hidden' })}`,
             onClose: () => reset(),
         });
-        const input = m.el.querySelector('[data-name="source"]');
+        const input = m.el.querySelector('form input');
         const found = m.el.querySelector('[data-found]');
         const go = m.el.querySelector('[type="submit"]');
         const reset = () => {
@@ -717,23 +722,15 @@ views.settings = (() => {
             found.innerHTML = html;
             ui.icons(found);
         };
-        const foundHtml = (r) => `<section class="flex flex-col gap-3 rounded-2xl bg-base p-4">
-            <h3 class="font-mono text-sm wrap-anywhere text-text">${esc(r.name)}</h3>
-            ${r.skills.length ? `<div class="flex flex-col gap-2">
-                <p class="text-sm text-subtext0">Installs ${fmt.plural(r.skills.length, 'skill')}</p>
-                <ul data-scroll class="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto">${r.skills.map((x) => `<li class="max-w-full">${ui.chip(x, { mono: true })}</li>`).join('')}</ul>
-            </div>` : '<p class="text-sm text-subtext0">No skills in this folder</p>'}
-            <p class="flex items-center gap-2 text-sm text-subtext0">${icon(r.rules ? 'check' : 'circle-minus', `size-4 ${r.rules ? 'text-green' : 'text-overlay1'}`)}${r.rules ? 'Includes rules from' : 'No'} <span class="font-mono text-xs">AGENTS.partial.md</span></p>
-        </section>`;
-        const look = async () => {
+        const check = async () => {
             reset();
             const mine = new AbortController();
             looking = mine;
             ui.invalid(input);
             m.el.querySelector('[data-form-error]')?.remove();
-            show(`<p class="flex items-center gap-2 px-1 text-sm text-overlay1">${ui.spinner()}Looking in the repository</p>`);
+            show(`<p class="flex items-center gap-2 px-1 text-sm text-overlay1">${ui.spinner()}${wait}</p>`);
             try {
-                const r = await api.lookRemotePreset(input.value.trim(), mine.signal);
+                const r = await look(input.value.trim(), mine.signal);
                 if (looking !== mine) return;
                 show(foundHtml(r));
                 go.hidden = false;
@@ -749,19 +746,85 @@ views.settings = (() => {
             m.el.querySelector('[data-form-error]')?.remove();
             show('');
             go.hidden = true;
-            if (/[^/]\/[^/]/.test(input.value.trim())) timer = setTimeout(look, 600);
+            if (ready.test(input.value.trim())) timer = setTimeout(check, 600);
         });
         m.el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) m.close(); });
         m.el.querySelector('form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (go.hidden) return look();
+            if (go.hidden) return check();
             if (go.disabled) return;
-            const r = await ui.submit(m, () => api.addRemotePreset(input.value.trim()));
+            const r = await ui.submit(m, () => send(input.value.trim()));
             if (!r.ok) return;
-            ui.toast(`Tracking ${r.result.name}`, { kind: 'success' });
+            ui.toast(done(r.result), { kind: 'success' });
             app.refresh();
         });
     };
+
+    const foundList = (title, label, items) => `<h3 class="font-mono text-sm wrap-anywhere text-text">${esc(title)}</h3>
+        <div class="flex flex-col gap-2">
+            <p class="text-sm text-subtext0">${label}</p>
+            ${items.length ? `<ul data-scroll class="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto">${items.map((x) => `<li class="max-w-full">${ui.chip(x, { mono: true })}</li>`).join('')}</ul>` : ''}
+        </div>`;
+
+    const addPreset = () => lookModal({
+        title: 'Track a preset',
+        icon: 'package',
+        field: ui.field('Repository path', ui.input({ name: 'source', icon: 'fa-github', placeholder: 'owner/repo/path/to/skills', mono: true, attrs: 'autofocus autocapitalize="off"' }), { hint: 'A link to the folder on GitHub works too.' }),
+        verb: 'Track',
+        verbIcon: 'plus',
+        ready: /[^/]\/[^/]/,
+        wait: 'Looking in the repository',
+        look: api.lookRemotePreset,
+        found: (r) => `<section class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+            ${foundList(r.name, r.skills.length ? `Installs ${fmt.plural(r.skills.length, 'skill')}` : 'No skills in this folder', r.skills)}
+            <p class="flex items-center gap-2 text-sm text-subtext0">${icon(r.rules ? 'check' : 'circle-minus', `size-4 ${r.rules ? 'text-green' : 'text-overlay1'}`)}${r.rules ? 'Includes rules from' : 'No'} <span class="font-mono text-xs">AGENTS.partial.md</span></p>
+        </section>`,
+        send: api.addRemotePreset,
+        done: (r) => `Tracking ${r.name}`,
+    });
+
+    const addRoot = () => lookModal({
+        title: 'Add a project root',
+        icon: 'folder-root',
+        field: ui.field('Folder', ui.input({ name: 'path', icon: 'folder', placeholder: '~/Documents', mono: true, attrs: 'autofocus autocapitalize="off" autocorrect="off"' }), { hint: 'Every folder directly inside it becomes a project.' }),
+        verb: 'Add',
+        verbIcon: 'plus',
+        ready: /^[~/]/,
+        wait: 'Looking in the folder',
+        look: api.lookRoot,
+        found: (r) => `<section class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+            ${foundList(r.path, r.projects.length ? `Adds ${fmt.plural(r.projects.length, 'project')}` : 'No folders in it yet', r.projects)}
+        </section>
+        ${r.repo ? `<div class="mt-3">${ui.banner({ tone: 'peach', icon: 'triangle-alert', body: 'This folder is a git repository itself. To use it as one project, add the folder that holds it.' })}</div>` : ''}`,
+        send: api.addRoot,
+        done: (r) => `Added ${r.path}${r.resumed ? `, ${fmt.plural(r.resumed, 'session')} resumed` : ''}`,
+    });
+
+    const removeRoot = async (id) => {
+        const root = s.data.roots.find((r) => r.id === id);
+        const active = store.state.projects.filter((p) => p.root === id && p.active);
+        if (active.length) {
+            ui.modal.open({
+                title: 'Stop its sessions first',
+                icon: 'folder-root',
+                size: 'sm',
+                body: `<p class="text-sm text-subtext0"><span class="font-mono text-text">${esc(root.path)}</span> has ${fmt.plural(active.length, 'running session')}. Stop ${active.length === 1 ? 'it' : 'them'} from the dashboard, then remove the root.</p>
+                    <ul data-scroll class="mt-3 flex max-h-56 flex-wrap gap-1.5 overflow-y-auto pb-2">${active.map((p) => `<li class="max-w-full">${ui.chip(p.name, { mono: true })}</li>`).join('')}</ul>`,
+            });
+            return;
+        }
+        const ok = await ui.confirm({
+            title: 'Remove the project root?',
+            icon: 'folder-root',
+            danger: true,
+            confirmLabel: 'Remove',
+            message: `<span class="font-mono text-text">${esc(root.path)}</span> and its projects leave ClaudeX. Nothing on disk changes, and adding it again brings back each project's settings.`,
+        });
+        if (ok) run(`root:${id}`, 'Remove root', () => api.removeRoot(id), `${root.path} removed`);
+    };
+
+    ui.on('settings-root-add', addRoot);
+    ui.on('settings-root-remove', (el) => removeRoot(el.dataset.id));
 
     const valueField = (kind, value, options) => {
         switch (kind) {
@@ -1257,7 +1320,7 @@ views.settings = (() => {
         const tag = r.latest;
         if (!tag || tag === r.version) return ui.toast(`ClaudeX ${r.version} is the latest release`, { icon: 'circle-check' });
         const pending = Object.entries(r.busy || {});
-        const cut = pending.length ? `<span class="mt-3 block">These sessions are busy, and their turns get cut off:</span><span class="mt-1.5 flex flex-col gap-1">${pending.map(([n, items]) => `<span class="block"><span class="text-text">${esc(n)}</span>: ${esc(items.join(', '))}</span>`).join('')}</span>` : '';
+        const cut = pending.length ? `<span class="mt-3 block">These sessions are busy, and their turns get cut off:</span><span class="mt-1.5 flex flex-col gap-1">${pending.map(([id, items]) => `<span class="block"><span class="text-text">${esc(projects.name(id))}</span>: ${esc(items.join(', '))}</span>`).join('')}</span>` : '';
         const yes = await ui.confirm({ title: `Update to ${tag}?`, icon: 'download', confirmLabel: 'Update', message: `ClaudeX replaces its binary with ${esc(tag)} and restarts in place. Running sessions respawn with --continue.${cut}` });
         if (yes) restartModal(tag);
     });

@@ -127,8 +127,9 @@ func (s *Server) handleSettings(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	roots, _ := s.rootViews()
 	return map[string]any{
-		"root":          s.abbrev(s.root),
+		"roots":         roots,
 		"accounts":      views,
 		"defaultsCount": len(defaults.Settings),
 		"presets":       s.presets(st),

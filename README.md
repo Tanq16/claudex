@@ -35,7 +35,7 @@ Built to run agent work from one page:
 - Rendered chats beside the project's files
 - Antigravity chats through `agy acp`, beside Claude
 - MCP servers added and signed in to from the browser, shared by Claude and Antigravity
-- Every folder under the root as a project, with restarts that continue the conversation
+- Every folder in your project roots as a project, with restarts that continue the conversation
 - Timed messages, repeating tasks, and playbooks of saved prompts, sent with no browser open
 - A login shell in the browser, on the Terminal page
 - Dictation into the message box, transcribed on your machine and cleaned up by the project's own agent
@@ -132,10 +132,10 @@ There are two ways to use it:
 - **Presets**, opt-in per project. Apply presets replaces those files with copies built from presets you keep in git repositories.
 
 ```bash
-claudex -root ~/code  # http://127.0.0.1:8080
+claudex  # http://127.0.0.1:8080
 ```
 
-- **Projects** are the folders under the root. A project is active while its chat runs.
+- **Projects** are the folders in your project roots, added under Settings > General. A project is active while its chat runs.
 - **Chats** run `claude -p` on the project page, with approval cards.
 - **Antigravity chats** run `agy acp`, picked in the new-session dialog.
 - **New session** picks a directory, Claude or Antigravity, an account, the model, and permissions.

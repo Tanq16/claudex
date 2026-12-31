@@ -46,17 +46,21 @@ type pullRequest struct {
 	Checks checkCounts `json:"checks"`
 }
 
+func currentBranch(ctx context.Context, dir string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "branch", "--show-current").Output()
+	return strings.TrimSpace(string(out)), err
+}
+
 func (s *Server) handleGit(r *http.Request) (any, error) {
-	dir, err := s.projectDir(r.PathValue("name"))
+	dir, err := s.projectDir(r.PathValue("project"))
 	if err != nil {
 		return nil, err
 	}
 	var g gitStatus
-	out, err := exec.CommandContext(r.Context(), "git", "-C", dir, "branch", "--show-current").Output()
-	if err != nil {
+	if g.Branch, err = currentBranch(r.Context(), dir); err != nil {
 		return g, nil
 	}
-	if g.Branch = strings.TrimSpace(string(out)); g.Branch != "" {
+	if g.Branch != "" {
 		g.PR = s.pullRequest(r.Context(), dir, g.Branch, r.URL.Query().Has("latest"))
 		return g, nil
 	}

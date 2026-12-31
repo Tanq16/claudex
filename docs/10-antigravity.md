@@ -25,4 +25,4 @@ The session rail shows the Gemini 5-hour and weekly limits from `agy usage --jso
 ## Environment and logs
 
 - **Every `agy` run** gets `AGY_CLI_DISABLE_AUTO_UPDATE=true`, including the `agy models` call behind the model list. Sessions also get `AGY_CLI_AUTO_COMPACT_OVERRIDE=90%`.
-- **Logs** are in `~/.config/claudex/agy-logs/<project>.log`. The error lines from the end of it show when `agy` exits.
+- **Logs** are in `~/.config/claudex/agy-logs/`, one file per project. The error lines from the end of that file show when `agy` exits.
