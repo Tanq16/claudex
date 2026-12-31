@@ -117,7 +117,8 @@
     const SOURCE_MAX = 2 * 1024 * 1024;
     const isTable = (f) => f.kind === 'code' && !!sepOf(f.path);
     const renderedOnly = (f) => (isTable(f) && f.size > SOURCE_MAX) || (f.kind === 'page' && f.content === undefined);
-    const showsRendered = (f) => (f.kind === 'markdown' || f.kind === 'page' || isTable(f)) && (S.mode === 'rendered' || renderedOnly(f));
+    const modeKey = (f) => (f.kind === 'page' ? 'pageMode' : 'mode');
+    const showsRendered = (f) => (f.kind === 'markdown' || f.kind === 'page' || isTable(f)) && (S[modeKey(f)] === 'rendered' || renderedOnly(f));
 
     const indexTree = (node, map = new Map()) => {
         map.set(node.path, node);
@@ -458,7 +459,7 @@
             const f = await api.file(S.name, path);
             if (S !== cur || S.selected !== path) return;
             S.file = f;
-            if (f.kind === 'page') S.mode = 'rendered';
+            S.pageMode = 'rendered';
         } catch (err) {
             if (S !== cur || S.selected !== path) return;
             S.file = { path, error: err.message };
@@ -555,7 +556,7 @@
         ui.redraw(header, `
             <nav data-p-crumbs aria-label="Path" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">${crumbs(S.selected || '')}</nav>
             <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-icon="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span data-p-meta class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
-            ${label ? ui.segmented({ name: 'project-mode', value: S.mode, options: [{ value: 'rendered', label, icon, compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
+            ${label ? ui.segmented({ name: 'project-mode', value: S[modeKey(f)], options: [{ value: 'rendered', label, icon, compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
             ${textual && !rendered ? ui.iconButton('wrap-text', { tip: 'Wrap lines', size: 'sm', pressed: wrapLines.on, action: 'project-wrap' }) : ''}
             ${rendered && f.kind === 'markdown' ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
             ${textual ? ui.iconButton('copy', { tip: 'Copy file contents', action: 'project-copy-file', size: 'sm' }) : ''}
@@ -1107,7 +1108,7 @@
         root.addEventListener('ui-change', (e) => {
             if (e.detail.name === 'project-pane') switchPane(e.detail.value);
             if (e.detail.name !== 'project-mode') return;
-            S.mode = e.detail.value;
+            S[modeKey(S.file)] = e.detail.value;
             renderViewer(true);
         });
         ui.icons(S.el);
@@ -1149,6 +1150,7 @@
             folder: '',
             file: null,
             mode: 'rendered',
+            pageMode: 'rendered',
             outline: true,
             loading: false,
             busy: null,
