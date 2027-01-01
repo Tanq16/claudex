@@ -26,6 +26,7 @@ const app = {
     next: '',
     shelf: null,
     stripKey: '',
+    lastProject: '',
 
     async start() {
         ui.initDelegation();
@@ -156,6 +157,7 @@ const app = {
         ui.popover.close();
         ui.tooltip.hide();
         viewer.current?.close();
+        if (name === 'project') app.lastProject = parts[1];
         if (name === app.current && views[name].swap) {
             app.params = parts.slice(1);
             views[name].swap(app.params);
@@ -221,6 +223,8 @@ const app = {
     strip() {
         return (store.state?.projects ?? []).filter((p) => p.active && !live.summary[p.id]?.scheduled).sort((a, b) => b.lastActive - a.lastActive);
     },
+
+    lastChat: () => projects.find(app.lastProject) ?? app.strip()[0],
 
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
@@ -488,6 +492,7 @@ const shortcuts = {
         { keys: ['alt', '/'], label: 'Start or stop dictating', typing: true, when: () => dictation.enabled(), match: (e) => e.code === 'Slash' && e.altKey && !e.shiftKey, run: () => views.chat.footer()?.querySelector('[data-action="dictation-toggle"]:not([disabled])')?.click() },
         { keys: ['alt', 'L'], label: 'Open prompts and playbooks', typing: true, match: (e) => e.code === 'KeyL' && e.altKey && !e.shiftKey, run: () => views.project.snippets() },
         { keys: ['alt', 'T'], label: 'Open the terminal', typing: true, match: (e) => e.code === 'KeyT' && e.altKey && !e.shiftKey, run: () => app.go('#/terminal') },
+        { keys: ['alt', 'C'], label: 'Switch to chat from terminal', page: 'terminal', typing: true, when: () => app.lastChat(), match: (e) => e.code === 'KeyC' && e.altKey && !e.shiftKey, run: () => app.go(projects.link(app.lastChat().id)) },
         { keys: ['?'], label: 'Show keyboard shortcuts', match: (e) => e.code === 'Slash' && e.shiftKey && !e.altKey, run: () => shortcuts.open() },
     ],
     alt: /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌥' : 'Alt',
@@ -499,12 +504,16 @@ const shortcuts = {
         ui.modal.open({ title: 'Keyboard shortcuts', icon: 'command', size: 'sm', body: `<ul class="flex flex-col pb-2">${rows}</ul>` });
     },
 
+    find(e) {
+        if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || !app.me) return;
+        if (ui.modal.stack.length || ui.popover.current || viewer.current) return;
+        return shortcuts.list.find((s) => (s.page ?? 'project') === app.current && s.match(e) && (s.typing || !e.target.matches?.(TEXT_FIELD)) && (!s.when || s.when()));
+    },
+
     init() {
         document.addEventListener('keydown', (e) => {
-            if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || !app.me || app.current !== 'project') return;
-            const s = shortcuts.active().find((x) => x.match(e));
-            if (!s || (!s.typing && e.target.matches?.(TEXT_FIELD))) return;
-            if (ui.modal.stack.length || ui.popover.current || viewer.current) return;
+            const s = shortcuts.find(e);
+            if (!s) return;
             e.preventDefault();
             s.run();
         });

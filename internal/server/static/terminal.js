@@ -109,6 +109,7 @@ const term = {
         x.onResize(({ cols, rows }) => term.send({ t: 'resize', cols, rows, e: term.epoch }));
         x.attachCustomKeyEventHandler((e) => {
             if (e.type !== 'keydown' || !e.altKey || e.ctrlKey || e.metaKey) return true;
+            if (shortcuts.find(e)) return false;
             const letter = /^Key([A-Z])$/.exec(e.code);
             const k = letter ? (e.shiftKey ? letter[1] : letter[1].toLowerCase()) : term.altBase[e.code]?.[e.shiftKey ? 1 : 0];
             if (!k) return true;

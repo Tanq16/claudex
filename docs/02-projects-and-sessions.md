@@ -66,5 +66,6 @@ The page holds the chat, the project's files, and the session's controls.
 The Terminal page runs one login shell, `$SHELL -l`, in the home directory.
 
 - **Starting:** no shell runs until Start is pressed. Start and Stop float at the top right and fade while a shell runs.
+- **Going back to the chat:** ⌥+C (Alt+C) opens the project you were last on, or the most recently active session after a reload. The shell never gets that key, so press Esc and then C to send it.
 - **Leaving the page** keeps the shell running for up to an hour.
 - **A dropped connection** ends it.
