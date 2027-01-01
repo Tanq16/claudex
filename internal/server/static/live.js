@@ -17,9 +17,9 @@ const live = (() => {
     const STATES = {
         starting: ['Starting', 'neutral', true],
         idle: ['Idle', 'neutral', false],
-        running: ['Working', 'green', true],
-        requires_action: ['Needs approval', 'yellow', true],
-        exited: ['Exited', 'red', false],
+        running: ['Working', 'success', true],
+        requires_action: ['Needs approval', 'pending', true],
+        exited: ['Exited', 'danger', false],
     };
 
     const stateChip = (state) => {

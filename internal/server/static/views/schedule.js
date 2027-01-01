@@ -6,8 +6,8 @@ views.schedule = (() => {
         const now = turn ? 'Working' : agents ? `Waiting for ${fmt.plural(agents, 'agent')}` : t.nextAt ? `Next send ${fmt.when(t.nextAt)}` : 'Working';
         const runs = t.maxRuns ? `${t.runs} of ${fmt.plural(t.maxRuns, 'run')}` : fmt.plural(t.runs, 'run');
         return `<div class="flex flex-col gap-1 px-3 py-1.5">
-            <p class="line-clamp-2 text-sm wrap-anywhere text-text">${ui.esc(t.title || t.prompt)}</p>
-            <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-overlay1"><i data-icon="${t.prompts ? 'list-ordered' : 'calendar-clock'}" class="size-3.5 shrink-0"></i><span>${cadence(t)}</span><span aria-hidden="true">·</span><span class="tabular-nums">${runs}</span><span aria-hidden="true">·</span><span class="min-w-0 wrap-anywhere text-subtext0">${now}</span></p>
+            <p class="line-clamp-2 text-sm wrap-anywhere text-strong">${ui.esc(t.title || t.prompt)}</p>
+            <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-hint"><i data-icon="${t.prompts ? 'list-ordered' : 'calendar-clock'}" class="size-3.5 shrink-0"></i><span>${cadence(t)}</span><span aria-hidden="true">·</span><span class="tabular-nums">${runs}</span><span aria-hidden="true">·</span><span class="min-w-0 wrap-anywhere text-body">${now}</span></p>
         </div>`;
     };
 

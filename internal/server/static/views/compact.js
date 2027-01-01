@@ -10,15 +10,15 @@ views.compact = (() => {
         const p = projects.find(id);
         const agent = agentOf(p);
         const parts = [enabled(p) && `at ${p.compact.threshold}% with ClaudeX`, native && `at ${native}% with ${agent}`].filter(Boolean);
-        if (parts.length) return `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span>Compacts ${parts.join(', and ')}</span></p>`;
+        if (parts.length) return `<p class="flex items-center gap-2 px-1 text-xs text-hint"><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span>Compacts ${parts.join(', and ')}</span></p>`;
         if (native === null) return '';
         const other = agent === 'Claude' ? ', or turn on <span class="font-mono">autoCompactEnabled</span> in Settings > Config' : '';
-        return ui.banner({ tone: 'peach', icon: 'triangle-alert', body: `Auto-compaction is off in ClaudeX and in ${agent}, so long work stops when the context fills up. Turn it on from the project page${other}.` });
+        return ui.banner({ tone: 'warning', icon: 'triangle-alert', body: `Auto-compaction is off in ClaudeX and in ${agent}, so long work stops when the context fills up. Turn it on from the project page${other}.` });
     };
 
     const zonesHtml = ([threshold, stopAt]) => `
-        <p><span class="text-subtext0 tabular-nums">From ${threshold}%:</span> compacts once the turn and its subagents have finished.</p>
-        <p><span class="text-subtext0 tabular-nums">From ${stopAt}%:</span> stops the turn and its subagents, compacts, then sends a prompt to continue the stopped work.</p>`;
+        <p><span class="text-body tabular-nums">From ${threshold}%:</span> compacts once the turn and its subagents have finished.</p>
+        <p><span class="text-body tabular-nums">From ${stopAt}%:</span> stops the turn and its subagents, compacts, then sends a prompt to continue the stopped work.</p>`;
 
     const open = async (p) => {
         if (opening) return;
@@ -39,11 +39,11 @@ views.compact = (() => {
             size: 'sm',
             body: `<form id="compact-form" novalidate class="flex flex-col gap-4 pt-1">
                 <span class="-mr-3 -ml-2 block">${ui.switch({ name: 'compact-on', label: 'Compact with ClaudeX', checked: on })}</span>
-                <p class="px-1 text-xs text-overlay1">${net} That safety net works whether this is on or off.</p>
+                <p class="px-1 text-xs text-hint">${net} That safety net works whether this is on or off.</p>
                 <div data-compact-fields class="flex flex-col gap-4" ${on ? '' : 'hidden'}>
                     <div class="flex flex-col gap-2">
                         ${ui.field('Context limits', ui.slider({ name: 'limits', label: 'Context limit', min: 10, max: 85, step: 5, gap: [5, 40], value: limits, ticks: [10, 25, 40, 55, 70, 85], format: (v) => `${v}%` }), { group: true })}
-                        <div data-zones class="flex flex-col gap-1 px-1 text-xs text-overlay1">${zonesHtml(limits)}</div>
+                        <div data-zones class="flex flex-col gap-1 px-1 text-xs text-hint">${zonesHtml(limits)}</div>
                     </div>
                     ${ui.field('Compact with', ui.segmented({ name: 'send', value: picked ? 'snippet' : 'command', full: true, options: [{ value: 'command', label: 'Command' }, { value: 'snippet', label: 'Prompt or playbook', disabled: !list.length }] }), { group: true, hint: list.length ? '' : views.snippets.none })}
                     <div data-send="command" ${picked ? 'hidden' : ''}>${ui.field('Command', ui.textarea({ name: 'command', rows: 3, value: now?.command || '/compact', placeholder: '/compact' }), { hint: 'Add instructions after /compact to say what to keep.' })}</div>

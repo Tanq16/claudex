@@ -52,6 +52,7 @@ STAMP      := $(STATIC_DIR)/.assets-stamp
 TAILWIND_PLATFORM := $(if $(filter Darwin,$(shell uname -s)),macos,linux)-$(if $(filter arm64 aarch64,$(shell uname -m)),arm64,x64)$(if $(wildcard /lib/ld-musl-*),-musl)
 TAILWIND     := .tools/tailwindcss-$(TAILWIND_VERSION)-$(TAILWIND_PLATFORM)
 TAILWIND_IN  := internal/server/tailwind.css
+THEMES       := internal/server/themes.css
 TAILWIND_OUT := $(CSS_DIR)/tailwind.css
 APP_SOURCES  := $(shell find $(STATIC_DIR) \( -path $(JS_DIR) -o -path $(CSS_DIR) \) -prune -o -type f \( -name '*.html' -o -name '*.js' \) -print 2>/dev/null)
 
@@ -134,7 +135,7 @@ $(TAILWIND):
 	@curl -sfL "https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TAILWIND_VERSION)/tailwindcss-$(TAILWIND_PLATFORM)" -o "$@.part"
 	@chmod +x "$@.part" && mv "$@.part" "$@"
 
-$(TAILWIND_OUT): $(TAILWIND) $(TAILWIND_IN) $(APP_SOURCES) $(STAMP)
+$(TAILWIND_OUT): $(TAILWIND) $(TAILWIND_IN) $(THEMES) $(APP_SOURCES) $(STAMP)
 	@$(TAILWIND) -i $(TAILWIND_IN) -o $@ --minify --silent && touch $@
 
 pdfjs:

@@ -1,6 +1,6 @@
 views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabel, rise, shortPath, well }) => {
-    const cardFrame = (id, icon, title, sub, body, footer) => `<li data-approval="${ui.esc(id)}" class="${rise()}"><section data-card class="rounded-3xl bg-yellow/10 p-4 transition-colors">
-        <header class="mb-3 flex items-start gap-3">${ui.tile(icon, 'yellow', 'sm')}<div class="min-w-0 flex-1 pt-1.5"><h3 data-card-title class="text-sm font-medium text-text wrap-anywhere">${title}</h3>${sub}</div></header>
+    const cardFrame = (id, icon, title, sub, body, footer) => `<li data-approval="${ui.esc(id)}" class="${rise()}"><section data-card class="rounded-3xl bg-pending-faint p-4 transition-colors">
+        <header class="mb-3 flex items-start gap-3">${ui.tile(icon, 'pending', 'sm')}<div class="min-w-0 flex-1 pt-1.5"><h3 data-card-title class="text-sm font-medium text-strong wrap-anywhere">${title}</h3>${sub}</div></header>
         <div data-card-body>${body}</div>
         <footer data-decide class="mt-3 flex flex-wrap items-center justify-end gap-2">${footer}</footer>
     </section></li>`;
@@ -15,15 +15,15 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         if (r.decision_reason) rows.push(['shield-alert', ansi(r.decision_reason)]);
         if (r.blocked_path) rows.push(['folder-lock', r.blocked_path, true]);
         if (r.expires_at) rows.push(['clock', `Will be denied ${fmt.when(r.expires_at)} if nobody answers`, false, 'data-expires']);
-        return rows.length ? `<ul class="mt-3 flex flex-col gap-1.5">${rows.map(([icon, t, mono, attrs = '']) => `<li ${attrs} class="flex items-start gap-2 text-xs text-overlay1"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere ${mono ? 'font-mono' : ''}">${ui.esc(t)}</span></li>`).join('')}</ul>` : '';
+        return rows.length ? `<ul class="mt-3 flex flex-col gap-1.5">${rows.map(([icon, t, mono, attrs = '']) => `<li ${attrs} class="flex items-start gap-2 text-xs text-hint"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere ${mono ? 'font-mono' : ''}">${ui.esc(t)}</span></li>`).join('')}</ul>` : '';
     };
 
     const requestWell = (tool, input) => {
         const wrapped = (content) => well(content, 'max-h-56 whitespace-pre-wrap wrap-anywhere');
-        if (tool === 'Bash') return wrapped(`<span class="text-mauve">$</span> <span class="text-text">${ui.esc(input.command)}</span>`);
-        if (tool === 'Write') return `<p class="mb-2 truncate px-1 font-mono text-xs text-subtext1">${ui.esc(shortPath(input.file_path))}</p>${diff([{ newStart: 1, lines: String(input.content || '').replace(/\n$/, '').split('\n').map((l) => `+${l}`) }])}`;
-        if (tool === 'Edit') return `<p class="mb-2 truncate px-1 font-mono text-xs text-subtext1">${ui.esc(shortPath(input.file_path))}</p>${diff([{ newStart: 1, lines: [...String(input.old_string || '').split('\n').map((l) => `-${l}`), ...String(input.new_string || '').split('\n').map((l) => `+${l}`)] }])}`;
-        if (tool === 'WebFetch') return wrapped(`<span class="text-blue">${ui.esc(input.url)}</span>${input.prompt ? `\n${ui.esc(input.prompt)}` : ''}`);
+        if (tool === 'Bash') return wrapped(`<span class="text-lead-text">$</span> <span class="text-strong">${ui.esc(input.command)}</span>`);
+        if (tool === 'Write') return `<p class="mb-2 truncate px-1 font-mono text-xs text-body">${ui.esc(shortPath(input.file_path))}</p>${diff([{ newStart: 1, lines: String(input.content || '').replace(/\n$/, '').split('\n').map((l) => `+${l}`) }])}`;
+        if (tool === 'Edit') return `<p class="mb-2 truncate px-1 font-mono text-xs text-body">${ui.esc(shortPath(input.file_path))}</p>${diff([{ newStart: 1, lines: [...String(input.old_string || '').split('\n').map((l) => `-${l}`), ...String(input.new_string || '').split('\n').map((l) => `+${l}`)] }])}`;
+        if (tool === 'WebFetch') return wrapped(`<span class="text-info-text">${ui.esc(input.url)}</span>${input.prompt ? `\n${ui.esc(input.prompt)}` : ''}`);
         if (tool === 'Read') return wrapped(ui.esc(shortPath(input.file_path)));
         return wrapped(ui.esc(JSON.stringify(input, null, 2)));
     };
@@ -62,7 +62,7 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         const r = m.request;
         const input = r.input || {};
         const title = r.title ? ui.esc(ansi(r.title)) : `Allow ${ui.esc(r.display_name || r.tool_name)}?`;
-        const sub = r.description ? `<p class="mt-0.5 text-xs text-overlay1 wrap-anywhere">${ui.esc(ansi(r.description))}</p>` : '';
+        const sub = r.description ? `<p class="mt-0.5 text-xs text-hint wrap-anywhere">${ui.esc(ansi(r.description))}</p>` : '';
         const always = suggestion(r);
         const footer = `${ui.button('Deny', { variant: 'ghost', size: 'sm', attrs: 'data-decision="deny"' })}
             ${always ? ui.button(always.label, { size: 'sm', tip: always.hint || '', attrs: 'data-decision="always"' }) : ''}
@@ -83,8 +83,8 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         const r = m.request;
         const input = r.input || {};
         const always = suggestion(r);
-        const body = `<div data-scroll class="max-h-112 overflow-y-auto rounded-2xl bg-base px-5 py-4"><article class="markdown-body chat-tile"></article></div>
-            ${input.planFilePath ? `<p data-tip="${ui.esc(input.planFilePath)}" data-tip-truncate class="mt-2 truncate px-1 font-mono text-xs text-overlay1">${ui.esc(input.planFilePath)}</p>` : ''}
+        const body = `<div data-scroll class="max-h-112 overflow-y-auto rounded-2xl bg-well px-5 py-4"><article class="markdown-body chat-tile"></article></div>
+            ${input.planFilePath ? `<p data-tip="${ui.esc(input.planFilePath)}" data-tip-truncate class="mt-2 truncate px-1 font-mono text-xs text-hint">${ui.esc(input.planFilePath)}</p>` : ''}
             <div data-plan-feedback hidden class="mt-3">${ui.textarea({ name: 'plan-feedback', rows: 3, placeholder: 'What should change in the plan?' })}</div>
             ${requestMeta(r)}`;
         const footer = `${ui.button('Keep planning', { variant: 'ghost', size: 'sm', attrs: 'data-plan="keep"' })}
@@ -157,7 +157,7 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         const other = { value: 'other', label: 'Other', hint: 'Type your own answer', on: a.otherOn };
         li.querySelector('[data-card-title]').textContent = q.question;
         const choices = q.multiSelect
-            ? `<p class="mb-2 px-1 text-xs text-overlay1">Pick any that apply.</p><div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${[...options, other].map(checkTile).join('')}</div>`
+            ? `<p class="mb-2 px-1 text-xs text-hint">Pick any that apply.</p><div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${[...options, other].map(checkTile).join('')}</div>`
             : ui.choices({ name: 'q-answer', value: [...options, other].find((o) => o.on)?.value, columns: 2, options: [...options, other] });
         li.querySelector('[data-card-body]').innerHTML = `<div data-q-steps class="mb-3 flex flex-wrap gap-1.5 empty:hidden"></div>${choices}<input name="question-other" data-q-other-text hidden class="${ui.cls.input} mt-2" value="${ui.esc(a.other)}" placeholder="Your answer" spellcheck="true" autocomplete="off"><div data-q-preview class="mt-3 empty:hidden"></div>`;
         const radios = [...li.querySelectorAll('[data-card-body] [role="radio"]')];
@@ -172,7 +172,7 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         const st = li._q;
         const a = st.answers[st.step];
         const steps = li.querySelector('[data-q-steps]');
-        steps.innerHTML = qs.length > 1 ? qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-mauve/15 text-mauve' : 'bg-surface0 text-subtext0 hover:bg-surface1'}">${answered(st.answers[i]) ? '<i data-icon="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('') : '';
+        steps.innerHTML = qs.length > 1 ? qs.map((x, i) => `<button type="button" data-q-step="${i}" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${ui.cls.focus} ${i === st.step ? 'bg-lead-soft text-lead-text' : 'bg-control text-body hover:bg-raised'}">${answered(st.answers[i]) ? '<i data-icon="check" class="size-3"></i>' : ''}${ui.esc(x.header || `Question ${i + 1}`)}</button>`).join('') : '';
         ui.icons(steps);
         li.querySelector('[data-q-other-text]').hidden = !a.otherOn;
         drawPreview(li, m);
@@ -268,7 +268,7 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         const id = m.request_id;
         const name = r.title || r.display_name || r.mcp_server_name || '';
         const title = ui.esc(ansi(name || 'MCP server'));
-        const sub = name ? `<p class="mt-0.5 text-xs text-overlay1">${ui.esc(r.mcp_server_name && r.mcp_server_name !== name ? `MCP server ${r.mcp_server_name}` : 'MCP server')}</p>` : '';
+        const sub = name ? `<p class="mt-0.5 text-xs text-hint">${ui.esc(r.mcp_server_name && r.mcp_server_name !== name ? `MCP server ${r.mcp_server_name}` : 'MCP server')}</p>` : '';
         const show = (footer) => {
             const li = append(cardFrame(id, 'plug', title, sub, body, footer));
             const message = li.querySelector('[data-el-message]');
@@ -279,8 +279,8 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         let footer;
         const link = ['http:', 'https:'].includes(URL.parse(r.url || '')?.protocol) ? r.url : '';
         if (r.mode === 'url') {
-            if (link) body += `<a href="${ui.esc(link)}" target="_blank" rel="noopener noreferrer" class="block rounded-2xl bg-base px-4 py-3 font-mono text-xs wrap-anywhere text-blue hover:underline ${ui.cls.focus}">${ui.esc(link)}</a>`;
-            else if (r.url) body += `<p class="rounded-2xl bg-base px-4 py-3 font-mono text-xs wrap-anywhere text-subtext0">${ui.esc(r.url)}</p>`;
+            if (link) body += `<a href="${ui.esc(link)}" target="_blank" rel="noopener noreferrer" class="block rounded-2xl bg-well px-4 py-3 font-mono text-xs wrap-anywhere text-info-text hover:underline ${ui.cls.focus}">${ui.esc(link)}</a>`;
+            else if (r.url) body += `<p class="rounded-2xl bg-well px-4 py-3 font-mono text-xs wrap-anywhere text-body">${ui.esc(r.url)}</p>`;
             footer = `${ui.button('Decline', { variant: 'ghost', size: 'sm', attrs: 'data-el="decline"' })}${link ? ui.button('Open link', { icon: 'external-link', size: 'sm', attrs: 'data-el="open"' }) : ''}${ui.button('Done', { icon: 'check', variant: 'primary', size: 'sm', attrs: 'data-el="accept" data-focus' })}`;
         } else {
             const schema = r.requested_schema || {};
@@ -299,7 +299,7 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
                 else if (p.type === 'boolean') control = `<span class="flex h-10 items-center">${ui.toggle({ name, checked: !!p.default, label })}</span>`;
                 else if (p.type === 'number' || p.type === 'integer') control = ui.input({ name, value: p.default ?? '', attrs: 'inputmode="decimal"' });
                 else control = ui.input({ name, type: p.format === 'email' ? 'email' : 'text', value: p.default ?? '' });
-                const html = ui.field(label, control, { hint: ui.esc(p.description || ''), group: p.type === 'boolean' || !!picks, labelCls: 'text-sm text-text' });
+                const html = ui.field(label, control, { hint: ui.esc(p.description || ''), group: p.type === 'boolean' || !!picks, labelCls: 'text-sm text-strong' });
                 return picks ? `<div class="sm:col-span-2">${html}</div>` : html;
             };
             body += `<div class="grid gap-3 sm:grid-cols-2">${order.map(field).join('')}</div>`;
@@ -374,15 +374,15 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
     const outcome = (r, data) => {
         if (data.cancelled) return ['Withdrawn', 'neutral', 'undo-2'];
         const res = data.response || {};
-        if (r.subtype === 'elicitation') return { accept: ['Submitted', 'green', 'check'], decline: ['Declined', 'red', 'x'] }[res.action] || ['Cancelled', 'neutral', 'x'];
+        if (r.subtype === 'elicitation') return { accept: ['Submitted', 'success', 'check'], decline: ['Declined', 'danger', 'x'] }[res.action] || ['Cancelled', 'neutral', 'x'];
         const allow = res.behavior === 'allow';
-        if (r.tool_name === 'AskUserQuestion') return allow ? ['Answered', 'green', 'check'] : ['Dismissed', 'neutral', 'x'];
-        if (r.tool_name === 'ExitPlanMode') return allow ? ['Approved', 'green', 'check'] : ['Kept planning', 'neutral', 'pencil'];
+        if (r.tool_name === 'AskUserQuestion') return allow ? ['Answered', 'success', 'check'] : ['Dismissed', 'neutral', 'x'];
+        if (r.tool_name === 'ExitPlanMode') return allow ? ['Approved', 'success', 'check'] : ['Kept planning', 'neutral', 'pencil'];
         if (data.expired) return ['Denied, no answer', 'neutral', 'clock'];
-        if (!allow) return ['Denied', 'red', 'x'];
+        if (!allow) return ['Denied', 'danger', 'x'];
         const perms = res.updatedPermissions || [];
-        if (perms[0]?.type === 'setMode' && perms[0].mode === 'acceptEdits') return ['Allowed, accepting edits', 'green', 'check'];
-        return perms.length ? ['Always allowed', 'green', 'check-check'] : ['Allowed', 'green', 'check'];
+        if (perms[0]?.type === 'setMode' && perms[0].mode === 'acceptEdits') return ['Allowed, accepting edits', 'success', 'check'];
+        return perms.length ? ['Always allowed', 'success', 'check-check'] : ['Allowed', 'success', 'check'];
     };
 
     const resolveApproval = (data) => {
@@ -393,17 +393,17 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         const res = data.response || {};
         if (data.expired || (res.behavior === 'allow' && !['AskUserQuestion', 'ExitPlanMode'].includes(r.tool_name))) a.el.dataset.step = '';
         const card = a.el.querySelector('[data-card]');
-        card.classList.replace('bg-yellow/10', 'bg-surface0/50');
+        card.classList.replace('bg-pending-faint', 'bg-tile');
         const [label, tone, icon] = outcome(r, data);
         const answers = r.tool_name === 'AskUserQuestion' ? res.updatedInput?.answers : null;
         if (answers) {
             const qs = r.input?.questions || [];
             a.el.querySelector('[data-card-title]').textContent = qs.length > 1 ? `${qs.length} questions` : qs[0]?.question || 'Question';
-            a.el.querySelector('[data-card-body]').innerHTML = `<dl class="flex flex-col gap-2">${qs.map((q) => `<div class="flex flex-wrap items-baseline gap-2">${qs.length > 1 ? `<dt>${ui.chip(q.header || q.question)}</dt>` : ''}<dd class="min-w-0 text-sm text-text wrap-anywhere">${ui.esc(answers[q.question] ?? '')}</dd></div>`).join('')}</dl>`;
+            a.el.querySelector('[data-card-body]').innerHTML = `<dl class="flex flex-col gap-2">${qs.map((q) => `<div class="flex flex-wrap items-baseline gap-2">${qs.length > 1 ? `<dt>${ui.chip(q.header || q.question)}</dt>` : ''}<dd class="min-w-0 text-sm text-strong wrap-anywhere">${ui.esc(answers[q.question] ?? '')}</dd></div>`).join('')}</dl>`;
         } else if (r.tool_name === 'AskUserQuestion') {
             a.el.querySelector('[data-card-body]').classList.add('opacity-50');
         }
-        const note = res.behavior === 'deny' && r.tool_name === 'ExitPlanMode' && res.message ? `<p class="mr-auto min-w-0 text-xs text-overlay1 italic wrap-anywhere">${ui.esc(res.message)}</p>` : '';
+        const note = res.behavior === 'deny' && r.tool_name === 'ExitPlanMode' && res.message ? `<p class="mr-auto min-w-0 text-xs text-hint italic wrap-anywhere">${ui.esc(res.message)}</p>` : '';
         a.el.querySelectorAll('[data-plan-feedback]').forEach((f) => { f.hidden = true; });
         a.el.querySelector('[data-expires]')?.remove();
         setBusy(a.el.querySelector('[data-card-body]'), true);

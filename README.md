@@ -39,7 +39,7 @@ Built to run agent work from one page:
 - Timed messages, repeating tasks, and playbooks of saved prompts, sent with no browser open
 - A login shell in the browser, on the Terminal page
 - Dictation into the message box, transcribed on your machine and cleaned up by the project's own agent
-- Dark and light mode, on desktop and phone
+- 18 color themes, dark and light, on desktop and phone
 
 And kept deliberately small:
 

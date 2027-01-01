@@ -40,27 +40,27 @@ const ui = {
     },
 
     cls: {
-        input: 'w-full rounded-2xl bg-surface0 px-4 py-2.5 text-sm text-text placeholder:text-overlay0 outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red/50 pointer-coarse:text-[16px]',
-        label: 'text-xs font-medium uppercase tracking-wide text-overlay1',
-        group: 'px-3 pt-4 pb-1 text-[11px] font-medium uppercase tracking-wider text-overlay0',
-        panel: 'rounded-3xl bg-mantle',
-        well: 'rounded-2xl bg-base',
-        tile: 'rounded-2xl bg-surface0/50',
-        row: 'rounded-2xl transition-colors hover:bg-surface0/50',
-        focus: 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mauve/40',
+        input: 'w-full rounded-2xl bg-control px-4 py-2.5 text-sm text-strong placeholder:text-hint outline-none transition-shadow focus:ring-2 focus:ring-focus aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-danger-line pointer-coarse:text-[16px]',
+        label: 'text-xs font-medium uppercase tracking-wide text-hint',
+        group: 'px-3 pt-4 pb-1 text-[11px] font-medium uppercase tracking-wider text-hint',
+        panel: 'rounded-3xl bg-panel',
+        well: 'rounded-2xl bg-well',
+        tile: 'rounded-2xl bg-tile',
+        row: 'rounded-2xl transition-colors hover:bg-tile',
+        focus: 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
         count: 'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 font-mono text-[11px] tabular-nums',
         rowText: 'truncate pointer-coarse:whitespace-normal pointer-coarse:wrap-break-word',
         reveal: 'opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 max-md:opacity-100',
     },
 
     tone: {
-        chip: (t) => (t === 'neutral' ? 'bg-surface0 text-subtext0' : `bg-${t}/15 text-${t}`),
-        text: (t) => (t === 'neutral' ? 'text-text' : `text-${t}`),
+        chip: (t) => (t === 'neutral' ? 'bg-control text-body' : `bg-${t}-soft text-${t}-text`),
+        text: (t) => (t === 'neutral' ? 'text-strong' : `text-${t}-text`),
     },
 
     tracks: {
-        panel: { track: 'bg-surface0', on: 'aria-checked:bg-surface1', count: 'bg-surface1' },
-        ground: { track: 'bg-mantle', on: 'aria-checked:bg-surface0', count: 'bg-surface0' },
+        panel: { track: 'bg-control', on: 'aria-checked:bg-raised', count: 'bg-raised' },
+        ground: { track: 'bg-panel', on: 'aria-checked:bg-control', count: 'bg-control' },
     },
 
     initDelegation() {
@@ -204,13 +204,13 @@ const ui = {
 
     button(label, { icon, iconRight, variant = 'secondary', size = 'md', action, attrs = '', disabled = false, collapse = false, spin = false, type = 'button', tip = '', pressed } = {}) {
         const variants = {
-            primary: 'bg-mauve text-crust hover:bg-mauve/85 in-[.light]:bg-mauve/75 in-[.light]:hover:bg-mauve/65',
-            secondary: 'bg-surface0 text-text hover:bg-surface1',
-            toggle: 'bg-surface0 text-text hover:bg-surface1 aria-pressed:bg-mauve/15 aria-pressed:text-mauve aria-pressed:hover:bg-mauve/25',
-            ghost: 'text-subtext0 hover:bg-surface0 hover:text-text',
-            danger: 'bg-red/15 text-red hover:bg-red/25',
-            success: 'bg-green/15 text-green hover:bg-green/25',
-            'danger-solid': 'bg-red text-crust hover:bg-red/85 in-[.light]:bg-red/75 in-[.light]:hover:bg-red/65',
+            primary: 'bg-lead-fill text-lead-on-fill hover:bg-lead-fill-hover',
+            secondary: 'bg-control text-strong hover:bg-raised',
+            toggle: 'bg-control text-strong hover:bg-raised aria-pressed:bg-lead-soft aria-pressed:text-lead-text aria-pressed:hover:bg-lead-soft-hover',
+            ghost: 'text-body hover:bg-control hover:text-strong',
+            danger: 'bg-danger-soft text-danger-text hover:bg-danger-soft-hover',
+            success: 'bg-success-soft text-success-text hover:bg-success-soft-hover',
+            'danger-solid': 'bg-danger-fill text-danger-on-fill hover:bg-danger-fill-hover',
         };
         const sizes = { sm: 'h-8 px-3 text-xs gap-1.5', md: 'h-10 px-4 text-sm gap-2', lg: 'h-12 px-6 text-sm gap-2' };
         const iconSize = size === 'sm' ? 'size-3.5' : 'size-4';
@@ -224,13 +224,13 @@ const ui = {
 
     iconButton(icon, { tip = '', action, variant = 'ghost', size = 'md', attrs = '', spin = false, disabled = false, pressed } = {}) {
         const variants = {
-            ghost: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-surface0 aria-pressed:text-text',
-            inset: 'text-overlay1 hover:bg-surface1 hover:text-text aria-pressed:bg-surface1 aria-pressed:text-text',
-            secondary: 'bg-surface0 text-text hover:bg-surface1',
-            toggle: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:bg-mauve/15 aria-pressed:text-mauve aria-pressed:hover:bg-mauve/25',
-            pin: 'text-overlay1 hover:bg-surface0 hover:text-text aria-pressed:text-yellow aria-pressed:hover:text-yellow aria-pressed:[&>svg]:fill-current',
-            primary: 'bg-mauve text-crust hover:bg-mauve/85 in-[.light]:bg-mauve/75 in-[.light]:hover:bg-mauve/65',
-            danger: 'text-red hover:bg-red/15',
+            ghost: 'text-hint hover:bg-control hover:text-strong aria-pressed:bg-control aria-pressed:text-strong',
+            inset: 'text-hint hover:bg-raised hover:text-strong aria-pressed:bg-raised aria-pressed:text-strong',
+            secondary: 'bg-control text-strong hover:bg-raised',
+            toggle: 'text-hint hover:bg-control hover:text-strong aria-pressed:bg-lead-soft aria-pressed:text-lead-text aria-pressed:hover:bg-lead-soft-hover',
+            pin: 'text-hint hover:bg-control hover:text-strong aria-pressed:text-yellow aria-pressed:hover:text-yellow aria-pressed:[&>svg]:fill-current',
+            primary: 'bg-lead-fill text-lead-on-fill hover:bg-lead-fill-hover',
+            danger: 'text-danger hover:bg-danger-soft hover:text-danger-text',
         };
         const sizes = { sm: 'size-8', md: 'size-10' };
         const btn = `<button type="button" aria-label="${ui.esc(tip)}" ${disabled ? '' : `data-tip="${ui.esc(tip)}"`} ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} class="inline-flex shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}><i data-icon="${icon}" class="size-4 ${spin ? 'animate-spin' : ''}"></i></button>`;
@@ -245,19 +245,19 @@ const ui = {
         return `<span class="${ui.cls.count} ${ui.tone.chip(tone)}">${n}</span>`;
     },
 
-    dot(tone = 'overlay0', { pulse = false } = {}) {
+    dot(tone = 'faint', { pulse = false } = {}) {
         return `<span class="inline-block size-2 shrink-0 rounded-full bg-${tone} ${pulse ? 'animate-pulse' : ''}"></span>`;
     },
 
     status(label, tone = 'neutral', { pulse = false } = {}) {
-        return `<span class="inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${ui.tone.chip(tone)}">${ui.dot(tone === 'neutral' ? 'overlay0' : tone, { pulse })}${ui.esc(label)}</span>`;
+        return `<span class="inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${ui.tone.chip(tone)}">${ui.dot(tone === 'neutral' ? 'faint' : tone, { pulse })}${ui.esc(label)}</span>`;
     },
 
     kbd(keys) {
-        return keys.map((k) => `<kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-surface1 px-1 font-mono text-[11px] text-subtext1">${ui.esc(k)}</kbd>`).join('');
+        return keys.map((k) => `<kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-raised px-1 font-mono text-[11px] text-body">${ui.esc(k)}</kbd>`).join('');
     },
 
-    tile(icon, tone = 'mauve', size = 'md') {
+    tile(icon, tone = 'lead', size = 'md') {
         const s = { sm: 'size-8 rounded-xl [&_svg]:size-4', md: 'size-10 rounded-2xl [&_svg]:size-5', lg: 'size-14 rounded-2xl [&_svg]:size-6' }[size];
         return `<span class="flex ${s} shrink-0 items-center justify-center ${ui.tone.chip(tone)}"><i data-icon="${icon}"></i></span>`;
     },
@@ -267,24 +267,24 @@ const ui = {
     },
 
     skeleton(cls = 'h-4 w-full') {
-        return `<span class="block rounded-full bg-linear-to-r from-surface0 from-25% via-surface1 via-50% to-surface0 to-75% bg-[length:200%_100%] [animation:shimmer_1.4s_linear_infinite] ${cls}"></span>`;
+        return `<span class="block rounded-full bg-linear-to-r from-control from-25% via-raised via-50% to-control to-75% bg-[length:200%_100%] [animation:shimmer_1.4s_linear_infinite] ${cls}"></span>`;
     },
 
-    meter(pct, tone = 'mauve', h = 'h-2') {
-        return `<span class="block ${h} overflow-hidden rounded-full bg-surface0"><span class="block h-full rounded-full bg-${tone} transition-[width] duration-300 in-[.light]:opacity-75" style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
+    meter(pct, tone = 'lead', h = 'h-2') {
+        return `<span class="block ${h} overflow-hidden rounded-full bg-control"><span class="block h-full rounded-full bg-${tone} transition-[width] duration-300" style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
     },
 
     level: (left) => (left <= 0.1 ? 'out' : left <= 0.25 ? 'low' : 'ok'),
 
     ring(left, { size = 'size-[18px]', stroke = 2.5 } = {}) {
-        return `<svg viewBox="0 0 20 20" aria-hidden="true" class="${size} shrink-0 -rotate-90"><circle cx="10" cy="10" r="${10 - stroke / 2 - 0.5}" fill="none" stroke-width="${stroke}" class="stroke-surface1"/><circle data-arc data-level="${ui.level(left)}" cx="10" cy="10" r="${10 - stroke / 2 - 0.5}" fill="none" stroke-width="${stroke}" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - left * 100}" class="stroke-text transition-[stroke-dashoffset] duration-700 data-[level=low]:stroke-peach data-[level=out]:stroke-red"/></svg>`;
+        return `<svg viewBox="0 0 20 20" aria-hidden="true" class="${size} shrink-0 -rotate-90"><circle cx="10" cy="10" r="${10 - stroke / 2 - 0.5}" fill="none" stroke-width="${stroke}" class="stroke-raised"/><circle data-arc data-level="${ui.level(left)}" cx="10" cy="10" r="${10 - stroke / 2 - 0.5}" fill="none" stroke-width="${stroke}" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - left * 100}" class="stroke-strong transition-[stroke-dashoffset] duration-700 data-[level=low]:stroke-warning data-[level=out]:stroke-danger"/></svg>`;
     },
 
     job({ verb, name, context = '' }) {
         const field = (key, cls = '') => `<span data-job-${key} class="empty:hidden ${cls}"></span>`;
         return `<div data-job class="flex min-w-0 flex-col gap-1.5">
-            <p class="flex min-w-0 items-center gap-2 text-sm"><i data-icon="loader-circle" class="size-4 shrink-0 animate-spin text-blue"></i><span class="shrink-0 text-subtext0">${ui.esc(verb)}</span><span class="truncate text-text">${ui.esc(name)}</span>${context ? `<span class="shrink-0 text-xs text-overlay1">${ui.esc(context)}</span>` : ''}</p>
-            <p class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-6 font-mono text-xs tabular-nums text-overlay1"><span data-job-bar hidden class="w-40 shrink-0">${ui.meter(0, 'blue', 'h-1.5')}</span>${field('pct', 'w-9 text-right text-subtext0')}${field('amount')}${field('rate')}${field('eta')}</p>
+            <p class="flex min-w-0 items-center gap-2 text-sm"><i data-icon="loader-circle" class="size-4 shrink-0 animate-spin text-info"></i><span class="shrink-0 text-body">${ui.esc(verb)}</span><span class="truncate text-strong">${ui.esc(name)}</span>${context ? `<span class="shrink-0 text-xs text-hint">${ui.esc(context)}</span>` : ''}</p>
+            <p class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-6 font-mono text-xs tabular-nums text-hint"><span data-job-bar hidden class="w-40 shrink-0">${ui.meter(0, 'info', 'h-1.5')}</span>${field('pct', 'w-9 text-right text-body')}${field('amount')}${field('rate')}${field('eta')}</p>
         </div>`;
     },
 
@@ -299,14 +299,14 @@ const ui = {
     },
 
     jobDone({ name, ok = true, detail = '' }) {
-        return `<p class="flex min-w-0 items-center gap-2 text-sm"><i data-icon="${ok ? 'check' : 'x'}" class="size-4 shrink-0 ${ok ? 'text-green' : 'text-red'}"></i><span class="truncate text-text">${ui.esc(name)}</span><span class="${ok ? 'shrink-0 font-mono tabular-nums text-overlay1' : 'min-w-0 text-red'} text-xs">${ui.esc(detail)}</span></p>`;
+        return `<p class="flex min-w-0 items-center gap-2 text-sm"><i data-icon="${ok ? 'check' : 'x'}" class="size-4 shrink-0 ${ok ? 'text-success' : 'text-danger'}"></i><span class="truncate text-strong">${ui.esc(name)}</span><span class="${ok ? 'shrink-0 font-mono tabular-nums text-hint' : 'min-w-0 text-danger-text'} text-xs">${ui.esc(detail)}</span></p>`;
     },
 
-    banner({ tone = 'blue', icon = 'info', title = '', body = '', actions = '' }) {
-        return `<div class="flex flex-wrap items-center gap-3 rounded-2xl bg-${tone}/10 p-4 text-sm">
+    banner({ tone = 'info', icon = 'info', title = '', body = '', actions = '' }) {
+        return `<div class="flex flex-wrap items-center gap-3 rounded-2xl bg-${tone}-faint p-4 text-sm">
             <div class="flex min-w-55 flex-1 items-start gap-3"><i data-icon="${icon}" class="mt-0.5 size-4 shrink-0 text-${tone}"></i>
-            <div class="min-w-0 flex-1">${title ? `<p class="font-medium text-${tone}">${ui.esc(title)}</p>` : ''}${body ? `<div class="${title ? 'mt-0.5' : ''} text-subtext0">${body}</div>` : ''}</div></div>
-            ${actions ? `<div class="flex flex-wrap items-center gap-2">${actions}</div>` : ''}
+            <div class="min-w-0 flex-1">${title ? `<p class="font-medium text-${tone}-text">${ui.esc(title)}</p>` : ''}${body ? `<div class="${title ? 'mt-0.5' : ''} text-body">${body}</div>` : ''}</div></div>
+            ${actions ? `<div class="flex flex-wrap items-center gap-2 [&>.bg-control]:bg-raised [&>.bg-control]:ring-line [&>.bg-control:hover]:ring-1">${actions}</div>` : ''}
         </div>`;
     },
 
@@ -316,38 +316,38 @@ const ui = {
 
     disclosure(summary, body, { open = false, attrs = '' } = {}) {
         return `<details ${open ? 'open' : ''} class="group/d" ${attrs}>
-            <summary class="flex list-none items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface0/50 ${ui.cls.focus} [&::-webkit-details-marker]:hidden"><i data-icon="chevron-right" class="size-4 shrink-0 text-overlay1 transition-transform group-open/d:rotate-90"></i>${summary}</summary>
+            <summary class="flex list-none items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-tile ${ui.cls.focus} [&::-webkit-details-marker]:hidden"><i data-icon="chevron-right" class="size-4 shrink-0 text-hint transition-transform group-open/d:rotate-90"></i>${summary}</summary>
             ${body}
         </details>`;
     },
 
     field(label, control, { hint = '', group = false, labelCls = ui.cls.label } = {}) {
         const tag = group ? 'div' : 'label';
-        return `<${tag} ${group ? `role="group" aria-label="${ui.esc(label)}"` : ''} class="flex min-w-0 flex-col gap-1.5"><span class="${labelCls} px-1">${ui.esc(label)}</span>${control}${hint ? `<span class="px-1 text-xs text-overlay1">${hint}</span>` : ''}</${tag}>`;
+        return `<${tag} ${group ? `role="group" aria-label="${ui.esc(label)}"` : ''} class="flex min-w-0 flex-col gap-1.5"><span class="${labelCls} px-1">${ui.esc(label)}</span>${control}${hint ? `<span class="px-1 text-xs text-hint">${hint}</span>` : ''}</${tag}>`;
     },
 
     input({ name, value = '', placeholder = '', type = 'text', icon, mono = false, autocomplete = 'off', attrs = '' }) {
         const base = `<input type="${type}" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${ui.esc(value)}" placeholder="${ui.esc(placeholder)}" spellcheck="${!mono}" autocomplete="${autocomplete}" class="${ui.cls.input} ${icon ? 'pl-10' : ''} ${type === 'password' ? 'pr-12' : ''} ${mono ? 'font-mono' : ''}" ${attrs}>`;
         if (!icon && type !== 'password') return base;
-        return `<span class="relative flex">${icon ? `<i data-icon="${icon}" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i>` : ''}${base}${type === 'password' ? `<span class="absolute inset-y-0 right-1 flex items-center">${ui.iconButton('eye', { tip: 'Show', size: 'sm', variant: 'inset', attrs: 'data-ui="reveal"' })}</span>` : ''}</span>`;
+        return `<span class="relative flex">${icon ? `<i data-icon="${icon}" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-hint"></i>` : ''}${base}${type === 'password' ? `<span class="absolute inset-y-0 right-1 flex items-center">${ui.iconButton('eye', { tip: 'Show', size: 'sm', variant: 'inset', attrs: 'data-ui="reveal"' })}</span>` : ''}</span>`;
     },
 
     search({ name, placeholder = 'Search', value = '', shortcut, attrs = '' }) {
-        return `<span class="relative flex"><i data-icon="search" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-overlay1"></i><input type="search" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${ui.esc(value)}" placeholder="${ui.esc(placeholder)}" spellcheck="false" autocomplete="off" class="w-full rounded-full bg-surface0 py-2.5 pr-4 pl-10 text-sm text-text placeholder:text-overlay0 outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px] [&::-webkit-search-cancel-button]:appearance-none" ${attrs}>${shortcut ? `<span class="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 gap-1 max-md:hidden">${ui.kbd(shortcut)}</span>` : ''}</span>`;
+        return `<span class="relative flex"><i data-icon="search" class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-hint"></i><input type="search" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${ui.esc(value)}" placeholder="${ui.esc(placeholder)}" spellcheck="false" autocomplete="off" class="w-full rounded-full bg-control py-2.5 pr-4 pl-10 text-sm text-strong placeholder:text-hint outline-none transition-shadow focus:ring-2 focus:ring-focus pointer-coarse:text-[16px] [&::-webkit-search-cancel-button]:appearance-none" ${attrs}>${shortcut ? `<span class="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 gap-1 max-md:hidden">${ui.kbd(shortcut)}</span>` : ''}</span>`;
     },
 
     textarea({ name, value = '', placeholder = '', rows = 4, mono = false, attrs = '' }) {
         return `<span class="relative flex min-w-0">
             <textarea name="${ui.esc(name)}" data-name="${ui.esc(name)}" data-scroll rows="${rows}" spellcheck="${!mono}" placeholder="${ui.esc(placeholder)}" class="${ui.cls.input} min-h-20 resize-none pr-6 leading-relaxed ${mono ? 'font-mono' : ''}" ${attrs}>${ui.esc(value)}</textarea>
-            <span data-ui="grip" aria-hidden="true" class="absolute right-0.5 bottom-0.5 flex size-6 cursor-ns-resize touch-none items-center justify-center text-overlay0 transition-colors hover:text-overlay2"><svg viewBox="0 0 12 12" class="size-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10.5 1.5 1.5 10.5M10.5 6.5l-4 4"/></svg></span>
+            <span data-ui="grip" aria-hidden="true" class="absolute right-0.5 bottom-0.5 flex size-6 cursor-ns-resize touch-none items-center justify-center text-hint transition-colors hover:text-hint"><svg viewBox="0 0 12 12" class="size-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10.5 1.5 1.5 10.5M10.5 6.5l-4 4"/></svg></span>
         </span>`;
     },
 
     number({ name, value = 0, min, max, step = 1, unit = '' }) {
-        return `<span data-number class="flex h-10 items-center rounded-2xl bg-surface0 pr-1 focus-within:ring-2 focus-within:ring-mauve/40">
-            <input inputmode="decimal" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${value}" ${min !== undefined ? `data-min="${min}"` : ''} ${max !== undefined ? `data-max="${max}"` : ''} data-step="${step}" spellcheck="false" autocomplete="off" class="w-full min-w-0 bg-transparent pl-4 text-sm text-text tabular-nums outline-none pointer-coarse:text-[16px]">
-            ${unit ? `<span class="pr-2 pl-1 text-xs text-overlay1">${ui.esc(unit)}</span>` : ''}
-            <span class="flex h-8 flex-col">${[[1, 'chevron-up'], [-1, 'chevron-down']].map(([d, ic]) => `<button type="button" data-ui="step" data-step="${d}" tabindex="-1" aria-label="${d > 0 ? 'Increase' : 'Decrease'}" class="grid w-7 flex-1 place-items-center rounded-lg text-overlay1 hover:bg-surface1 hover:text-text"><i data-icon="${ic}" class="size-3.5"></i></button>`).join('')}</span>
+        return `<span data-number class="flex h-10 items-center rounded-2xl bg-control pr-1 focus-within:ring-2 focus-within:ring-focus">
+            <input inputmode="decimal" name="${ui.esc(name)}" data-name="${ui.esc(name)}" value="${value}" ${min !== undefined ? `data-min="${min}"` : ''} ${max !== undefined ? `data-max="${max}"` : ''} data-step="${step}" spellcheck="false" autocomplete="off" class="w-full min-w-0 bg-transparent pl-4 text-sm text-strong tabular-nums outline-none pointer-coarse:text-[16px]">
+            ${unit ? `<span class="pr-2 pl-1 text-xs text-hint">${ui.esc(unit)}</span>` : ''}
+            <span class="flex h-8 flex-col">${[[1, 'chevron-up'], [-1, 'chevron-down']].map(([d, ic]) => `<button type="button" data-ui="step" data-step="${d}" tabindex="-1" aria-label="${d > 0 ? 'Increase' : 'Decrease'}" class="grid w-7 flex-1 place-items-center rounded-lg text-hint hover:bg-raised hover:text-strong"><i data-icon="${ic}" class="size-3.5"></i></button>`).join('')}</span>
         </span>`;
     },
 
@@ -365,27 +365,27 @@ const ui = {
         const field = input.closest('label, [role="group"]');
         field.querySelector('[data-error]')?.remove();
         input.setAttribute('aria-invalid', String(Boolean(message)));
-        if (message) field.insertAdjacentHTML('beforeend', `<span data-error class="px-1 text-xs text-red">${ui.esc(message)}</span>`);
+        if (message) field.insertAdjacentHTML('beforeend', `<span data-error class="px-1 text-xs text-danger-text">${ui.esc(message)}</span>`);
     },
 
     checkbox({ name, label, hint = '', checked = false, disabled = false, card = false, numbered = false, mono = false, attrs = '' }) {
-        const shape = card ? `${ui.cls.tile} p-3 hover:bg-surface0 aria-checked:bg-mauve/10` : 'w-full rounded-2xl px-3 py-2.5 hover:bg-surface0/50';
+        const shape = card ? `${ui.cls.tile} p-3 hover:bg-control aria-checked:bg-lead-faint` : 'w-full rounded-2xl px-3 py-2.5 hover:bg-tile';
         const mark = numbered ? '' : '<i data-icon="check" class="size-3.5 scale-50 opacity-0 transition-all group-aria-checked:scale-100 group-aria-checked:opacity-100" stroke-width="3"></i>';
         return `<button type="button" role="checkbox" data-ui="checkbox" data-name="${ui.esc(name)}" aria-checked="${checked}" ${disabled ? 'disabled' : ''} class="group flex items-start gap-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${shape} ${ui.cls.focus}" ${attrs}>
-            <span ${numbered ? 'data-order' : ''} class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-surface1 text-crust transition-colors group-aria-checked:bg-mauve ${numbered ? 'font-mono text-[11px] font-semibold tabular-nums' : ''}">${mark}</span>
-            <span class="min-w-0"><span class="block text-sm text-text ${card ? 'font-medium' : ''} ${mono ? 'font-mono wrap-anywhere' : ''}">${ui.esc(label)}</span>${hint ? `<span class="${card ? 'mt-0.5' : ''} block text-xs text-overlay1">${ui.esc(hint)}</span>` : ''}</span>
+            <span ${numbered ? 'data-order' : ''} class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-raised text-ground transition-colors ${numbered ? 'font-mono text-[11px] font-semibold tabular-nums group-aria-checked:bg-lead-fill group-aria-checked:text-lead-on-fill' : 'group-aria-checked:bg-lead'}">${mark}</span>
+            <span class="min-w-0"><span class="block text-sm text-strong ${card ? 'font-medium' : ''} ${mono ? 'font-mono wrap-anywhere' : ''}">${ui.esc(label)}</span>${hint ? `<span class="${card ? 'mt-0.5 group-aria-checked:text-body' : ''} block text-xs text-hint">${ui.esc(hint)}</span>` : ''}</span>
         </button>`;
     },
 
     switch({ name, label, hint = '', checked = false, disabled = false }) {
-        return `<button type="button" role="switch" data-ui="switch" data-name="${ui.esc(name)}" aria-checked="${checked}" ${disabled ? 'disabled' : ''} class="group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface0/50 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
-            <span class="min-w-0 flex-1"><span class="block text-sm text-text">${ui.esc(label)}</span>${hint ? `<span class="block text-xs text-overlay1">${ui.esc(hint)}</span>` : ''}</span>
-            <span class="flex h-6 w-11 shrink-0 items-center rounded-full bg-surface1 p-0.5 transition-colors group-aria-checked:bg-mauve"><span class="size-5 rounded-full bg-text transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-crust"></span></span>
+        return `<button type="button" role="switch" data-ui="switch" data-name="${ui.esc(name)}" aria-checked="${checked}" ${disabled ? 'disabled' : ''} class="group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-tile disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
+            <span class="min-w-0 flex-1"><span class="block text-sm text-strong">${ui.esc(label)}</span>${hint ? `<span class="block text-xs text-hint">${ui.esc(hint)}</span>` : ''}</span>
+            <span class="flex h-6 w-11 shrink-0 items-center rounded-full bg-raised p-0.5 transition-colors group-aria-checked:bg-lead"><span class="size-5 rounded-full bg-strong transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-ground"></span></span>
         </button>`;
     },
 
     toggle({ name, checked = false, label, disabled = false }) {
-        return `<button type="button" role="switch" data-ui="switch" data-name="${ui.esc(name)}" aria-checked="${checked}" aria-label="${ui.esc(label)}" ${disabled ? 'disabled' : ''} class="group flex h-6 w-11 shrink-0 items-center rounded-full bg-surface1 p-0.5 transition-colors aria-checked:bg-mauve disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}"><span class="size-5 rounded-full bg-text transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-crust"></span></button>`;
+        return `<button type="button" role="switch" data-ui="switch" data-name="${ui.esc(name)}" aria-checked="${checked}" aria-label="${ui.esc(label)}" ${disabled ? 'disabled' : ''} class="group flex h-6 w-11 shrink-0 items-center rounded-full bg-raised p-0.5 transition-colors aria-checked:bg-lead disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}"><span class="size-5 rounded-full bg-strong transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-ground"></span></button>`;
     },
 
     segmented({ name, value, options, full = false, ground = false, vertical = false }) {
@@ -394,7 +394,7 @@ const ui = {
         return `<span role="radiogroup" data-ui="radiogroup" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" class="${track} items-center gap-1 rounded-full ${fill.track} p-1">
             ${options.map((o) => {
                 const on = o.value === value;
-                const radio = `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${vertical || o.compact ? `aria-label="${ui.esc(o.label)}" ${o.disabled ? '' : `data-tip="${ui.esc(o.label)}"`} ${o.compact ? 'data-tip-collapse' : ''}` : ''} ${o.disabled ? 'disabled' : ''} class="group flex ${full ? 'flex-1' : ''} min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full ${vertical ? 'size-8' : 'px-3.5 py-1.5'} text-sm font-medium text-overlay1 transition-colors hover:text-text ${fill.on} aria-checked:text-text disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">${o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 group-aria-checked:text-mauve"></i>` : ''}${vertical ? '' : `<span ${o.compact ? 'data-label' : ''} class="truncate ${o.icon && o.compact ? 'folded:hidden' : ''}">${ui.esc(o.label)}</span>`}${o.count !== undefined ? `<span class="${ui.cls.count} ${fill.count} text-subtext0 group-aria-checked:bg-mauve/15 group-aria-checked:text-mauve">${o.count}</span>` : ''}</button>`;
+                const radio = `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${vertical || o.compact ? `aria-label="${ui.esc(o.label)}" ${o.disabled ? '' : `data-tip="${ui.esc(o.label)}"`} ${o.compact ? 'data-tip-collapse' : ''}` : ''} ${o.disabled ? 'disabled' : ''} class="group flex ${full ? 'flex-1' : ''} min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full ${vertical ? 'size-8' : 'px-3.5 py-1.5'} text-sm font-medium text-hint transition-colors hover:text-strong ${fill.on} aria-checked:text-strong disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">${o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 group-aria-checked:text-lead-text"></i>` : ''}${vertical ? '' : `<span ${o.compact ? 'data-label' : ''} class="truncate ${o.icon && o.compact ? 'folded:hidden' : ''}">${ui.esc(o.label)}</span>`}${o.count !== undefined ? `<span class="${ui.cls.count} ${fill.count} text-body group-aria-checked:bg-lead-soft group-aria-checked:text-strong">${o.count}</span>` : ''}</button>`;
                 return vertical && o.disabled ? `<span data-tip="${ui.esc(o.label)}" class="inline-flex">${radio}</span>` : radio;
             }).join('')}
         </span>`;
@@ -405,9 +405,9 @@ const ui = {
         return `<span role="radiogroup" data-ui="radiogroup" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" class="grid ${grid} gap-2">
             ${options.map((o) => {
                 const on = o.value === value;
-                return `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${o.disabled ? 'disabled' : ''} class="group flex items-start gap-3 ${ui.cls.tile} p-3 text-left transition-colors hover:bg-surface0 aria-checked:bg-mauve/10 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
-                    <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-surface1 transition-colors group-aria-checked:bg-mauve"><span class="size-2 scale-0 rounded-full bg-crust transition-transform group-aria-checked:scale-100"></span></span>
-                    <span class="min-w-0"><span class="flex items-center gap-2 text-sm font-medium text-text">${o.icon ? `<i data-icon="${o.icon}" class="size-4 text-overlay1 group-aria-checked:text-mauve"></i>` : ''}${ui.esc(o.label)}</span>${o.hint ? `<span class="mt-0.5 block text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
+                return `<button type="button" role="radio" data-ui="radio" data-value="${ui.esc(o.value)}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${o.disabled ? 'disabled' : ''} class="group flex items-start gap-3 ${ui.cls.tile} p-3 text-left transition-colors hover:bg-control aria-checked:bg-lead-faint disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus}">
+                    <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-raised transition-colors group-aria-checked:bg-lead"><span class="size-2 scale-0 rounded-full bg-ground transition-transform group-aria-checked:scale-100"></span></span>
+                    <span class="min-w-0"><span class="flex items-center gap-2 text-sm font-medium text-strong">${o.icon ? `<i data-icon="${o.icon}" class="size-4 text-hint group-aria-checked:text-lead"></i>` : ''}${ui.esc(o.label)}</span>${o.hint ? `<span class="mt-0.5 block text-xs text-hint group-aria-checked:text-body">${ui.esc(o.hint)}</span>` : ''}</span>
                 </button>`;
             }).join('')}
         </span>`;
@@ -420,16 +420,16 @@ const ui = {
         const vals = range ? value : [value];
         ui.sliders[name] = { min, max, step, gap, format };
         const pct = (v) => ((v - min) / (max - min)) * 100;
-        const handle = (v, i) => `<span role="slider" tabindex="0" data-handle="${i}" data-thumb aria-label="${ui.esc(label)}${range ? (i ? ' maximum' : ' minimum') : ''}" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${v}" aria-valuetext="${ui.esc(format(v))}" class="group/h absolute top-1/2 z-10 size-4 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full bg-text transition-transform hover:scale-110 data-[active=true]:scale-110 data-[active=true]:cursor-grabbing ${ui.cls.focus}" style="left:${pct(v)}%"><span data-bubble class="pointer-events-none absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 rounded-xl bg-surface0 px-2 py-1 font-mono text-xs whitespace-nowrap text-text tabular-nums opacity-0 transition-opacity group-focus-visible/h:opacity-100 group-data-[active=true]/h:opacity-100">${ui.esc(format(v))}</span></span>`;
+        const handle = (v, i) => `<span role="slider" tabindex="0" data-handle="${i}" data-thumb aria-label="${ui.esc(label)}${range ? (i ? ' maximum' : ' minimum') : ''}" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${v}" aria-valuetext="${ui.esc(format(v))}" class="group/h absolute top-1/2 z-10 size-4 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full bg-strong transition-transform hover:scale-110 data-[active=true]:scale-110 data-[active=true]:cursor-grabbing ${ui.cls.focus}" style="left:${pct(v)}%"><span data-bubble class="pointer-events-none absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 rounded-xl bg-control px-2 py-1 font-mono text-xs whitespace-nowrap text-strong tabular-nums opacity-0 transition-opacity group-focus-visible/h:opacity-100 group-data-[active=true]/h:opacity-100">${ui.esc(format(v))}</span></span>`;
         const fill = range ? `left:${pct(vals[0])}%;right:${100 - pct(vals[1])}%` : `left:0;right:${100 - pct(vals[0])}%`;
         const tick = (t, i) => `<span class="absolute top-0 ${i === 0 ? '' : i === ticks.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}" style="left:${pct(t)}%">${ui.esc(format(t))}</span>`;
         return `<div data-slider data-name="${ui.esc(name)}" data-value="${vals.join(',')}" class="touch-none px-2 select-none">
             <div data-track data-cursor="point" class="relative h-6 cursor-pointer">
-                <span class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface1"></span>
-                <span data-fill class="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-mauve in-[.light]:bg-mauve/60" style="${fill}"></span>
+                <span class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-raised"></span>
+                <span data-fill class="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-lead-chart" style="${fill}"></span>
                 ${vals.map(handle).join('')}
             </div>
-            ${ticks.length ? `<div class="relative h-4 font-mono text-[11px] text-overlay1 tabular-nums">${ticks.map(tick).join('')}</div>` : ''}
+            ${ticks.length ? `<div class="relative h-4 font-mono text-[11px] text-hint tabular-nums">${ticks.map(tick).join('')}</div>` : ''}
         </div>`;
     },
 
@@ -517,8 +517,8 @@ const ui = {
     seek({ label = 'Seek', attrs = '', cls = '' } = {}) {
         return `<span data-seek data-cursor="point" class="group/seek relative -my-1.5 block h-4 w-full min-w-0 cursor-pointer touch-none select-none active:cursor-grabbing ${cls}">
             <input type="range" min="0" max="0" step="any" value="0" aria-label="${ui.esc(label)}" ${attrs} class="pointer-events-none absolute inset-0 size-full opacity-0">
-            <span class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-[var(--track,var(--ctp-surface1))] group-has-focus-visible/seek:ring-2 group-has-focus-visible/seek:ring-mauve/40"><span class="block h-full w-[var(--seek,0%)] bg-[var(--fill,var(--ctp-mauve))]"></span></span>
-            <span data-thumb class="absolute top-1/2 left-[var(--seek,0%)] size-3 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"><span class="block size-full scale-0 rounded-full bg-text transition-transform group-hover/seek:scale-100 group-has-focus-visible/seek:scale-100 group-data-[active=true]/seek:scale-100"></span></span>
+            <span class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-[var(--track,var(--c-raised))] group-has-focus-visible/seek:ring-2 group-has-focus-visible/seek:ring-focus"><span class="block h-full w-[var(--seek,0%)] bg-[var(--fill,var(--c-lead))]"></span></span>
+            <span data-thumb class="absolute top-1/2 left-[var(--seek,0%)] size-3 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"><span class="block size-full scale-0 rounded-full bg-strong transition-transform group-hover/seek:scale-100 group-has-focus-visible/seek:scale-100 group-data-[active=true]/seek:scale-100"></span></span>
         </span>`;
     },
 
@@ -577,16 +577,16 @@ const ui = {
     select({ name, value = '', options, placeholder = 'Select', searchable = false, multiple = false, icon, pill = false, size = 'md', collapse = false, attrs = '' }) {
         const current = multiple ? ui.selectAll(options, value) : options.find((o) => o.value === value);
         ui.selectOptions[name] = { options, searchable, multiple, placeholder };
-        const lead = current?.dot ? ui.dot(current.dot) : current?.icon ? `<i data-icon="${current.icon}" class="size-4 shrink-0 text-overlay1"></i>` : icon ? `<i data-icon="${icon}" class="size-4 shrink-0 text-overlay1"></i>` : '';
+        const lead = current?.dot ? ui.dot(current.dot) : current?.icon ? `<i data-icon="${current.icon}" class="size-4 shrink-0 text-hint"></i>` : icon ? `<i data-icon="${icon}" class="size-4 shrink-0 text-hint"></i>` : '';
         const label = current ? current.label : placeholder;
         const sm = pill && size === 'sm';
         const shape = !pill ? 'w-full rounded-2xl gap-2.5 px-4 py-2.5 text-sm' : sm ? 'h-8 w-auto max-w-full rounded-full gap-1.5 px-3 text-xs' : 'h-10 w-auto max-w-full rounded-full gap-2.5 px-4 py-2.5 text-sm';
         const folded = collapse ? `folded:justify-center folded:px-0 ${sm ? 'folded:w-8' : 'folded:w-10'}` : '';
         const hide = collapse ? 'folded:hidden' : '';
-        return `<button type="button" data-ui="select" data-name="${ui.esc(name)}" data-value="${ui.esc(multiple ? JSON.stringify(value) : value)}" ${collapse ? `data-tip="${ui.esc(label)}" data-tip-collapse` : ''} aria-haspopup="listbox" aria-expanded="false" class="flex ${shape} ${folded} items-center bg-surface0 text-left transition-colors hover:bg-surface1 aria-expanded:bg-surface1 disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
+        return `<button type="button" data-ui="select" data-name="${ui.esc(name)}" data-value="${ui.esc(multiple ? JSON.stringify(value) : value)}" ${collapse ? `data-tip="${ui.esc(label)}" data-tip-collapse` : ''} aria-haspopup="listbox" aria-expanded="false" class="flex ${shape} ${folded} items-center bg-control text-left transition-colors hover:bg-raised aria-expanded:bg-raised hover:[&_.text-hint]:text-body aria-expanded:[&_.text-hint]:text-body disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
             <span data-select-lead class="contents ${sm ? '[&_svg]:size-3.5' : ''}">${lead}</span>
-            <span data-select-label ${collapse ? 'data-label' : ''} class="min-w-0 flex-1 truncate ${hide} ${current ? 'text-text' : 'text-overlay0'}">${ui.esc(label)}</span>
-            <i data-icon="chevrons-up-down" class="${sm ? 'size-3.5' : 'size-4'} shrink-0 text-overlay1 ${hide}"></i>
+            <span data-select-label ${collapse ? 'data-label' : ''} class="min-w-0 flex-1 truncate ${hide} ${current ? 'text-strong' : 'text-hint'}">${ui.esc(label)}</span>
+            <i data-icon="chevrons-up-down" class="${sm ? 'size-3.5' : 'size-4'} shrink-0 text-hint ${hide}"></i>
         </button>`;
     },
 
@@ -596,9 +596,9 @@ const ui = {
     },
 
     datePicker({ name, value = '', placeholder = 'Pick a date', pill = false, attrs = '' }) {
-        return `<button type="button" data-ui="date" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" aria-haspopup="dialog" aria-expanded="false" class="flex ${pill ? 'h-10 w-auto rounded-full' : 'w-full rounded-2xl'} items-center gap-2.5 bg-surface0 px-4 py-2.5 text-left text-sm transition-colors hover:bg-surface1 aria-expanded:bg-surface1 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
-            <i data-icon="calendar" class="size-4 shrink-0 text-overlay1"></i>
-            <span data-date-label data-placeholder="${ui.esc(placeholder)}" class="min-w-0 flex-1 truncate ${value ? 'text-text' : 'text-overlay0'}">${value ? ui.fmtDate(value) : ui.esc(placeholder)}</span>
+        return `<button type="button" data-ui="date" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" aria-haspopup="dialog" aria-expanded="false" class="flex ${pill ? 'h-10 w-auto rounded-full' : 'w-full rounded-2xl'} items-center gap-2.5 bg-control px-4 py-2.5 text-left text-sm transition-colors hover:bg-raised aria-expanded:bg-raised hover:[&_.text-hint]:text-body aria-expanded:[&_.text-hint]:text-body ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
+            <i data-icon="calendar" class="size-4 shrink-0 text-hint"></i>
+            <span data-date-label data-placeholder="${ui.esc(placeholder)}" class="min-w-0 flex-1 truncate ${value ? 'text-strong' : 'text-hint'}">${value ? ui.fmtDate(value) : ui.esc(placeholder)}</span>
         </button>`;
     },
 
@@ -626,7 +626,7 @@ const ui = {
             const chosen = button.dataset.value ? new Date(`${button.dataset.value}T00:00`) : null;
             const y = month.getFullYear();
             const first = y - 4;
-            const cell = (label, attr, on, current) => `<button type="button" ${attr} class="h-15 rounded-2xl text-sm tabular-nums transition-colors ${ui.cls.focus} ${on ? 'bg-mauve font-medium text-crust' : current ? 'text-mauve hover:bg-surface0' : 'text-text hover:bg-surface0'}">${label}</button>`;
+            const cell = (label, attr, on, current) => `<button type="button" ${attr} class="h-15 rounded-2xl text-sm tabular-nums transition-colors ${ui.cls.focus} ${on ? 'bg-lead-fill font-medium text-lead-on-fill' : current ? 'text-lead-text hover:bg-control' : 'text-strong hover:bg-control'}">${label}</button>`;
             let title;
             let body;
             if (view === 'days') {
@@ -634,13 +634,13 @@ const ui = {
                 const days = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
                 const day = (d) => {
                     const v = ui.ymd(d);
-                    const tone = v === button.dataset.value ? 'bg-mauve font-medium text-crust'
-                        : v === today ? 'text-mauve hover:bg-surface0'
-                        : d.getMonth() === month.getMonth() ? 'text-text hover:bg-surface0' : 'text-overlay0 hover:bg-surface0';
+                    const tone = v === button.dataset.value ? 'bg-lead-fill font-medium text-lead-on-fill'
+                        : v === today ? 'text-lead-text hover:bg-control'
+                        : d.getMonth() === month.getMonth() ? 'text-strong hover:bg-control' : 'text-hint hover:bg-control';
                     return `<button type="button" data-set="${v}" class="h-9 rounded-full text-sm tabular-nums transition-colors ${ui.cls.focus} ${tone}">${d.getDate()}</button>`;
                 };
                 title = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-                body = `<div class="mb-1 grid grid-cols-7 text-center text-[11px] text-overlay0">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="py-1">${d}</span>`).join('')}</div>
+                body = `<div class="mb-1 grid grid-cols-7 text-center text-[11px] text-hint">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="py-1">${d}</span>`).join('')}</div>
                     <div class="grid grid-cols-7 gap-0.5">${days.map(day).join('')}</div>`;
             } else if (view === 'months') {
                 title = String(y);
@@ -653,7 +653,7 @@ const ui = {
             const step = { days: 'month', months: 'year', years: 'decade' }[view];
             pop.innerHTML = `<div class="p-1.5">
                 <div class="mb-2 flex items-center gap-1">
-                    ${up ? `<button type="button" data-up class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 text-left font-display text-sm font-medium text-text transition-colors hover:bg-surface0 ${ui.cls.focus}"><span class="truncate">${title}</span><i data-icon="chevron-down" class="size-3.5 shrink-0 text-overlay1"></i></button>` : `<span class="flex-1 px-2 font-display text-sm font-medium text-text">${title}</span>`}
+                    ${up ? `<button type="button" data-up class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 text-left font-display text-sm font-medium text-strong transition-colors hover:bg-control ${ui.cls.focus}"><span class="truncate">${title}</span><i data-icon="chevron-down" class="size-3.5 shrink-0 text-hint"></i></button>` : `<span class="flex-1 px-2 font-display text-sm font-medium text-strong">${title}</span>`}
                     ${ui.iconButton('chevron-left', { tip: `Previous ${step}`, size: 'sm', attrs: 'data-nav="-1"' })}${ui.iconButton('chevron-right', { tip: `Next ${step}`, size: 'sm', attrs: 'data-nav="1"' })}
                 </div>
                 <div data-cells>${body}</div>
@@ -699,8 +699,8 @@ const ui = {
                 button.dataset.value = v;
                 const label = button.querySelector('[data-date-label]');
                 label.textContent = v ? ui.fmtDate(v) : label.dataset.placeholder;
-                label.classList.toggle('text-overlay0', !v);
-                label.classList.toggle('text-text', !!v);
+                label.classList.toggle('text-hint', !v);
+                label.classList.toggle('text-strong', !!v);
                 ui.popover.close();
                 button.focus();
                 ui.emit(button, v);
@@ -713,9 +713,9 @@ const ui = {
     },
 
     timePicker({ name, value = '', placeholder = 'Pick a time', hour12 = false, pill = false, attrs = '' }) {
-        return `<button type="button" data-ui="time" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" data-hour12="${hour12}" aria-haspopup="dialog" aria-expanded="false" class="flex ${pill ? 'h-10 w-auto rounded-full' : 'w-full rounded-2xl'} items-center gap-2.5 bg-surface0 px-4 py-2.5 text-left text-sm transition-colors hover:bg-surface1 aria-expanded:bg-surface1 ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
-            <i data-icon="clock" class="size-4 shrink-0 text-overlay1"></i>
-            <span data-time-label data-placeholder="${ui.esc(placeholder)}" class="min-w-0 flex-1 truncate tabular-nums ${value ? 'text-text' : 'text-overlay0'}">${value ? ui.fmtTime(value, hour12) : ui.esc(placeholder)}</span>
+        return `<button type="button" data-ui="time" data-name="${ui.esc(name)}" data-value="${ui.esc(value)}" data-hour12="${hour12}" aria-haspopup="dialog" aria-expanded="false" class="flex ${pill ? 'h-10 w-auto rounded-full' : 'w-full rounded-2xl'} items-center gap-2.5 bg-control px-4 py-2.5 text-left text-sm transition-colors hover:bg-raised aria-expanded:bg-raised hover:[&_.text-hint]:text-body aria-expanded:[&_.text-hint]:text-body ${ui.cls.focus} pointer-coarse:text-[16px]" ${attrs}>
+            <i data-icon="clock" class="size-4 shrink-0 text-hint"></i>
+            <span data-time-label data-placeholder="${ui.esc(placeholder)}" class="min-w-0 flex-1 truncate tabular-nums ${value ? 'text-strong' : 'text-hint'}">${value ? ui.fmtTime(value, hour12) : ui.esc(placeholder)}</span>
         </button>`;
     },
 
@@ -754,15 +754,15 @@ const ui = {
             button.dataset.value = v;
             const label = button.querySelector('[data-time-label]');
             label.textContent = v ? ui.fmtTime(v, hour12) : label.dataset.placeholder;
-            label.classList.toggle('text-overlay0', !v);
-            label.classList.toggle('text-text', !!v);
+            label.classList.toggle('text-hint', !v);
+            label.classList.toggle('text-strong', !!v);
             ui.emit(button, v);
             if (close) {
                 ui.popover.close();
                 button.focus();
             } else draw(false);
         };
-        const cell = (label, attr, on) => `<li><button type="button" ${attr} class="h-8 w-full rounded-xl font-mono text-sm tabular-nums transition-colors ${on ? 'bg-mauve font-medium text-crust' : 'text-subtext0 hover:bg-surface0 hover:text-text'}">${label}</button></li>`;
+        const cell = (label, attr, on) => `<li><button type="button" ${attr} class="h-8 w-full rounded-xl font-mono text-sm tabular-nums transition-colors ${on ? 'bg-lead-fill font-medium text-lead-on-fill' : 'text-body hover:bg-control hover:text-strong'}">${label}</button></li>`;
         const col = (key, items) => `<ul data-col="${key}" data-scroll="lane" class="flex max-h-56 flex-col gap-0.5 overflow-y-auto overscroll-contain">${items}</ul>`;
         const draw = (first) => {
             const [h, m] = parts();
@@ -780,7 +780,7 @@ const ui = {
             ui.icons(pop);
             const cols = [...pop.querySelectorAll('[data-col]')];
             requestAnimationFrame(() => cols.forEach((c, i) => {
-                const on = c.querySelector('.bg-mauve');
+                const on = c.querySelector('.bg-lead-fill');
                 if (kept) c.scrollTop = kept[i];
                 else if (on) c.scrollTop = on.offsetTop - c.offsetTop - (c.clientHeight - on.offsetHeight) / 2;
             }));
@@ -821,19 +821,19 @@ const ui = {
         button.setAttribute('aria-expanded', 'true');
 
         const filtered = () => (query ? options.map((o) => ({ o, s: ui.fuzzy(query, `${o.label} ${o.hint || ''}`) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s).map((x) => x.o) : options);
-        const tick = (on) => `<span class="flex size-5 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-mauve text-crust' : 'bg-surface1'}">${on ? '<i data-icon="check" class="size-3.5"></i>' : ''}</span>`;
-        const lead = (o) => (o.dot ? ui.dot(o.dot) : o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 text-overlay1"></i>` : '');
+        const tick = (on) => `<span class="flex size-5 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-lead-fill text-lead-on-fill' : 'bg-raised'}">${on ? '<i data-icon="check" class="size-3.5"></i>' : ''}</span>`;
+        const lead = (o) => (o.dot ? ui.dot(o.dot) : o.icon ? `<i data-icon="${o.icon}" class="size-4 shrink-0 text-hint"></i>` : '');
 
         const listHtml = () => {
             const items = filtered();
-            if (!items.length) return '<li class="px-3 py-6 text-center text-sm text-overlay1">No matches</li>';
+            if (!items.length) return '<li class="px-3 py-6 text-center text-sm text-hint">No matches</li>';
             return items.map((o, i) => {
                 const selected = chosen().includes(o.value);
-                return `<li role="option" aria-selected="${selected}" data-index="${i}" data-value="${ui.esc(o.value)}" class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}">
+                return `<li role="option" aria-selected="${selected}" data-index="${i}" data-value="${ui.esc(o.value)}" class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-control text-strong' : 'text-body'}">
                     ${multiple ? tick(selected) : lead(o)}
-                    <span class="min-w-0 flex-1"><span class="block truncate">${ui.esc(o.label)}</span>${o.hint ? `<span class="block truncate text-xs text-overlay1">${ui.esc(o.hint)}</span>` : ''}</span>
-                    ${o.tag ? ui.chip(o.tag, { tone: 'peach' }) : ''}
-                    ${selected && !multiple ? '<i data-icon="check" class="size-4 shrink-0 text-mauve"></i>' : ''}
+                    <span class="min-w-0 flex-1"><span class="block truncate">${ui.esc(o.label)}</span>${o.hint ? `<span class="block truncate text-xs text-hint">${ui.esc(o.hint)}</span>` : ''}</span>
+                    ${o.tag ? ui.chip(o.tag, { tone: 'warning' }) : ''}
+                    ${selected && !multiple ? '<i data-icon="check" class="size-4 shrink-0 text-lead"></i>' : ''}
                 </li>`;
             }).join('');
         };
@@ -857,8 +857,8 @@ const ui = {
             const label = button.querySelector('[data-select-label]');
             const all = ui.selectAll(options, next);
             label.textContent = all?.label || placeholder;
-            label.classList.toggle('text-text', Boolean(all));
-            label.classList.toggle('text-overlay0', !all);
+            label.classList.toggle('text-strong', Boolean(all));
+            label.classList.toggle('text-hint', !all);
             redraw();
             ui.emit(button, next);
         };
@@ -868,7 +868,7 @@ const ui = {
             button.dataset.value = value;
             const label = button.querySelector('[data-select-label]');
             label.textContent = opt.label;
-            label.classList.replace('text-overlay0', 'text-text');
+            label.classList.replace('text-hint', 'text-strong');
             if (button.hasAttribute('data-tip-collapse')) button.dataset.tip = opt.label;
             const l = button.querySelector('[data-select-lead]');
             if (opt.dot || opt.icon) { l.innerHTML = lead(opt); ui.icons(l); }
@@ -946,19 +946,20 @@ const ui = {
     },
 
     theme: {
-        light: () => document.documentElement.classList.contains('light'),
+        name: () => document.documentElement.dataset.theme ?? 'taro',
+        side: () => getComputedStyle(document.documentElement).colorScheme,
 
-        set(light) {
-            document.documentElement.classList.toggle('light', light);
-            document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--ctp-crust').trim();
-            try { localStorage.setItem('claudex.theme', light ? 'light' : 'dark'); } catch {}
-            window.dispatchEvent(new CustomEvent('themechange', { detail: { light } }));
+        set(name) {
+            applyTheme(name);
+            try { localStorage.setItem('claudex.theme', name); } catch {}
+            window.dispatchEvent(new CustomEvent('themechange'));
         },
+
+        picker: () => ui.select({ name: 'theme', value: ui.theme.name(), options: Object.entries(THEMES).map(([value, label]) => ({ value, label })), pill: true, attrs: 'aria-label="Theme"' }),
     },
 
     scheme(el) {
-        const scope = el.closest('.dark, .light');
-        return scope && scope !== document.documentElement ? (scope.classList.contains('light') ? 'light' : 'dark') : '';
+        return el.closest('.dark') ? 'dark' : '';
     },
 
     popover: {
@@ -969,7 +970,7 @@ const ui = {
             ui.tooltip.hide();
             const from = anchor.tabIndex < 0 ? document.activeElement : anchor;
             const el = document.createElement('div');
-            el.className = `fixed z-[70] rounded-2xl bg-mantle p-1.5 ring-1 ring-surface0 [animation:pop-in_.12s_ease-out] ${ui.scheme(anchor)}`;
+            el.className = `fixed z-[70] rounded-2xl bg-panel p-1.5 ring-1 ring-line [animation:pop-in_.12s_ease-out] ${ui.scheme(anchor)}`;
             el.innerHTML = html;
             ui.layer().appendChild(el);
             const r = anchor.getBoundingClientRect();
@@ -1063,7 +1064,7 @@ const ui = {
             ui.tooltip.target = t;
             const el = document.createElement('div');
             el.setAttribute('role', 'tooltip');
-            el.className = `pointer-events-none fixed z-[90] max-w-[min(32rem,calc(100vw-16px))] ${t.hasAttribute('data-tip-truncate') ? 'wrap-anywhere rounded-xl' : 'truncate rounded-full'} bg-crust px-2.5 py-1 text-xs text-text ring-1 ring-surface1 [animation:fade-in_.1s_ease-out] ${ui.scheme(t)}`;
+            el.className = `pointer-events-none fixed z-[90] max-w-[min(32rem,calc(100vw-16px))] ${t.hasAttribute('data-tip-truncate') ? 'wrap-anywhere rounded-xl' : 'truncate rounded-full'} bg-ground px-2.5 py-1 text-xs text-strong ring-1 ring-line [animation:fade-in_.1s_ease-out] ${ui.scheme(t)}`;
             el.textContent = t.dataset.tip;
             ui.layer().appendChild(el);
             ui.tooltip.el = el;
@@ -1117,8 +1118,8 @@ const ui = {
     menu(anchor, items, { align = 'end', width = 260 } = {}) {
         anchor.setAttribute('aria-expanded', 'true');
         const el = ui.popover.open(anchor, `<div data-scroll class="max-h-72 overflow-y-auto">${items.map((item, i) => (item === '-' ? '<span class="my-1 block h-px"></span>' : `
-            <button type="button" ${item.checked === undefined ? 'role="menuitem"' : `role="menuitemradio" aria-checked="${item.checked}"`} data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${item.danger ? 'text-red hover:bg-red/15 focus-visible:bg-red/15' : 'text-subtext0 hover:bg-surface0 hover:text-text focus-visible:bg-surface0 focus-visible:text-text'}">
-                ${item.icon ? `<i data-icon="${item.icon}" class="size-4 shrink-0"></i>` : ''}<span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-overlay1">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}${item.checked ? '<i data-icon="check" class="size-4 shrink-0 text-mauve"></i>' : ''}
+            <button type="button" ${item.checked === undefined ? 'role="menuitem"' : `role="menuitemradio" aria-checked="${item.checked}"`} data-menu-index="${i}" ${item.disabled ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${item.danger ? 'text-danger-text hover:bg-danger-soft focus-visible:bg-danger-soft' : 'text-body hover:bg-control hover:text-strong focus-visible:bg-control focus-visible:text-strong'}">
+                ${item.icon ? `<i data-icon="${item.icon}" class="size-4 shrink-0"></i>` : ''}<span class="min-w-0 flex-1"><span class="block">${ui.esc(item.label)}</span>${item.hint ? `<span class="block text-xs text-hint">${ui.esc(item.hint)}</span>` : ''}</span>${item.keys ? `<span class="flex gap-1">${ui.kbd(item.keys)}</span>` : ''}${item.checked ? '<i data-icon="check" class="size-4 shrink-0 text-lead"></i>' : ''}
             </button>`)).join('')}</div>`, { align, width, onClose: () => anchor.setAttribute('aria-expanded', 'false') });
         el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-menu-index]');
@@ -1180,16 +1181,16 @@ const ui = {
             }
         },
 
-        open({ title, icon, tone = 'mauve', subtitle = '', body = '', footer = '', size = 'md', dismissible = true, onClose }) {
+        open({ title, icon, tone = 'lead', subtitle = '', body = '', footer = '', size = 'md', dismissible = true, onClose }) {
             ui.tooltip.hide();
             const sizes = { sm: 'md:max-w-md', md: 'md:max-w-2xl', lg: 'md:max-w-4xl', xl: 'md:max-w-6xl 3xl:max-w-[100rem]' };
             const root = document.createElement('div');
-            root.className = 'fixed inset-0 z-50 flex items-end justify-center bg-crust/70 backdrop-blur-sm md:items-center md:p-6 [animation:fade-in_.15s_ease-out]';
+            root.className = 'fixed inset-0 z-50 flex items-end justify-center bg-scrim backdrop-blur-sm md:items-center md:p-6 [animation:fade-in_.15s_ease-out]';
             root.innerHTML = `
-                <section role="dialog" aria-modal="true" class="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-mantle md:max-h-[86dvh] md:rounded-3xl ${sizes[size]} max-md:[animation:sheet-in_.2s_ease-out] md:[animation:pop-in_.15s_ease-out]">
+                <section role="dialog" aria-modal="true" class="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-panel md:max-h-[86dvh] md:rounded-3xl ${sizes[size]} max-md:[animation:sheet-in_.2s_ease-out] md:[animation:pop-in_.15s_ease-out]">
                     <header class="flex shrink-0 items-center gap-3 px-5 pt-5 pb-3 md:px-6 md:pt-6">
                         ${icon ? `<span class="flex size-10 shrink-0 items-center justify-center rounded-full ${ui.tone.chip(tone)}"><i data-icon="${icon}" class="size-5"></i></span>` : ''}
-                        <div class="min-w-0 flex-1"><h2 class="truncate font-display text-lg font-medium text-text">${ui.esc(title)}</h2>${subtitle ? `<p class="truncate text-sm text-overlay1">${subtitle}</p>` : ''}</div>
+                        <div class="min-w-0 flex-1"><h2 class="truncate font-display text-lg font-medium text-strong">${ui.esc(title)}</h2>${subtitle ? `<p class="truncate text-sm text-hint">${subtitle}</p>` : ''}</div>
                         ${dismissible ? ui.iconButton('x', { tip: 'Close', attrs: 'data-modal-close' }) : ''}
                     </header>
                     <div data-modal-body data-scroll class="min-h-0 flex-1 overflow-y-auto px-5 pb-4 md:px-6">${body}</div>
@@ -1224,9 +1225,9 @@ const ui = {
             const m = ui.modal.open({
                 title,
                 icon,
-                tone: danger ? 'red' : 'mauve',
+                tone: danger ? 'danger' : 'lead',
                 size,
-                body: `<p class="text-sm leading-relaxed text-subtext0">${message}</p>${details}`,
+                body: `<p class="text-sm leading-relaxed text-body">${message}</p>${details}`,
                 footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-confirm="no"' })}${ui.button(confirmLabel, { variant: danger ? 'danger' : 'primary', attrs: 'data-confirm="yes"' })}`,
                 onClose: () => { if (!answered) resolve(false); },
             });
@@ -1253,7 +1254,7 @@ const ui = {
             return;
         }
         const body = m.el.querySelector('[data-modal-body]');
-        body.insertAdjacentHTML('afterbegin', `<div data-form-error class="pb-4">${ui.banner({ tone: 'red', icon: 'circle-alert', body: ui.esc(err.message) })}</div>`);
+        body.insertAdjacentHTML('afterbegin', `<div data-form-error class="pb-4">${ui.banner({ tone: 'danger', icon: 'circle-alert', body: ui.esc(err.message) })}</div>`);
         ui.icons(body.firstElementChild);
         ui.caret.request();
     },
@@ -1289,12 +1290,12 @@ const ui = {
         open: false,
         held: new Set(),
         kinds: {
-            info: { tile: 'bg-surface1 text-text', ring: 'ring-1 ring-surface1', icon: 'info', timeout: 3500 },
-            success: { tile: 'bg-green/15 text-green', ring: 'ring-1 ring-green/50', icon: 'circle-check', timeout: 3500 },
-            warning: { tile: 'bg-peach/15 text-peach', ring: 'ring-1 ring-peach/50', icon: 'triangle-alert', timeout: 5000 },
-            error: { tile: 'bg-red/15 text-red', ring: 'ring-1 ring-red/50', icon: 'circle-alert', timeout: 6000 },
-            fatal: { tile: 'bg-red/15 text-red', ring: 'ring-2 ring-red', icon: 'octagon-alert', timeout: 0 },
-            action: { tile: 'bg-yellow/15 text-yellow', ring: 'ring-1 ring-yellow/50', icon: 'bell-ring', timeout: 0 },
+            info: { tile: 'bg-raised text-strong', ring: 'ring-1 ring-line', icon: 'info', timeout: 3500 },
+            success: { tile: 'bg-success-soft text-success-text', ring: 'ring-1 ring-success-line', icon: 'circle-check', timeout: 3500 },
+            warning: { tile: 'bg-warning-soft text-warning-text', ring: 'ring-1 ring-warning-line', icon: 'triangle-alert', timeout: 5000 },
+            error: { tile: 'bg-danger-soft text-danger-text', ring: 'ring-1 ring-danger-line', icon: 'circle-alert', timeout: 6000 },
+            fatal: { tile: 'bg-danger-soft text-danger-text', ring: 'ring-2 ring-danger', icon: 'octagon-alert', timeout: 0 },
+            action: { tile: 'bg-pending-soft text-pending-text', ring: 'ring-1 ring-pending-line', icon: 'bell-ring', timeout: 0 },
         },
 
         init() {
@@ -1306,9 +1307,9 @@ const ui = {
             host.className = 'group/toasts pointer-events-none fixed inset-x-3 top-3 z-[80] flex flex-col-reverse [--rise:-1] md:inset-x-auto md:top-auto md:right-5 md:bottom-5 md:w-[28rem] md:flex-col md:[--rise:1] data-[open]:pointer-events-auto';
             host.innerHTML = `
                 <div data-toast-jobs class="mt-2 flex md:mt-0 md:mb-2 flex-col gap-2 empty:hidden"></div>
-                <header class="mt-2 hidden items-center gap-2 md:mt-0 md:mb-2 group-data-[many]/toasts:group-data-[open]/toasts:flex"><span data-toast-count class="rounded-full bg-surface0 px-3 py-1.5 text-xs font-medium text-subtext0 ring-1 ring-surface1"></span><span class="ml-auto">${ui.button('Clear all', { size: 'sm', attrs: 'data-toast-clear' })}</span></header>
+                <header class="mt-2 hidden items-center gap-2 md:mt-0 md:mb-2 group-data-[many]/toasts:group-data-[open]/toasts:flex"><span data-toast-count class="rounded-full bg-control px-3 py-1.5 text-xs font-medium text-body ring-1 ring-line"></span><span class="ml-auto">${ui.button('Clear all', { size: 'sm', attrs: 'data-toast-clear' })}</span></header>
                 <div class="relative">
-                    <button type="button" data-toast-more class="pointer-events-auto absolute -top-2 -left-2 z-[100] hidden h-5 min-w-5 items-center justify-center rounded-full bg-surface1 px-1.5 font-mono text-[11px] text-text tabular-nums ring-2 ring-crust group-data-[many]/toasts:flex group-data-[open]/toasts:hidden! ${ui.cls.focus}"></button>
+                    <button type="button" data-toast-more class="pointer-events-auto absolute -top-2 -left-2 z-[100] hidden h-5 min-w-5 items-center justify-center rounded-full bg-raised px-1.5 font-mono text-[11px] text-strong tabular-nums ring-2 ring-ground group-data-[many]/toasts:flex group-data-[open]/toasts:hidden! ${ui.cls.focus}"></button>
                     <ol data-toast-list data-scroll class="relative transition-[height] duration-200 group-data-[open]/toasts:pointer-events-auto group-data-[open]/toasts:-m-0.5 group-data-[open]/toasts:flex group-data-[open]/toasts:max-h-[min(70dvh,40rem)] group-data-[open]/toasts:flex-col group-data-[open]/toasts:gap-2 group-data-[open]/toasts:overflow-y-auto group-data-[open]/toasts:p-0.5"></ol>
                 </div>`;
             ui.layer().appendChild(host);
@@ -1431,12 +1432,12 @@ const ui = {
         const closable = !wait || kind === 'error';
         const li = document.createElement('li');
         li.className = 'group/t pointer-events-auto origin-bottom md:origin-top transition-[transform,opacity,height,margin] duration-200 ease-out';
-        li.innerHTML = `<div class="flex min-h-12 items-center gap-3 overflow-hidden rounded-2xl bg-surface0 p-2 text-sm text-text ${k.ring} [animation:toast-in_.18s_ease-out]">
+        li.innerHTML = `<div class="flex min-h-12 items-center gap-3 overflow-hidden rounded-2xl bg-control p-2 text-sm text-strong ${k.ring} [animation:toast-in_.18s_ease-out]">
             <span class="grid size-8 shrink-0 place-items-center rounded-xl transition-opacity group-data-[behind]/t:opacity-0 ${k.tile}"><i data-icon="${icon || k.icon}" class="size-4"></i></span>
             <span data-tip="${ui.esc(message)}" data-tip-truncate class="line-clamp-2 min-w-0 flex-1 transition-opacity group-data-[behind]/t:opacity-0">${ui.esc(message)}</span>
-            <span data-toast-times hidden class="shrink-0 font-mono text-xs text-overlay1 tabular-nums"></span>
+            <span data-toast-times hidden class="shrink-0 font-mono text-xs text-hint tabular-nums"></span>
             <span class="flex shrink-0 items-center gap-1 transition-opacity group-data-[behind]/t:opacity-0">
-                ${action ? `<button type="button" data-toast-action class="h-8 rounded-full px-3 text-xs font-medium text-mauve transition-colors hover:bg-surface1 ${ui.cls.focus}">${ui.esc(action.label)}</button>` : ''}
+                ${action ? `<button type="button" data-toast-action class="h-8 rounded-full px-3 text-xs font-medium text-lead-text transition-colors hover:bg-raised hover:text-strong ${ui.cls.focus}">${ui.esc(action.label)}</button>` : ''}
                 <span class="${closable ? '' : 'hidden group-data-[open]/toasts:inline-flex'}">${ui.iconButton('x', { tip: 'Dismiss', size: 'sm', variant: 'inset', attrs: 'data-toast-close' })}</span>
             </span>
         </div>`;
@@ -1639,7 +1640,7 @@ const ui = {
             node('path', { d });
             for (const [x, y] of eyes) {
                 node('rect', { x: x + 0.5, y: y + 0.5, width: 6, height: 6, rx: 1.6, fill: 'none', stroke: 'currentColor', 'stroke-width': 1 });
-                node('rect', { x: x + 2, y: y + 2, width: 3, height: 3, rx: 0.9 }).style.fill = 'var(--ctp-mauve)';
+                node('rect', { x: x + 2, y: y + 2, width: 3, height: 3, rx: 0.9 });
             }
             host.replaceChildren(svg);
         },
@@ -1647,9 +1648,9 @@ const ui = {
 
     empty({ icon, title, hint = '', action = '', fill = true }) {
         return `<div class="flex ${fill ? 'h-full' : ''} min-h-40 flex-col items-center justify-center gap-3 p-6 text-center">
-            <span class="flex size-12 items-center justify-center rounded-full bg-surface0 text-overlay1"><i data-icon="${icon}" class="size-5"></i></span>
-            <p class="font-display text-[16px] text-text">${ui.esc(title)}</p>
-            ${hint ? `<p class="max-w-sm text-sm text-overlay1">${hint}</p>` : ''}
+            <span class="flex size-12 items-center justify-center rounded-full bg-control text-hint"><i data-icon="${icon}" class="size-5"></i></span>
+            <p class="font-display text-[16px] text-strong">${ui.esc(title)}</p>
+            ${hint ? `<p class="max-w-sm text-sm text-hint">${hint}</p>` : ''}
             ${action}
         </div>`;
     },
@@ -1695,7 +1696,7 @@ const ui = {
         }
         if (!button) return;
         button.dataset.tipIdle ??= button.dataset.tip ?? '';
-        button.innerHTML = '<i data-icon="check" class="size-4 text-green"></i>';
+        button.innerHTML = '<i data-icon="check" class="size-4 text-success"></i>';
         button.dataset.tip = 'Copied';
         ui.icons(button);
         clearTimeout(button._copied);
@@ -1767,7 +1768,7 @@ const ui = {
             const t = document.createElement('span');
             t.setAttribute('aria-hidden', 'true');
             t.dataset.thumb = '';
-            t.className = `absolute z-20 rounded-full bg-overlay0/60 opacity-0 transition-[opacity,width,height,background-color] duration-300 hover:bg-overlay1 cursor-default ${cls}`;
+            t.className = `absolute z-20 rounded-full bg-faint opacity-0 transition-[opacity,width,height,background-color] duration-300 hover:bg-hint cursor-default ${cls}`;
             t.style.pointerEvents = 'none';
             host.appendChild(t);
             return t;
@@ -1936,7 +1937,7 @@ const ui = {
         handle.setAttribute('aria-orientation', 'vertical');
         handle.dataset.tip = 'Drag to resize, double-click to reset';
         handle.className = `group/handle absolute inset-y-0 ${side === 'left' ? '-right-2.5' : '-left-2.5'} z-30 flex w-3 cursor-col-resize touch-none items-center justify-center`;
-        handle.innerHTML = '<span class="h-10 w-1 rounded-full bg-surface1 opacity-0 transition-opacity group-hover/handle:opacity-100 group-active/handle:bg-mauve group-active/handle:opacity-100"></span>';
+        handle.innerHTML = '<span class="h-10 w-1 rounded-full bg-raised opacity-0 transition-opacity group-hover/handle:opacity-100 group-active/handle:bg-lead group-active/handle:opacity-100"></span>';
         panel.appendChild(handle);
 
         let hide = 0;
@@ -2056,15 +2057,15 @@ Object.assign(ui, {
             el.className = 'group pointer-events-none fixed top-0 left-0 z-[100] opacity-0 will-change-transform transition-opacity duration-150 data-[on=true]:opacity-100';
             el.innerHTML = `
                 <span data-cross class="absolute top-0 left-0 scale-50 opacity-0 transition duration-200 group-data-[state=crosshair]:scale-100 group-data-[state=crosshair]:opacity-100">
-                    <span class="absolute -top-[0.75px] -left-[11px] h-[1.5px] w-[22px] rounded-full bg-text ring-1 ring-crust"></span>
-                    <span class="absolute -top-[11px] -left-[0.75px] h-[22px] w-[1.5px] rounded-full bg-text ring-1 ring-crust"></span>
+                    <span class="absolute -top-[0.75px] -left-[11px] h-[1.5px] w-[22px] rounded-full bg-strong ring-1 ring-ground"></span>
+                    <span class="absolute -top-[11px] -left-[0.75px] h-[22px] w-[1.5px] rounded-full bg-strong ring-1 ring-ground"></span>
                 </span>
-                <svg viewBox="-12 -12 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" class="absolute top-0 left-0 size-6 -translate-x-1/2 -translate-y-1/2 scale-50 opacity-0 transition duration-200 group-data-[state=resize-x]:rotate-90 group-data-[state=resize-x]:scale-100 group-data-[state=resize-x]:opacity-100 group-data-[state=resize-y]:scale-100 group-data-[state=resize-y]:opacity-100"><path d="M0 -8.5v17M-4 -4.5l4-4 4 4M-4 4.5l4 4 4-4" class="stroke-crust" stroke-width="4.5"/><path d="M0 -8.5v17M-4 -4.5l4-4 4 4M-4 4.5l4 4 4-4" class="stroke-text" stroke-width="2"/></svg>
-                <span data-shape class="absolute top-0 left-0 block -translate-x-1/2 -translate-y-1/2 bg-text ring-[1.5px] ring-crust transition-[background-color,border-color,border-width,box-shadow] duration-200 group-data-[state=point]:border-2 group-data-[state=point]:border-text group-data-[state=point]:bg-text/10 group-data-[state=snap]:bg-text/15 group-data-[state=snap]:ring-text/40 group-data-[state=snap]:[@media(max-resolution:1dppx)]:ring-1 group-data-[state=grab]:bg-text/25 group-data-[state=grab]:group-data-[pressed=true]:bg-text/45 group-data-[state=text]:ring-1 group-data-[state=disabled]:border-2 group-data-[state=disabled]:border-overlay1 group-data-[state=disabled]:bg-crust/60 group-data-[state=busy]:border-2 group-data-[state=busy]:border-text/25 group-data-[state=busy]:bg-crust/60"></span>
-                <span data-pin class="absolute top-0 left-0 size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-text ring-1 ring-crust opacity-0 transition-opacity duration-200 group-data-[state=snap]:opacity-100 group-data-[state=grab]:opacity-100"></span>
-                <span class="absolute top-0 left-0 h-[2px] w-[14px] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-overlay1 opacity-0 transition-opacity duration-200 group-data-[state=disabled]:opacity-100"></span>
-                <span class="absolute top-0 left-0 size-6 -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-data-[state=busy]:opacity-100"><span class="block size-full group-data-[on=true]:group-data-[state=busy]:animate-spin rounded-full border-2 border-transparent border-t-mauve"></span></span>
-                <span data-badge class="absolute top-0 left-0"><span class="absolute top-2 left-2 grid size-4 scale-50 place-items-center rounded-full bg-crust opacity-0 ring-1 ring-surface1 transition duration-200 group-data-[badge=progress]:scale-100 group-data-[badge=progress]:opacity-100 group-data-[badge=external]:scale-100 group-data-[badge=external]:opacity-100 group-data-[state=busy]:opacity-0!"><span class="absolute size-2.5 group-data-[on=true]:group-data-[badge=progress]:animate-spin rounded-full border-[1.5px] border-mauve/25 border-t-mauve opacity-0 group-data-[badge=progress]:opacity-100"></span><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute size-2.5 stroke-text opacity-0 group-data-[badge=external]:opacity-100"><path d="M5 11 11 5M6 5h5v5"/></svg></span></span>`;
+                <svg viewBox="-12 -12 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" class="absolute top-0 left-0 size-6 -translate-x-1/2 -translate-y-1/2 scale-50 opacity-0 transition duration-200 group-data-[state=resize-x]:rotate-90 group-data-[state=resize-x]:scale-100 group-data-[state=resize-x]:opacity-100 group-data-[state=resize-y]:scale-100 group-data-[state=resize-y]:opacity-100"><path d="M0 -8.5v17M-4 -4.5l4-4 4 4M-4 4.5l4 4 4-4" class="stroke-ground" stroke-width="4.5"/><path d="M0 -8.5v17M-4 -4.5l4-4 4 4M-4 4.5l4 4 4-4" class="stroke-strong" stroke-width="2"/></svg>
+                <span data-shape class="absolute top-0 left-0 block -translate-x-1/2 -translate-y-1/2 bg-strong ring-[1.5px] ring-ground transition-[background-color,border-color,border-width,box-shadow] duration-200 group-data-[state=point]:border-2 group-data-[state=point]:border-strong group-data-[state=point]:bg-line-soft group-data-[state=snap]:bg-line-soft group-data-[state=snap]:ring-faint group-data-[state=snap]:[@media(max-resolution:1dppx)]:ring-1 group-data-[state=grab]:bg-line group-data-[state=grab]:group-data-[pressed=true]:bg-faint group-data-[state=text]:ring-1 group-data-[state=disabled]:border-2 group-data-[state=disabled]:border-hint group-data-[state=disabled]:bg-scrim group-data-[state=busy]:border-2 group-data-[state=busy]:border-line group-data-[state=busy]:bg-scrim"></span>
+                <span data-pin class="absolute top-0 left-0 size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-strong ring-1 ring-ground opacity-0 transition-opacity duration-200 group-data-[state=snap]:opacity-100 group-data-[state=grab]:opacity-100"></span>
+                <span class="absolute top-0 left-0 h-[2px] w-[14px] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-hint opacity-0 transition-opacity duration-200 group-data-[state=disabled]:opacity-100"></span>
+                <span class="absolute top-0 left-0 size-6 -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-200 group-data-[state=busy]:opacity-100"><span class="block size-full group-data-[on=true]:group-data-[state=busy]:animate-spin rounded-full border-2 border-transparent border-t-lead"></span></span>
+                <span data-badge class="absolute top-0 left-0"><span class="absolute top-2 left-2 grid size-4 scale-50 place-items-center rounded-full bg-ground opacity-0 ring-1 ring-line transition duration-200 group-data-[badge=progress]:scale-100 group-data-[badge=progress]:opacity-100 group-data-[badge=external]:scale-100 group-data-[badge=external]:opacity-100 group-data-[state=busy]:opacity-0!"><span class="absolute size-2.5 group-data-[on=true]:group-data-[badge=progress]:animate-spin rounded-full border-[1.5px] border-lead-line border-t-lead opacity-0 group-data-[badge=progress]:opacity-100"></span><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute size-2.5 stroke-strong opacity-0 group-data-[badge=external]:opacity-100"><path d="M5 11 11 5M6 5h5v5"/></svg></span></span>`;
             ui.layer().appendChild(el);
             ui.cursor.el = el;
             ui.cursor.shape = el.querySelector('[data-shape]');
@@ -2427,7 +2428,7 @@ Object.assign(ui, {
             const k = ui.caret;
             k.el = document.createElement('div');
             k.el.setAttribute('aria-hidden', 'true');
-            k.el.className = 'pointer-events-none fixed top-0 left-0 z-[95] w-[2.5px] rounded-full bg-mauve opacity-0';
+            k.el.className = 'pointer-events-none fixed top-0 left-0 z-[95] w-[2.5px] rounded-full bg-lead opacity-0';
             k.mirror = document.createElement('div');
             k.mirror.setAttribute('aria-hidden', 'true');
             k.mirror.className = 'pointer-events-none invisible fixed top-0 -left-[9999px] overflow-hidden';

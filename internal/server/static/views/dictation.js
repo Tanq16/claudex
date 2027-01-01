@@ -16,7 +16,7 @@ views.dictation = (() => {
 
     const esc = ui.esc;
     const heading = (title, count, extra = '') => `<header class="flex min-h-8 items-center gap-2 pl-1">
-        <h3 class="flex-1 ${ui.cls.label}">${title}${count ? ` <span class="tabular-nums text-overlay0">${count}</span>` : ''}</h3>${extra}
+        <h3 class="flex-1 ${ui.cls.label}">${title}${count ? ` <span class="tabular-nums text-hint">${count}</span>` : ''}</h3>${extra}
     </header>`;
     const region = (key, html, cls = '') => `<div data-scroll="lane" data-scroll-key="dictation-${key}" class="-mr-3.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto ${cls}">${html}</div>`;
     const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
@@ -89,17 +89,17 @@ views.dictation = (() => {
                 : ui.button(m.state === 'failed' ? 'Try again' : 'Download', { icon: m.state === 'failed' ? 'rotate-cw' : 'download', variant: 'primary', action: 'speech-download', attrs });
         const field = (key, cls = '') => `<span data-job-${key} class="empty:hidden ${cls}"></span>`;
         const about = working
-            ? `<p data-speech-job="${esc(m.id)}" class="flex min-h-4 items-center gap-2 px-1 font-mono text-xs tabular-nums text-overlay1">${ui.spinner('size-3.5 shrink-0 text-blue')}<span class="font-sans">${VERBS[m.state]}</span><span data-job-bar hidden class="w-32 shrink">${ui.meter(0, 'blue', 'h-1.5')}</span>${field('pct', 'text-subtext0')}${field('amount')}${field('rate')}${field('eta')}</p>`
+            ? `<p data-speech-job="${esc(m.id)}" class="flex min-h-4 items-center gap-2 px-1 font-mono text-xs tabular-nums text-hint">${ui.spinner('size-3.5 shrink-0 text-info')}<span class="font-sans">${VERBS[m.state]}</span><span data-job-bar hidden class="w-32 shrink">${ui.meter(0, 'info', 'h-1.5')}</span>${field('pct', 'text-body')}${field('amount')}${field('rate')}${field('eta')}</p>`
             : m.error
-                ? `<p role="alert" class="px-1 text-xs wrap-anywhere ink-red">${esc(m.error)}</p>`
-                : `<p class="px-1 text-xs text-overlay1">${esc([m.note, m.size && size(m.size), m.state === 'ready' && !m.dictionary && 'Ignores your dictionary'].filter(Boolean).join(' · '))}</p>`;
+                ? `<p role="alert" class="px-1 text-xs wrap-anywhere text-danger-text">${esc(m.error)}</p>`
+                : `<p class="px-1 text-xs text-hint">${esc([m.note, m.size && size(m.size), m.state === 'ready' && !m.dictionary && 'Ignores your dictionary'].filter(Boolean).join(' · '))}</p>`;
         const using = v.models.find((x) => x.selected);
         return `<div class="flex items-center gap-2">
                 <span class="min-w-0 flex-1">${ui.select({ name: 'speech-model', value: m.id, options: v.models.map((x) => ({ value: x.id, label: x.name, hint: [standing(x), x.note].filter(Boolean).join(' · ') })) })}</span>
                 ${action}${remove}
             </div>
             ${about}
-            <p class="px-1 text-xs text-overlay1">${using ? `In use: <span class="text-text">${esc(using.name)}</span>` : 'No model in use yet'}</p>`;
+            <p class="px-1 text-xs text-hint">${using ? `In use: <span class="text-strong">${esc(using.name)}</span>` : 'No model in use yet'}</p>`;
     };
 
     const addModel = () => {
@@ -126,10 +126,10 @@ views.dictation = (() => {
 
     const wordRow = (w) => {
         const attrs = `data-word="${esc(w.word)}"`;
-        return `<li class="flex items-center gap-1 rounded-2xl py-1 pr-1 pl-3 transition-colors hover:bg-surface0/50">
+        return `<li class="flex items-center gap-1 rounded-2xl py-1 pr-1 pl-3 transition-colors hover:bg-tile">
             <div class="min-w-0 flex-1">
-                <p class="text-sm wrap-anywhere text-text">${esc(w.word)}</p>
-                ${w.note ? `<p class="text-xs wrap-anywhere text-overlay1">${esc(w.note)}</p>` : ''}
+                <p class="text-sm wrap-anywhere text-strong">${esc(w.word)}</p>
+                ${w.note ? `<p class="text-xs wrap-anywhere text-hint">${esc(w.note)}</p>` : ''}
             </div>
             ${ui.iconButton('pencil', { tip: 'Edit', size: 'sm', action: 'dictation-word-edit', attrs })}
             ${ui.iconButton('trash-2', { tip: 'Remove', size: 'sm', variant: 'danger', action: 'dictation-word-remove', attrs })}
@@ -153,8 +153,8 @@ views.dictation = (() => {
     const pastRow = (e) => {
         const open = opened.has(e.at);
         return `<li class="${ui.cls.row} px-3 py-2">
-            <p data-past-text class="text-sm whitespace-pre-line wrap-anywhere text-subtext0 ${open ? '' : 'line-clamp-3'}">${esc(e.text)}</p>
-            <div class="flex min-h-8 items-center gap-2 text-xs text-overlay1 tabular-nums">
+            <p data-past-text class="text-sm whitespace-pre-line wrap-anywhere text-body ${open ? '' : 'line-clamp-3'}">${esc(e.text)}</p>
+            <div class="flex min-h-8 items-center gap-2 text-xs text-hint tabular-nums">
                 <span class="-ml-2">${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'dictation-past-copy', attrs: `data-name="past-copy-${esc(e.at)}"` })}</span>
                 <span class="flex-1">${fmt.plural(e.words, 'word')} · ${fmt.dur(e.seconds * 1000)}</span>
                 <span data-past-fold ${open ? '' : 'hidden'}>${foldButton(e.at, open)}</span>
@@ -176,14 +176,14 @@ views.dictation = (() => {
         if (!past?.totals.dictations || pastError) return '';
         const { words, seconds } = past.totals;
         const stats = [['Words', words.toLocaleString()], ['Talk time', fmt.dur(seconds * 1000)], ['Average', `${Math.round((words * 60) / seconds)} wpm`]];
-        return `<dl class="grid shrink-0 grid-cols-3 gap-2">${stats.map(([label, value]) => `<div class="${ui.cls.tile} min-w-0 px-3 py-2"><dt class="text-xs text-overlay1">${label}</dt><dd class="font-display text-lg text-text tabular-nums">${value}</dd></div>`).join('')}</dl>`;
+        return `<dl class="grid shrink-0 grid-cols-3 gap-2">${stats.map(([label, value]) => `<div class="${ui.cls.tile} min-w-0 px-3 py-2"><dt class="text-xs text-hint">${label}</dt><dd class="font-display text-lg text-strong tabular-nums">${value}</dd></div>`).join('')}</dl>`;
     };
 
     const pastBody = () => {
-        if (pastError) return `<p role="alert" class="px-3 text-sm wrap-anywhere ink-red">${esc(pastError)}</p>`;
-        if (!past) return `<p class="flex justify-center py-6 text-overlay1">${ui.spinner('size-5')}</p>`;
+        if (pastError) return `<p role="alert" class="px-3 text-sm wrap-anywhere text-danger-text">${esc(pastError)}</p>`;
+        if (!past) return `<p class="flex justify-center py-6 text-hint">${ui.spinner('size-5')}</p>`;
         if (!past.entries.length) return ui.empty({ icon: 'mic', title: 'No dictations yet', fill: false });
-        const older = past.older ? `<p class="px-3 py-2 text-xs wrap-anywhere text-overlay1">Older dictations are in <span class="font-mono">${esc(past.older)}</span></p>` : '';
+        const older = past.older ? `<p class="px-3 py-2 text-xs wrap-anywhere text-hint">Older dictations are in <span class="font-mono">${esc(past.older)}</span></p>` : '';
         return `<ul data-past class="flex flex-col">${past.entries.slice(0, shown).map(pastRow).join('')}</ul><div data-past-end class="h-px"></div>${older}`;
     };
 
@@ -209,7 +209,7 @@ views.dictation = (() => {
 
     const body = () => {
         const v = dictation.view();
-        if (!v) return `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${ui.spinner('size-5')}</p>`;
+        if (!v) return `<p class="flex flex-1 items-center justify-center py-10 text-hint">${ui.spinner('size-5')}</p>`;
         if (!v.enabled) return ui.empty({ icon: 'mic', title: 'Dictation is off', hint: 'Turn it on to add a mic to the message box' });
         const add = `${v.wispr ? ui.button('Import from Wispr Flow', { icon: 'import', size: 'sm', variant: 'ghost', collapse: true, action: 'dictation-import' }) : ''}${ui.button('Add word', { icon: 'plus', size: 'sm', action: 'dictation-word-add' })}`;
         return `<div class="grid gap-6 lg:min-h-80 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">

@@ -3,8 +3,8 @@ views.auth = (() => {
 
     const card = (title, body) => `<div data-scroll="lane" class="-mr-3.5 grid h-full overflow-y-auto">
         <section class="${ui.cls.panel} m-auto flex w-full max-w-sm flex-col gap-5 p-6 sm:p-8">
-            <div class="flex items-center gap-3"><img src="/static/icons/logo.svg" alt="" draggable="false" class="size-11"><span class="font-display text-xl font-medium text-text">ClaudeX</span></div>
-            ${title ? `<h1 class="font-display text-2xl text-text">${ui.esc(title)}</h1>` : ''}
+            <div class="flex items-center gap-3"><img src="/static/icons/logo.svg" alt="" draggable="false" class="size-11"><span class="font-display text-xl font-medium text-strong">ClaudeX</span></div>
+            ${title ? `<h1 class="font-display text-2xl text-strong">${ui.esc(title)}</h1>` : ''}
             ${body}
         </section>
     </div>`;
@@ -28,7 +28,7 @@ views.auth = (() => {
         code: () => card('Enter your code', `<form novalidate class="flex flex-col gap-4">
             ${ui.field('Code', ui.input({ name: 'code', mono: true, autocomplete: 'one-time-code', placeholder: '000000', attrs: 'inputmode="numeric" maxlength="6" autofocus' }))}
             ${submit('Verify', 'shield-check')}
-            <a href="#/login" class="self-center rounded-full px-3 py-1 text-sm text-blue hover:underline ${ui.cls.focus}">Use a different account</a>
+            <a href="#/login" class="self-center rounded-full px-3 py-1 text-sm text-info-text hover:underline ${ui.cls.focus}">Use a different account</a>
         </form>`),
     };
 
