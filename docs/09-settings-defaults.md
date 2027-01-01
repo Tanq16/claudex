@@ -7,6 +7,8 @@ Picking an account shows where its settings differ from the defaults, the Apply 
 - **Your set:** ClaudeX ships its own defaults and saves yours the first time you change or apply them. A later version's new defaults do not reach a saved set.
 - **Use ClaudeX defaults** lists every key where yours differ, and replaces your set with the shipped one after you confirm.
 - **Apply defaults** writes your set to the account. Changing the set touches no account until then.
+- **Old chats:** the shipped Claude defaults set `cleanupPeriodDays` to `180`, so Claude Code keeps chats for 180 days instead of its own 30.
+- **Progress notes:** Claude Code reminds Claude to post a short update after five steps without text. The shipped Claude defaults turn that off with `env.CLAUDE_CODE_SILENT_TURN_REMINDER_TURNS` and `env.CLAUDE_CODE_SILENT_TURN_REMINDER_SECONDS`. Reset both to get the updates back.
 
 ## The editor
 
