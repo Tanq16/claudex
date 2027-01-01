@@ -359,7 +359,7 @@ views.approvals = ({ current, ansi, append, closeGroup, diff, keepDown, modeLabe
         setBusy(a.el, true);
         const cur = current();
         try {
-            await api.answer(current().name, id, payload);
+            await api.answer(cur.id, id, payload);
             if (cur === current()) resolveApproval({ request_id: id, response: payload });
         } catch (err) {
             if (cur !== current()) return;
