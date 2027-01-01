@@ -1372,7 +1372,8 @@
         await app.refresh();
     };
 
-    const runBusy = async (key, label, fn, opts) => {
+    const runBusy = async (p, key, label, fn, opts) => {
+        if (S?.id !== p.id) return app.act(label, fn, opts);
         S.busy = key;
         renderSession();
         const cur = S;
@@ -1385,27 +1386,25 @@
         return r;
     };
 
-    const restart = () => {
-        const p = project();
-        return runBusy('restart', 'Restart', () => api.restart(p.id), { success: `Restarted ${p.name} with --continue` });
-    };
+    const restart = (p) => runBusy(p, 'restart', 'Restart', () => api.restart(p.id), { success: `Restarted ${p.name} with --continue` });
 
-    const offerRestart = async (what) => {
-        const p = project();
+    const offerRestart = async (id, what) => {
+        const p = projects.find(id);
         if (!p?.active) return;
-        const yes = await ui.confirm({ title: 'Restart to apply?', icon: 'rotate-cw', message: `${what} The running session only picks this up after a restart, which continues the same conversation.`, confirmLabel: 'Restart now' });
-        if (yes) restart();
+        const yes = await ui.confirm({ title: `Restart ${p.name}?`, icon: 'rotate-cw', message: `${what} The running session only picks this up after a restart, which continues the same conversation.`, confirmLabel: 'Restart now' });
+        if (yes) restart(p);
     };
 
 
     const clearInvalid = (m) => m.el.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target); });
 
     const openNewFile = () => {
+        const { id } = S;
         const dirs = [...S.index.values()].filter((n) => n.type === 'dir').map((n) => ({ value: n.path, label: n.path ? `${n.path}/` : '/ (project root)', icon: n.path ? 'folder' : 'folder-git-2' }));
         const m = ui.modal.open({
             title: 'New file',
             icon: 'file-plus',
-            subtitle: ui.esc(projects.name(S.id)),
+            subtitle: ui.esc(projects.name(id)),
             body: `<form id="new-file-form" novalidate class="flex flex-col gap-4 pt-1">
                 ${ui.field('Folder', ui.select({ name: 'nf-folder', value: S.folder, options: dirs, searchable: dirs.length > 8, icon: 'folder' }))}
                 ${ui.field('File name', ui.input({ name: 'nf-name', placeholder: 'notes.md', mono: true, attrs: 'autofocus' }))}
@@ -1428,13 +1427,12 @@
             if (!name) return refuse('Enter a file name');
             if (name.includes('/')) return refuse('Pick the folder above; the name cannot contain a slash');
             const path = folder ? `${folder}/${name}` : name;
-            if (onDisk(path)) return refuse(`${path} already exists`);
-            const cur = S;
-            const r = await ui.submit(m, () => api.createFile(S.id, path, content), { path: 'nf-name' });
+            if (S?.id === id && onDisk(path)) return refuse(`${path} already exists`);
+            const r = await ui.submit(m, () => api.createFile(id, path, content), { path: 'nf-name' });
             if (!r.ok) return;
             ui.toast(`Created ${path}`, { kind: 'success' });
             await app.refresh();
-            if (S === cur) openFile(path);
+            if (S?.id === id) openFile(path);
         });
     };
 
@@ -1525,7 +1523,7 @@
         const m = ui.modal.open({
             title: 'Apply presets',
             icon: 'layers',
-            subtitle: ui.esc(name),
+            subtitle: ui.esc(projects.name(id)),
             body: `<div class="flex flex-col gap-5 pt-1">
                 <section class="flex flex-col gap-2">
                     <h3 class="${ui.cls.label} px-1">In the folder</h3>
@@ -1579,20 +1577,21 @@
             if (archive) parts.push(`old files in ${archive}`);
             if (renamed.length) parts.push(`renamed ${renamed.map((x) => `${x.skill} from ${x.preset} to ${x.as}`).join(', ')}`);
             ui.toast(parts.join('; '), { kind: 'success', timeout: renamed.length || archive ? 9000 : 3500 });
-            offerRestart('The instruction files and skills changed.');
+            offerRestart(id, 'The instruction files and skills changed.');
         });
     };
 
     const clean = async () => {
+        const p = project();
         const code = (t) => `<span class="font-mono text-text">${t}</span>`;
         const yes = await ui.confirm({
-            title: `Clean ${projects.name(S.id)}?`,
+            title: `Clean ${p.name}?`,
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
             message: `Deletes ${['AGENTS.md', 'CLAUDE.md', '.agents/skills/', '.claude/skills/'].map(code).join(', ')}, and the ClaudeX block in ${code('.git/info/exclude')}.`,
         });
-        if (yes) runBusy('clean', 'Clean', () => api.clean(S.id), { success: `Cleaned ${projects.name(S.id)}` });
+        if (yes) runBusy(p, 'clean', 'Clean', () => api.clean(p.id), { success: `Cleaned ${p.name}` });
     };
 
     ui.on('project-back', () => app.go('#/'));
@@ -1605,14 +1604,14 @@
     ui.on('project-shell', () => views.shell.open(S.id));
     ui.on('project-connectors', () => views.mcp.pick(project()));
     ui.on('project-compact', () => views.compact.open(project()));
-    ui.on('project-restart', restart);
+    ui.on('project-restart', () => restart(project()));
     ui.on('project-stop', async () => {
         const p = project();
         const message = `Stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up later.`;
         const yes = await ui.confirm({ title: `Stop ${p.name}?`, icon: 'square', danger: true, confirmLabel: 'Stop session', message });
         if (!yes) return;
-        const r = await runBusy('stop', 'Stop', () => api.stop(p.id), { success: `Stopped ${p.name}` });
-        if (r.ok) app.go('#/');
+        const r = await runBusy(p, 'stop', 'Stop', () => api.stop(p.id), { success: `Stopped ${p.name}` });
+        if (r.ok && S?.id === p.id) app.go('#/');
     });
     ui.on('project-presets', openPresets);
     ui.on('project-clean', clean);
