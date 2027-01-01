@@ -241,30 +241,30 @@ const dictation = (() => {
     };
 
     const line = (lead, text, actions) => `<div class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-3 text-sm">${lead}${text}<span class="ml-auto flex shrink-0 items-center gap-1.5">${actions}</span></div>`;
-    const spinner = () => ui.spinner('size-4 shrink-0 text-mauve');
+    const spinner = () => ui.spinner('size-4 shrink-0 text-lead');
 
     const recordingHtml = (id) => {
         const here = rec.project === id;
         const open = here ? '' : ui.button('Open', { size: 'sm', variant: 'ghost', action: 'dictation-open' });
         const drop = here ? ui.button('Cancel', { size: 'sm', variant: 'ghost', action: 'dictation-discard' }) : '';
-        const elsewhere = here ? '' : ` <span class="text-overlay1">in ${ui.esc(projects.name(rec.project))}</span>`;
-        if (rec.phase === 'opening') return line(spinner(), '<span class="text-subtext0">Waiting for the microphone</span>', `${open}${drop}`);
-        if (rec.phase === 'finishing') return line(spinner(), `<span class="text-subtext0">${rec.lost ? 'Reconnecting' : 'Transcribing'}${elsewhere}</span>`, `${open}${drop}`);
+        const elsewhere = here ? '' : ` <span class="text-hint">in ${ui.esc(projects.name(rec.project))}</span>`;
+        if (rec.phase === 'opening') return line(spinner(), '<span class="text-body">Waiting for the microphone</span>', `${open}${drop}`);
+        if (rec.phase === 'finishing') return line(spinner(), `<span class="text-body">${rec.lost ? 'Reconnecting' : 'Transcribing'}${elsewhere}</span>`, `${open}${drop}`);
         if (rec.phase === 'failed') {
-            return line('<i data-icon="circle-alert" class="size-4 shrink-0 text-red"></i>', `<span class="min-w-0 flex-1 wrap-anywhere text-subtext0">The dictation${elsewhere} was not transcribed: ${ui.esc(rec.error)}</span>`,
+            return line('<i data-icon="circle-alert" class="size-4 shrink-0 text-danger"></i>', `<span class="min-w-0 flex-1 wrap-anywhere text-body">The dictation${elsewhere} was not transcribed: ${ui.esc(rec.error)}</span>`,
                 `${ui.button('Discard', { size: 'sm', variant: 'ghost', action: 'dictation-discard' })}${ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'dictation-retry' })}`);
         }
-        const bars = rec.levels.map(() => '<span data-dictation-bar class="h-5 w-0.5 rounded-full bg-mauve transition-transform duration-100"></span>').join('');
-        const time = `<span class="flex items-center gap-2"><span data-dictation-time class="text-text tabular-nums"></span>${here ? '' : `<span class="text-subtext0">Recording${elsewhere}</span>`}</span>`;
-        return line(ui.dot('red', { pulse: true }), `${time}<span aria-hidden="true" class="flex items-center gap-0.5">${bars}</span>${rec.lost ? '<span class="text-xs ink-peach">Reconnecting. Still recording.</span>' : ''}`,
+        const bars = rec.levels.map(() => '<span data-dictation-bar class="h-5 w-0.5 rounded-full bg-lead transition-transform duration-100"></span>').join('');
+        const time = `<span class="flex items-center gap-2"><span data-dictation-time class="text-strong tabular-nums"></span>${here ? '' : `<span class="text-body">Recording${elsewhere}</span>`}</span>`;
+        return line(ui.dot('danger', { pulse: true }), `${time}<span aria-hidden="true" class="flex items-center gap-0.5">${bars}</span>${rec.lost ? '<span class="text-xs text-warning-text">Reconnecting. Still recording.</span>' : ''}`,
             `${open}${drop}${ui.button('Stop', { icon: 'square', size: 'sm', action: 'dictation-stop' })}`);
     };
 
     const landedHtml = (id) => {
         const l = landed.get(id);
         const failed = l.notes.length;
-        const note = failed ? `<span data-tip="${ui.esc(l.notes[0])}" class="flex min-w-0 items-center gap-1.5 text-xs ink-peach"><i data-icon="triangle-alert" class="size-3.5 shrink-0"></i>${failed === l.parts ? 'Not cleaned up' : `${failed} of ${l.parts} parts not cleaned up`}</span>` : '';
-        return line('<i data-icon="check" class="size-4 shrink-0 text-green"></i>', `<span class="text-subtext0">Dictated ${fmt.dur(seconds(l.bytes) * 1000)}</span>${note}`,
+        const note = failed ? `<span data-tip="${ui.esc(l.notes[0])}" class="flex min-w-0 items-center gap-1.5 text-xs text-warning-text"><i data-icon="triangle-alert" class="size-3.5 shrink-0"></i>${failed === l.parts ? 'Not cleaned up' : `${failed} of ${l.parts} parts not cleaned up`}</span>` : '';
+        return line('<i data-icon="check" class="size-4 shrink-0 text-success"></i>', `<span class="text-body">Dictated ${fmt.dur(seconds(l.bytes) * 1000)}</span>${note}`,
             `${ui.button('Raw transcript', { size: 'sm', variant: 'ghost', action: 'dictation-raw' })}${ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'dictation-dismiss' })}`);
     };
 
@@ -283,7 +283,7 @@ const dictation = (() => {
         const m = ui.modal.open({
             title: 'Raw transcript',
             icon: 'scroll-text',
-            body: `${l.notes.length ? `<div class="pb-3">${ui.banner({ tone: 'peach', icon: 'triangle-alert', body: [...new Set(l.notes)].map(ui.esc).join('<br>') })}</div>` : ''}<p class="text-sm leading-relaxed whitespace-pre-wrap text-subtext0 select-text">${ui.esc(l.raw)}</p>`,
+            body: `${l.notes.length ? `<div class="pb-3">${ui.banner({ tone: 'warning', icon: 'triangle-alert', body: [...new Set(l.notes)].map(ui.esc).join('<br>') })}</div>` : ''}<p class="text-sm leading-relaxed whitespace-pre-wrap text-body select-text">${ui.esc(l.raw)}</p>`,
             footer: ui.button('Copy', { icon: 'copy', attrs: 'data-copy-raw' }),
         });
         m.el.querySelector('[data-copy-raw]').addEventListener('click', async () => {

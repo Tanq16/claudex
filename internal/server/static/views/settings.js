@@ -41,14 +41,14 @@ views.settings = (() => {
     const busy = (key) => s.pending.has(key);
     const icon = (name, size = 'size-5') => `<i data-icon="${name}" class="${size} shrink-0"></i>`;
     const groupHeader = (title, count, extra = '') => `<header class="flex items-center gap-2 pl-1">
-        <h3 class="flex-1 ${ui.cls.label}">${title}${count === undefined ? '' : ` <span class="tabular-nums text-overlay0">${count}</span>`}</h3>${extra}
+        <h3 class="flex-1 ${ui.cls.label}">${title}${count === undefined ? '' : ` <span class="tabular-nums text-hint">${count}</span>`}</h3>${extra}
     </header>`;
-    const spinner = () => `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${icon('loader-circle', 'size-5 animate-spin')}</p>`;
+    const spinner = () => `<p class="flex flex-1 items-center justify-center py-10 text-hint">${icon('loader-circle', 'size-5 animate-spin')}</p>`;
 
     const compliance = (a) => {
-        if (!a.settingsFound) return { tone: 'red', icon: 'file-x-corner', text: 'settings.json missing' };
-        if (a.drift.length) return { tone: 'peach', icon: 'shield-alert', text: `${fmt.plural(a.drift.length, 'key')} drift` };
-        return { tone: 'green', icon: 'shield-check', text: 'Matches defaults' };
+        if (!a.settingsFound) return { tone: 'danger', icon: 'file-x-corner', text: 'settings.json missing' };
+        if (a.drift.length) return { tone: 'warning', icon: 'shield-alert', text: `${fmt.plural(a.drift.length, 'key')} drift` };
+        return { tone: 'success', icon: 'shield-check', text: 'Matches defaults' };
     };
 
     const targets = () => [
@@ -65,14 +65,14 @@ views.settings = (() => {
 
     const pageHead = () => {
         const c = counts();
-        return `<h1 class="shrink-0 font-display text-2xl text-text sm:hidden">Settings</h1>
+        return `<h1 class="shrink-0 font-display text-2xl text-strong sm:hidden">Settings</h1>
         <header data-bar class="flex shrink-0 flex-wrap items-center gap-3">
-            <nav aria-label="Settings sections" class="inline-flex min-w-0 gap-1 overflow-x-auto rounded-full bg-mantle p-1 max-sm:flex-1">
+            <nav aria-label="Settings sections" class="inline-flex min-w-0 gap-1 overflow-x-auto rounded-full bg-panel p-1 max-sm:flex-1">
                 ${sections.map((x) => {
                     const on = x.id === s.section;
-                    return `<a href="#/settings/${x.id}" data-action="settings-section" data-section="${x.id}" ${on ? 'aria-current="page"' : `data-tip="${x.label}" data-tip-collapse data-tip-side="bottom"`} class="flex h-8 items-center justify-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}">
-                        ${icon(x.icon, `size-4 ${on ? 'text-mauve' : ''}`)}<span data-label class="folded:hidden">${x.label}</span>
-                        ${c[x.id] === undefined ? '' : `<span class="text-xs tabular-nums text-overlay1 folded:hidden">${c[x.id]}</span>`}
+                    return `<a href="#/settings/${x.id}" data-action="settings-section" data-section="${x.id}" ${on ? 'aria-current="page"' : `data-tip="${x.label}" data-tip-collapse data-tip-side="bottom"`} class="flex h-8 items-center justify-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 ${ui.cls.focus} ${on ? 'bg-control text-strong' : 'text-hint hover:text-strong'}">
+                        ${icon(x.icon, `size-4 ${on ? 'text-lead' : ''}`)}<span data-label class="folded:hidden">${x.label}</span>
+                        ${c[x.id] === undefined ? '' : `<span class="text-xs tabular-nums text-hint folded:hidden">${c[x.id]}</span>`}
                     </a>`;
                 }).join('')}
             </nav>
@@ -82,18 +82,18 @@ views.settings = (() => {
 
     const accountRow = (tile, title, meta, action) => `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5">
         ${ui.tile(tile, 'neutral', 'sm')}
-        <div class="min-w-0 flex-1"><p class="text-sm text-text">${title}</p><p class="truncate text-xs text-overlay1">${meta}</p></div>
+        <div class="min-w-0 flex-1"><p class="text-sm text-strong">${title}</p><p class="truncate text-xs text-hint">${meta}</p></div>
         ${action}
     </li>`;
 
     const day = (iso) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
     const loginChip = (l) => {
-        if (l.error) return `<span data-tip="${esc(l.error)}">${ui.status('Check failed', 'peach')}</span>`;
+        if (l.error) return `<span data-tip="${esc(l.error)}">${ui.status('Check failed', 'warning')}</span>`;
         const left = l.loginExpiresAt ? Date.parse(l.loginExpiresAt) - Date.now() : Infinity;
-        if (!l.loggedIn || left <= 0) return ui.status('Logged out', 'red');
-        if (left < WARN) return ui.status(`Login ends ${day(l.loginExpiresAt)}`, 'peach');
-        return `<span ${l.loginExpiresAt ? `data-tip="Login ends ${day(l.loginExpiresAt)}"` : ''}>${ui.status('Logged in', 'green')}</span>`;
+        if (!l.loggedIn || left <= 0) return ui.status('Logged out', 'danger');
+        if (left < WARN) return ui.status(`Login ends ${day(l.loginExpiresAt)}`, 'warning');
+        return `<span ${l.loginExpiresAt ? `data-tip="Login ends ${day(l.loginExpiresAt)}"` : ''}>${ui.status('Logged in', 'success')}</span>`;
     };
 
     const accountLogin = (dir) => {
@@ -106,21 +106,21 @@ views.settings = (() => {
 
     const usageBody = (r) => {
         if (!r.groups) return usageGrid(Array.from({ length: 2 }, () => `<div class="flex flex-col gap-2.5">${ui.skeleton('h-3 w-1/2')}${ui.skeleton('h-1.5')}</div>`).join(''));
-        if (r.error) return `<p class="text-xs wrap-anywhere text-red">${esc(r.error)}</p>`;
-        if (!r.groups.length) return '<p class="text-xs text-overlay1">No plan limits</p>';
-        return r.groups.map((g) => `<div class="flex flex-col gap-2">${g.name ? `<p class="text-xs text-overlay1">${esc(g.name)}</p>` : ''}${usageGrid(`${limitBar('5-hour', g.fiveHour, fmt.time)}${limitBar('Weekly', g.weekly, fmt.day)}`)}</div>`).join('');
+        if (r.error) return `<p class="text-xs wrap-anywhere text-danger-text">${esc(r.error)}</p>`;
+        if (!r.groups.length) return '<p class="text-xs text-hint">No plan limits</p>';
+        return r.groups.map((g) => `<div class="flex flex-col gap-2">${g.name ? `<p class="text-xs text-hint">${esc(g.name)}</p>` : ''}${usageGrid(`${limitBar('5-hour', g.fiveHour, fmt.time)}${limitBar('Weekly', g.weekly, fmt.day)}`)}</div>`).join('');
     };
 
     const usageFor = (pick) => (s.usage ? s.usage.rows.find(pick) : s.usageError ? null : {});
 
     const usageCard = (t) => {
         const usage = usageFor(t.agent === 'antigravity' ? (r) => r.antigravity : (r) => r.dir === t.dir);
-        return `<li class="flex flex-col gap-3 rounded-2xl bg-surface0/50 p-4">
+        return `<li class="flex flex-col gap-3 rounded-2xl bg-tile p-4">
             <header class="flex items-center gap-3">
                 ${agent.mark(t.mark, { size: 'tile', tone: 'neutral', tip: '' })}
                 <hgroup class="min-w-0 flex-1">
-                    <h3 data-tip="${esc(t.label)}" data-tip-truncate class="${ui.cls.rowText} text-sm text-text">${esc(t.label)}</h3>
-                    <p class="truncate font-mono text-xs text-overlay1">${esc(t.dir)}</p>
+                    <h3 data-tip="${esc(t.label)}" data-tip-truncate class="${ui.cls.rowText} text-sm text-strong">${esc(t.label)}</h3>
+                    <p class="truncate font-mono text-xs text-hint">${esc(t.dir)}</p>
                 </hgroup>
                 ${t.agent === 'claude' ? accountLogin(t.dir) : ''}
             </header>
@@ -128,17 +128,17 @@ views.settings = (() => {
         </li>`;
     };
 
-    const panel = (title, body, { cls = '', aside = '' } = {}) => `<section class="flex min-w-0 flex-col gap-3 rounded-3xl bg-mantle p-4 md:p-5 ${cls}">
-        <header class="flex min-h-8 shrink-0 items-center gap-2 px-1"><h2 class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${title}</h2>${aside}</header>
+    const panel = (title, body, { cls = '', aside = '' } = {}) => `<section class="flex min-w-0 flex-col gap-3 rounded-3xl bg-panel p-4 md:p-5 ${cls}">
+        <header class="flex min-h-8 shrink-0 items-center gap-2 px-1"><h2 class="min-w-0 flex-1 font-display text-[16px] font-medium text-strong">${title}</h2>${aside}</header>
         ${body}
     </section>`;
 
     const accountsPanel = () => {
         const loading = busy('usage');
-        return panel('Accounts', `${s.usageError ? `<p role="alert" class="px-1 text-sm wrap-anywhere text-red">${esc(s.usageError)}</p>` : ''}
+        return panel('Accounts', `${s.usageError ? `<p role="alert" class="px-1 text-sm wrap-anywhere text-danger-text">${esc(s.usageError)}</p>` : ''}
             <ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">${targets().map(usageCard).join('')}</ul>`, {
             cls: 'sm:col-span-2 lg:col-span-1',
-            aside: `${s.usage ? `<span class="text-xs text-overlay1">${ui.timeAgo(s.usage.fetchedAt)}</span>` : ''}${ui.iconButton('refresh-cw', { tip: 'Refresh usage', size: 'sm', action: 'settings-usage-refresh', spin: loading, disabled: loading })}`,
+            aside: `${s.usage ? `<span class="text-xs text-hint">${ui.timeAgo(s.usage.fetchedAt)}</span>` : ''}${ui.iconButton('refresh-cw', { tip: 'Refresh usage', size: 'sm', action: 'settings-usage-refresh', spin: loading, disabled: loading })}`,
         });
     };
 
@@ -149,15 +149,15 @@ views.settings = (() => {
         if (!r && !busy('machine')) return '';
         const action = !r ? '' : offered()
             ? ui.button(`Update to ${r.latest}`, { icon: 'download', size: 'sm', variant: 'primary', action: 'settings-update' })
-            : r.error ? `<span data-tip="${esc(r.error)}">${ui.status('Check failed', 'peach')}</span>` : '';
+            : r.error ? `<span data-tip="${esc(r.error)}">${ui.status('Check failed', 'warning')}</span>` : '';
         return panel('ClaudeX', `<ul class="-mx-2 flex flex-col">${accountRow('package', 'Version', r ? `<span class="font-mono">${esc(r.version)}</span>` : ui.skeleton('mt-1 h-3 w-24'), action)}</ul>`);
     };
 
     const rootRow = (r) => `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5">
-        ${ui.tile('folder-root', r.error ? 'red' : 'neutral', 'sm')}
+        ${ui.tile('folder-root', r.error ? 'danger' : 'neutral', 'sm')}
         <div class="min-w-0 flex-1">
-            <p data-tip="${esc(r.path)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm text-text">${esc(r.path)}</p>
-            <p class="text-xs ${r.error ? 'text-red' : 'text-overlay1'}">${r.error ? `Unavailable: ${esc(r.error)}` : `${fmt.plural(r.projects, 'project')}${r.default ? ', used until you add a root' : ''}`}</p>
+            <p data-tip="${esc(r.path)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm text-strong">${esc(r.path)}</p>
+            <p class="text-xs ${r.error ? 'text-danger-text' : 'text-hint'}">${r.error ? `Unavailable: ${esc(r.error)}` : `${fmt.plural(r.projects, 'project')}${r.default ? ', used until you add a root' : ''}`}</p>
         </div>
         ${r.default ? '' : ui.iconButton('trash-2', { tip: 'Remove', size: 'sm', variant: 'danger', disabled: busy(`root:${r.id}`), action: 'settings-root-remove', attrs: `data-id="${esc(r.id)}" data-name="root-${esc(r.id)}"` })}
     </li>`;
@@ -168,32 +168,32 @@ views.settings = (() => {
         const me = app.me;
         if (!me) return '';
         return panel('Security', `<ul class="-mx-2 flex flex-col gap-1">
-            ${accountRow('key-round', 'Password', `Signed in as <span class="font-mono text-subtext0">${esc(me.username)}</span>`, ui.button('Change', { icon: 'pencil', size: 'sm', action: 'auth-password' }))}
+            ${accountRow('key-round', 'Password', `Signed in as <span class="font-mono text-body">${esc(me.username)}</span>`, ui.button('Change', { icon: 'pencil', size: 'sm', action: 'auth-password' }))}
             ${accountRow('smartphone', 'Two-factor', me.mfa ? 'On' : 'Off', me.mfa ? ui.button('Remove', { icon: 'shield-off', size: 'sm', variant: 'danger', action: 'auth-mfa-remove' }) : ui.button('Set up', { icon: 'shield-check', size: 'sm', action: 'auth-mfa-setup' }))}
         </ul>`);
     };
 
     const browserPanel = () => panel('This browser', `<span class="-mx-2 flex flex-col">
-        ${ui.switch({ name: 'light-mode', label: 'Light mode', checked: ui.theme.light() })}
+        <span class="flex items-center justify-between gap-3 px-3 py-1.5"><span class="text-sm text-strong">Theme</span>${ui.theme.picker()}</span>
         ${ui.switch({ name: 'drawn-pointer', label: 'Custom cursor and caret', checked: ui.cursor.drawn })}
     </span>`);
 
-    const logTone = (event) => (event.endsWith('.failure') ? 'red' : /\.(success|completed)$/.test(event) ? 'green' : 'neutral');
+    const logTone = (event) => (event.endsWith('.failure') ? 'danger' : /\.(success|completed)$/.test(event) ? 'success' : 'neutral');
 
-    const th = 'px-3 pb-2 text-left text-[11px] font-medium uppercase tracking-wider whitespace-nowrap text-overlay1';
+    const th = 'px-3 pb-2 text-left text-[11px] font-medium uppercase tracking-wider whitespace-nowrap text-hint';
 
-    const logRow = (e) => `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
-        <td class="w-px py-1.5 pr-6 pl-3 sm:whitespace-nowrap">${ui.chip(e.event, { tone: logTone(e.event), mono: true })}${e.detail ? `<span class="mt-1 block text-xs wrap-anywhere text-overlay1 sm:hidden">${esc(e.detail)}</span>` : ''}</td>
-        <td class="w-px py-1.5 pr-6 pl-3 font-mono text-xs text-subtext0 sm:whitespace-nowrap">${esc(e.clientIp)}</td>
-        <td class="px-3 py-1.5 text-xs wrap-anywhere text-overlay1 max-sm:hidden">${esc(e.detail || '')}</td>
-        <td class="px-3 py-1.5 text-right text-xs whitespace-nowrap text-overlay1 tabular-nums">${esc(fmt.when(Date.parse(e.time)))}</td>
+    const logRow = (e) => `<tr class="transition-colors hover:bg-tile [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+        <td class="w-px py-1.5 pr-6 pl-3 sm:whitespace-nowrap">${ui.chip(e.event, { tone: logTone(e.event), mono: true })}${e.detail ? `<span class="mt-1 block text-xs wrap-anywhere text-hint sm:hidden">${esc(e.detail)}</span>` : ''}</td>
+        <td class="w-px py-1.5 pr-6 pl-3 font-mono text-xs text-body sm:whitespace-nowrap">${esc(e.clientIp)}</td>
+        <td class="px-3 py-1.5 text-xs wrap-anywhere text-hint max-sm:hidden">${esc(e.detail || '')}</td>
+        <td class="px-3 py-1.5 text-right text-xs whitespace-nowrap text-hint tabular-nums">${esc(fmt.when(Date.parse(e.time)))}</td>
     </tr>`;
 
     const activityPanel = () => {
         const log = s.log === null
-            ? (s.logError ? `<p class="px-1 text-sm text-red">${esc(s.logError)}</p>` : `<div class="flex flex-col gap-2 px-1">${ui.skeleton('h-8 w-full')}${ui.skeleton('h-8 w-2/3')}</div>`)
+            ? (s.logError ? `<p class="px-1 text-sm text-danger-text">${esc(s.logError)}</p>` : `<div class="flex flex-col gap-2 px-1">${ui.skeleton('h-8 w-full')}${ui.skeleton('h-8 w-2/3')}</div>`)
             : s.log.length ? `<div data-scroll="lane" data-scroll-key="log" class="-mr-2 min-h-0 flex-1 overflow-y-auto max-lg:max-h-96"><table class="w-full border-separate border-spacing-0 text-sm">
-                <thead class="sticky top-0 z-10 bg-mantle"><tr><th class="${th}">Event</th><th class="${th}">Address</th><th class="${th} max-sm:hidden">Detail</th><th class="${th} text-right">Time</th></tr></thead>
+                <thead class="sticky top-0 z-10 bg-panel"><tr><th class="${th}">Event</th><th class="${th}">Address</th><th class="${th} max-sm:hidden">Detail</th><th class="${th} text-right">Time</th></tr></thead>
                 <tbody>${s.log.map(logRow).join('')}</tbody>
             </table></div>` : ui.empty({ icon: 'history', title: 'No sign-in activity yet', fill: false });
         return `<div class="min-w-0 sm:col-span-2 lg:relative lg:col-span-1 lg:col-start-1 lg:row-start-2">${panel('Sign-in activity', log, { cls: 'lg:absolute lg:inset-0', aside: s.log?.length ? ui.count(s.log.length) : '' })}</div>`;
@@ -208,20 +208,20 @@ views.settings = (() => {
     </div>`;
 
     const agentRow = (tile, label, a) => {
-        const meta = !a ? ui.skeleton('h-3 w-24') : a.missing ? 'Not installed' : a.error ? `<span class="text-red">${esc(a.error)}</span>` : esc(a.version);
+        const meta = !a ? ui.skeleton('h-3 w-24') : a.missing ? 'Not installed' : a.error ? `<span class="text-danger-text">${esc(a.error)}</span>` : esc(a.version);
         return `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5">
             ${ui.tile(tile, 'neutral', 'sm')}
-            <div class="min-w-0 flex-1"><p class="text-sm text-text">${label}</p><p class="truncate font-mono text-xs text-overlay1">${meta}</p></div>
+            <div class="min-w-0 flex-1"><p class="text-sm text-strong">${label}</p><p class="truncate font-mono text-xs text-hint">${meta}</p></div>
         </li>`;
     };
 
     const portsTable = (ports) => `<table class="w-full border-separate border-spacing-0 text-sm">
-        <thead class="sticky top-0 z-10 bg-mantle"><tr><th class="${th}">Process</th><th class="${th}">Port</th><th class="${th}">PID</th><th class="${th} max-sm:hidden">Addresses</th></tr></thead>
-        <tbody>${ports.map((p) => `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
-            <td class="px-3 py-2.5 font-mono text-xs text-subtext0 wrap-anywhere">${esc(p.command)}</td>
-            <td class="px-3 py-2.5 font-mono text-xs text-text tabular-nums">${p.port}</td>
-            <td class="px-3 py-2.5 font-mono text-xs text-overlay1 tabular-nums">${p.pid}</td>
-            <td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-overlay1 max-sm:hidden">${p.addresses.map(esc).join(', ')}</td>
+        <thead class="sticky top-0 z-10 bg-panel"><tr><th class="${th}">Process</th><th class="${th}">Port</th><th class="${th}">PID</th><th class="${th} max-sm:hidden">Addresses</th></tr></thead>
+        <tbody>${ports.map((p) => `<tr class="transition-colors hover:bg-tile [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+            <td class="px-3 py-2.5 font-mono text-xs text-body wrap-anywhere">${esc(p.command)}</td>
+            <td class="px-3 py-2.5 font-mono text-xs text-strong tabular-nums">${p.port}</td>
+            <td class="px-3 py-2.5 font-mono text-xs text-hint tabular-nums">${p.pid}</td>
+            <td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-hint max-sm:hidden">${p.addresses.map(esc).join(', ')}</td>
         </tr>`).join('')}</tbody>
     </table>`;
 
@@ -232,8 +232,8 @@ views.settings = (() => {
         }
         const ports = !m
             ? `<div class="flex flex-col gap-2 px-3">${ui.skeleton('h-8 w-full')}${ui.skeleton('h-8 w-full')}${ui.skeleton('h-8 w-2/3')}</div>`
-            : m.portsError ? `<p class="px-3 text-sm text-red">${esc(m.portsError)}</p>`
-            : m.ports.length ? portsTable(m.ports) : '<p class="px-3 text-sm text-overlay1">Nothing is listening</p>';
+            : m.portsError ? `<p class="px-3 text-sm text-danger-text">${esc(m.portsError)}</p>`
+            : m.ports.length ? portsTable(m.ports) : '<p class="px-3 text-sm text-hint">Nothing is listening</p>';
         return `<section class="flex flex-col gap-2">
             ${groupHeader('Agents')}
             <ul class="flex flex-col gap-1 md:flex-row md:flex-wrap md:gap-x-6">${agentRow('fa-claude', 'Claude Code', m?.claude)}${agentRow('antigravity', 'Antigravity', m?.agy)}</ul>
@@ -244,12 +244,12 @@ views.settings = (() => {
         </section>`;
     };
 
-    const changeValues = (d) => `<span data-tip="Current" class="break-all ${d.actual === 'missing' ? 'italic text-overlay1' : 'text-peach line-through decoration-peach/50'}">${esc(d.actual) || '""'}</span>
-            <i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i>
-            <span data-tip="Default" class="break-all text-green">${esc(d.expected) || '""'}</span>`;
+    const changeValues = (d) => `<span data-tip="Current" class="break-all ${d.actual === 'missing' ? 'italic text-hint' : 'text-warning-text line-through decoration-warning-line'}">${esc(d.actual) || '""'}</span>
+            <i data-icon="arrow-right" class="size-3 shrink-0 text-faint"></i>
+            <span data-tip="Default" class="break-all text-success-text">${esc(d.expected) || '""'}</span>`;
 
-    const driftRow = (d) => `<li class="rounded-xl bg-surface0/50 px-3 py-2 font-mono text-xs">
-        <p class="break-all text-subtext1">${esc(d.key)}</p>
+    const driftRow = (d) => `<li class="rounded-xl bg-tile px-3 py-2 font-mono text-xs">
+        <p class="break-all text-body">${esc(d.key)}</p>
         <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             ${changeValues(d)}
         </p>
@@ -258,10 +258,10 @@ views.settings = (() => {
     const unmanagedRow = (a, k) => {
         const attrs = `data-dir="${esc(a.dir)}" data-key="${esc(k.key)}"`;
         const pending = busy(`key:${a.dir}:${k.key}`);
-        return `<li class="flex items-center gap-2 rounded-xl bg-surface0/50 py-1.5 pr-1.5 pl-3">
+        return `<li class="flex items-center gap-2 rounded-xl bg-tile py-1.5 pr-1.5 pl-3">
             <p class="min-w-0 flex-1 font-mono text-xs">
-                <span data-tip="${esc(k.key)}" data-tip-truncate class="block ${ui.cls.rowText} text-subtext1">${esc(k.key)}</span>
-                <span data-tip="${esc(k.value)}" data-tip-truncate class="block ${ui.cls.rowText} text-blue">${esc(k.value)}</span>
+                <span data-tip="${esc(k.key)}" data-tip-truncate class="block ${ui.cls.rowText} text-body">${esc(k.key)}</span>
+                <span data-tip="${esc(k.value)}" data-tip-truncate class="block ${ui.cls.rowText} text-info-text">${esc(k.value)}</span>
             </p>
             ${ui.button('Adopt', { icon: pending ? 'loader-circle' : 'import', spin: pending, disabled: pending, size: 'sm', variant: 'ghost', action: 'settings-adopt', attrs })}
             ${ui.iconButton('trash-2', { tip: 'Remove from this account', size: 'sm', variant: 'danger', action: 'settings-remove-key', disabled: pending, attrs })}
@@ -282,10 +282,10 @@ views.settings = (() => {
         setting: { label: 'Settings keys', chip: 'setting', icon: 'file-cog' },
     };
 
-    const globalRow = (g) => `<li class="flex items-center gap-2 rounded-xl bg-surface0/50 px-3 py-1.5">
+    const globalRow = (g) => `<li class="flex items-center gap-2 rounded-xl bg-tile px-3 py-1.5">
         <p class="min-w-0 flex-1 font-mono text-xs">
-            <span data-tip="${esc(g.name)}" data-tip-truncate class="block ${ui.cls.rowText} text-subtext1">${esc(g.name)}</span>
-            <span data-tip="${esc(g.path)}" data-tip-truncate class="block ${ui.cls.rowText} text-overlay1">${esc(g.path)}</span>
+            <span data-tip="${esc(g.name)}" data-tip-truncate class="block ${ui.cls.rowText} text-body">${esc(g.name)}</span>
+            <span data-tip="${esc(g.path)}" data-tip-truncate class="block ${ui.cls.rowText} text-hint">${esc(g.path)}</span>
         </p>
         ${ui.chip(kinds[g.kind].chip, { icon: kinds[g.kind].icon })}
     </li>`;
@@ -305,14 +305,14 @@ views.settings = (() => {
     const isList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
     const schemaLine = (sc) => (sc.error
-        ? ui.banner({ tone: 'red', icon: 'cloud-off', title: 'Could not fetch the upstream schema', body: esc(sc.error) })
-        : `<p class="flex items-center gap-2 px-1 text-xs text-overlay1">${icon('file-json', 'size-3.5')}<span class="min-w-0 flex-1">${fmt.plural(sc.keys, 'key')} in the schema, fetched ${ui.timeAgo(sc.fetchedAt)}</span></p>`);
+        ? ui.banner({ tone: 'danger', icon: 'cloud-off', title: 'Could not fetch the upstream schema', body: esc(sc.error) })
+        : `<p class="flex items-center gap-2 px-1 text-xs text-hint">${icon('file-json', 'size-3.5')}<span class="min-w-0 flex-1">${fmt.plural(sc.keys, 'key')} in the schema, fetched ${ui.timeAgo(sc.fetchedAt)}</span></p>`);
 
-    const listChip = (v) => ui.chip(v, { mono: true, remove: 'settings-list-remove' }).replace('bg-surface0', 'bg-surface1');
+    const listChip = (v) => ui.chip(v, { mono: true, remove: 'settings-list-remove' }).replace('bg-control', 'bg-raised');
 
-    const listField = (key, items, attrs = '') => `<div data-list="${esc(key)}" ${attrs} class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-2xl bg-surface0 p-1.5 focus-within:ring-2 focus-within:ring-mauve/40">
+    const listField = (key, items, attrs = '') => `<div data-list="${esc(key)}" ${attrs} class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-2xl bg-control p-1.5 focus-within:ring-2 focus-within:ring-focus">
         ${items.map(listChip).join('')}
-        <input name="list:${esc(key)}" data-list-input placeholder="Add and press Enter" aria-label="Add to ${esc(key)}" autocomplete="off" spellcheck="false" class="min-w-44 flex-1 bg-transparent px-2 py-1 font-mono text-sm text-text placeholder:text-overlay0 outline-none pointer-coarse:text-[16px]">
+        <input name="list:${esc(key)}" data-list-input placeholder="Add and press Enter" aria-label="Add to ${esc(key)}" autocomplete="off" spellcheck="false" class="min-w-44 flex-1 bg-transparent px-2 py-1 font-mono text-sm text-strong placeholder:text-hint outline-none pointer-coarse:text-[16px]">
     </div>`;
 
     const listItems = (host) => [...host.querySelectorAll('[data-action="settings-list-remove"]')].map((b) => b.dataset.value);
@@ -344,16 +344,16 @@ views.settings = (() => {
         const pending = busy(`default:${r.key}`);
         const open = s.open.has(r.key);
         const list = r.kind === 'json' && isList(r.value);
-        return `<li role="group" aria-label="${esc(r.key)}" class="group flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-1.5 transition-colors hover:bg-surface0/50 [&>[data-error]]:basis-full">
-            <span data-tip="${esc(r.key)}" ${group ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${esc(group ? r.key.slice(group.length + 1) : r.key)}</span>
+        return `<li role="group" aria-label="${esc(r.key)}" class="group flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-1.5 transition-colors hover:bg-tile [&>[data-error]]:basis-full">
+            <span data-tip="${esc(r.key)}" ${group ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-strong">${esc(group ? r.key.slice(group.length + 1) : r.key)}</span>
             ${r.inSchema ? '' : ui.chip('custom', { icon: 'pencil-line' })}
             <span class="flex items-center gap-1 ${list ? 'basis-full' : 'shrink-0'} ${['string', 'number', 'integer'].includes(r.kind) && !r.enum ? 'max-sm:basis-full' : ''}">
-                ${pending ? ui.spinner('size-4 text-overlay1') : ''}
+                ${pending ? ui.spinner('size-4 text-hint') : ''}
                 ${valueControl(r)}
                 ${r.description ? ui.iconButton('info', { tip: open ? 'Hide description' : 'Show description', size: 'sm', action: 'settings-default-info', pressed: open, attrs }) : '<span class="size-8 shrink-0"></span>'}
                 ${ui.iconButton('rotate-ccw', { tip: 'Reset', size: 'sm', action: 'settings-default-reset', disabled: pending, attrs })}
             </span>
-            ${open ? `<p class="basis-full pb-1 text-xs leading-relaxed text-subtext0">${esc(r.description)}</p>` : ''}
+            ${open ? `<p class="basis-full pb-1 text-xs leading-relaxed text-body">${esc(r.description)}</p>` : ''}
         </li>`;
     };
 
@@ -401,13 +401,13 @@ views.settings = (() => {
                 <header class="flex flex-wrap items-center gap-3">
                     ${agent.mark(t.mark, { size: 'tile', tone: 'neutral', tip: '' })}
                     <hgroup class="min-w-0 flex-1">
-                        <h3 class="truncate font-display text-[16px] font-medium text-text">${esc(t.label)}</h3>
-                        <p class="truncate font-mono text-xs text-overlay1">${esc(t.dir)}</p>
+                        <h3 class="truncate font-display text-[16px] font-medium text-strong">${esc(t.label)}</h3>
+                        <p class="truncate font-mono text-xs text-hint">${esc(t.dir)}</p>
                     </hgroup>
-                    ${c.tone === 'green' ? '' : ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', variant: 'primary', action: agy ? 'settings-agy-apply' : 'settings-apply', attrs: agy ? '' : `data-dir="${esc(t.dir)}"` })}
+                    ${c.tone === 'success' ? '' : ui.button(pending ? 'Applying' : 'Apply defaults', { icon: pending ? 'loader-circle' : 'wand-sparkles', spin: pending, disabled: pending, size: 'sm', variant: 'primary', action: agy ? 'settings-agy-apply' : 'settings-apply', attrs: agy ? '' : `data-dir="${esc(t.dir)}"` })}
                 </header>
-                <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${unmanaged.length ? ui.chip(`${fmt.plural(unmanaged.length, 'key')} unmanaged`, { tone: 'blue', icon: 'shield-question' }) : ''}${ui.chip(fmt.plural(a.projects, 'project'), { icon: 'folder' })}${a.isDefault ? ui.chip('Default', { icon: 'star' }) : ''}</p>
-                ${a.settingsFound ? '' : `<p class="text-sm text-overlay1">Applying defaults creates <span class="font-mono text-subtext1">${esc(t.dir)}/settings.json</span>.</p>`}
+                <p class="flex flex-wrap items-center gap-2">${ui.chip(c.text, { tone: c.tone, icon: c.icon })}${unmanaged.length ? ui.chip(`${fmt.plural(unmanaged.length, 'key')} unmanaged`, { tone: 'info', icon: 'shield-question' }) : ''}${ui.chip(fmt.plural(a.projects, 'project'), { icon: 'folder' })}${a.isDefault ? ui.chip('Default', { icon: 'star' }) : ''}</p>
+                ${a.settingsFound ? '' : `<p class="text-sm text-hint">Applying defaults creates <span class="font-mono text-body">${esc(t.dir)}/settings.json</span>.</p>`}
             </section>
             ${a.drift.length ? `<section class="flex flex-col gap-1.5">${groupHeader('Drift', a.drift.length)}<ul class="flex flex-col gap-1.5">${a.drift.map(driftRow).join('')}</ul></section>` : ''}
             ${defaultsSection(t.agent)}
@@ -420,8 +420,8 @@ views.settings = (() => {
 
     const targetRow = (t, on) => {
         const c = compliance(t.account);
-        return `<li><button type="button" data-action="settings-target" data-target="${esc(t.id)}" ${on ? 'aria-current="true"' : ''} class="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors ${on ? 'bg-surface0 text-text' : 'text-subtext0 hover:bg-surface0/50 hover:text-text'} ${ui.cls.focus}">
-            <span class="flex ${on ? 'text-mauve' : 'text-overlay1'}">${agent.mark(t.mark, { tip: '' })}</span>
+        return `<li><button type="button" data-action="settings-target" data-target="${esc(t.id)}" ${on ? 'aria-current="true"' : ''} class="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors ${on ? 'bg-control text-strong' : 'text-body hover:bg-tile hover:text-strong'} ${ui.cls.focus}">
+            <span class="flex ${on ? 'text-lead-text' : 'text-hint'}">${agent.mark(t.mark, { tip: '' })}</span>
             <span class="min-w-0 flex-1 truncate">${esc(t.label)}</span>
             <span data-tip="${esc(c.text)}" class="flex">${ui.dot(c.tone)}</span>
         </button></li>`;
@@ -473,16 +473,16 @@ views.settings = (() => {
         const source = `${p.repo}${p.path ? `/${p.path}` : ''}${p.branch ? ` @ ${p.branch}` : ''}`;
         const err = s.presetErrors[p.name];
         const updated = ui.timeAgo(p.updatedAt);
-        return `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+        return `<tr class="transition-colors hover:bg-tile [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
             <td class="w-px py-1.5 pl-1">${ui.iconButton('pin', { tip: p.pinned ? 'Unpin' : 'Pin to the top', variant: 'pin', size: 'sm', action: 'settings-preset-pin', pressed: p.pinned, disabled: busy(`pin:${p.name}`), attrs })}</td>
             <td class="w-full px-3 py-1.5 lg:w-auto">
-                <span class="block font-mono text-xs wrap-anywhere text-text">${esc(p.name)}</span>
-                <span class="mt-0.5 block text-xs text-overlay1 md:hidden">${fmt.holds(p)} · ${updated}</span>
-                ${err ? `<span role="alert" class="mt-1 flex items-start gap-1.5 text-xs text-red">${icon('circle-alert', 'size-3.5 mt-px')}<span class="min-w-0 wrap-anywhere">${esc(err)}</span></span>` : ''}
+                <span class="block font-mono text-xs wrap-anywhere text-strong">${esc(p.name)}</span>
+                <span class="mt-0.5 block text-xs text-hint md:hidden">${fmt.holds(p)} · ${updated}</span>
+                ${err ? `<span role="alert" class="mt-1 flex items-start gap-1.5 text-xs text-danger-text">${icon('circle-alert', 'size-3.5 mt-px')}<span class="min-w-0 wrap-anywhere">${esc(err)}</span></span>` : ''}
             </td>
-            <td class="px-3 py-1.5 font-mono text-xs text-overlay1 max-lg:hidden"><span class="block min-w-56 wrap-anywhere">${esc(source)}</span></td>
-            <td class="px-3 py-1.5 text-xs whitespace-nowrap text-subtext0 max-md:hidden">${fmt.holds(p)}</td>
-            <td class="px-3 py-1.5 text-xs whitespace-nowrap text-overlay1 max-md:hidden">${updated}</td>
+            <td class="px-3 py-1.5 font-mono text-xs text-hint max-lg:hidden"><span class="block min-w-56 wrap-anywhere">${esc(source)}</span></td>
+            <td class="px-3 py-1.5 text-xs whitespace-nowrap text-body max-md:hidden">${fmt.holds(p)}</td>
+            <td class="px-3 py-1.5 text-xs whitespace-nowrap text-hint max-md:hidden">${updated}</td>
             <td class="w-px py-1.5 pr-2"><span class="flex justify-end gap-1">
                 ${ui.iconButton(updating ? 'loader-circle' : 'refresh-cw', { tip: 'Update', size: 'sm', action: 'settings-preset-update', spin: updating, disabled: held, attrs })}
                 ${ui.iconButton(removing ? 'loader-circle' : 'trash-2', { tip: 'Remove', variant: 'danger', size: 'sm', action: 'settings-preset-remove', spin: removing, disabled: held, attrs })}
@@ -495,7 +495,7 @@ views.settings = (() => {
         const rows = q ? s.data.presets.filter((p) => ui.fuzzy(q, `${p.name} ${p.repo}/${p.path}`) >= 0) : s.data.presets;
         if (!rows.length) return ui.empty({ icon: 'search-x', title: 'No matching presets', fill: false });
         return `<table class="w-full border-separate border-spacing-0 text-sm">
-            <thead class="sticky top-0 z-10 bg-mantle"><tr>
+            <thead class="sticky top-0 z-10 bg-panel"><tr>
                 <th><span class="sr-only">Pinned</span></th>
                 <th class="${th}">Preset</th>
                 <th class="${th} max-lg:hidden">Source</th>
@@ -547,10 +547,10 @@ views.settings = (() => {
         const general = x.id === 'general' && s.data;
         return `<section aria-label="Settings" class="flex h-full flex-col gap-4">
             ${pageHead()}
-            ${general ? generalBody() : `<section aria-labelledby="settings-${x.id}" class="flex min-h-0 flex-1 flex-col rounded-3xl bg-mantle">
+            ${general ? generalBody() : `<section aria-labelledby="settings-${x.id}" class="flex min-h-0 flex-1 flex-col rounded-3xl bg-panel">
                 <header class="flex shrink-0 flex-wrap items-center gap-3 px-5 pt-5 pb-4 md:px-6 md:pt-6">
-                    <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface0 text-text">${icon(x.icon)}</span>
-                    <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-text">${x.label}</h2>
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-control text-strong">${icon(x.icon)}</span>
+                    <h2 id="settings-${x.id}" class="min-w-0 flex-1 font-display text-[16px] font-medium text-strong">${x.label}</h2>
                     ${panelActions(x.id)}
                 </header>
                 ${config ? configBody() : `<div data-scroll${['machine', 'presets'].includes(x.id) ? '="lane"' : ''} data-scroll-key="${x.id}" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-5 md:px-6 md:pb-6">${body(x.id)}</div>`}
@@ -728,7 +728,7 @@ views.settings = (() => {
             looking = mine;
             ui.invalid(input);
             m.el.querySelector('[data-form-error]')?.remove();
-            show(`<p class="flex items-center gap-2 px-1 text-sm text-overlay1">${ui.spinner()}${wait}</p>`);
+            show(`<p class="flex items-center gap-2 px-1 text-sm text-hint">${ui.spinner()}${wait}</p>`);
             try {
                 const r = await look(input.value.trim(), mine.signal);
                 if (looking !== mine) return;
@@ -760,9 +760,9 @@ views.settings = (() => {
         });
     };
 
-    const foundList = (title, label, items) => `<h3 class="font-mono text-sm wrap-anywhere text-text">${esc(title)}</h3>
+    const foundList = (title, label, items) => `<h3 class="font-mono text-sm wrap-anywhere text-strong">${esc(title)}</h3>
         <div class="flex flex-col gap-2">
-            <p class="text-sm text-subtext0">${label}</p>
+            <p class="text-sm text-body">${label}</p>
             ${items.length ? `<ul data-scroll class="flex max-h-56 flex-wrap gap-1.5 overflow-y-auto">${items.map((x) => `<li class="max-w-full">${ui.chip(x, { mono: true })}</li>`).join('')}</ul>` : ''}
         </div>`;
 
@@ -775,9 +775,9 @@ views.settings = (() => {
         ready: /[^/]\/[^/]/,
         wait: 'Looking in the repository',
         look: api.lookRemotePreset,
-        found: (r) => `<section class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+        found: (r) => `<section class="flex flex-col gap-3 rounded-2xl bg-well p-4">
             ${foundList(r.name, r.skills.length ? `Installs ${fmt.plural(r.skills.length, 'skill')}` : 'No skills in this folder', r.skills)}
-            <p class="flex items-center gap-2 text-sm text-subtext0">${icon(r.rules ? 'check' : 'circle-minus', `size-4 ${r.rules ? 'text-green' : 'text-overlay1'}`)}${r.rules ? 'Includes rules from' : 'No'} <span class="font-mono text-xs">AGENTS.partial.md</span></p>
+            <p class="flex items-center gap-2 text-sm text-body">${icon(r.rules ? 'check' : 'circle-minus', `size-4 ${r.rules ? 'text-success' : 'text-hint'}`)}${r.rules ? 'Includes rules from' : 'No'} <span class="font-mono text-xs">AGENTS.partial.md</span></p>
         </section>`,
         send: api.addRemotePreset,
         done: (r) => `Tracking ${r.name}`,
@@ -792,10 +792,10 @@ views.settings = (() => {
         ready: /^[~/]/,
         wait: 'Looking in the folder',
         look: api.lookRoot,
-        found: (r) => `<section class="flex flex-col gap-3 rounded-2xl bg-base p-4">
+        found: (r) => `<section class="flex flex-col gap-3 rounded-2xl bg-well p-4">
             ${foundList(r.path, r.projects.length ? `Adds ${fmt.plural(r.projects.length, 'project')}` : 'No folders in it yet', r.projects)}
         </section>
-        ${r.repo ? `<div class="mt-3">${ui.banner({ tone: 'peach', icon: 'triangle-alert', body: 'This folder is a git repository itself. To use it as one project, add the folder that holds it.' })}</div>` : ''}`,
+        ${r.repo ? `<div class="mt-3">${ui.banner({ tone: 'warning', icon: 'triangle-alert', body: 'This folder is a git repository itself. To use it as one project, add the folder that holds it.' })}</div>` : ''}`,
         send: api.addRoot,
         done: (r) => `Added ${r.path}${r.resumed ? `, ${fmt.plural(r.resumed, 'session')} resumed` : ''}`,
     });
@@ -808,7 +808,7 @@ views.settings = (() => {
                 title: 'Stop its sessions first',
                 icon: 'folder-root',
                 size: 'sm',
-                body: `<p class="text-sm text-subtext0"><span class="font-mono text-text">${esc(root.path)}</span> has ${fmt.plural(active.length, 'running session')}. Stop ${active.length === 1 ? 'it' : 'them'} from the dashboard, then remove the root.</p>
+                body: `<p class="text-sm text-body"><span class="font-mono text-strong">${esc(root.path)}</span> has ${fmt.plural(active.length, 'running session')}. Stop ${active.length === 1 ? 'it' : 'them'} from the dashboard, then remove the root.</p>
                     <ul data-scroll class="mt-3 flex max-h-56 flex-wrap gap-1.5 overflow-y-auto pb-2">${active.map((p) => `<li class="max-w-full">${ui.chip(p.name, { mono: true })}</li>`).join('')}</ul>`,
             });
             return;
@@ -818,7 +818,7 @@ views.settings = (() => {
             icon: 'folder-root',
             danger: true,
             confirmLabel: 'Remove',
-            message: `<span class="font-mono text-text">${esc(root.path)}</span> and its projects leave ClaudeX. Nothing on disk changes, and adding it again brings back each project's settings.`,
+            message: `<span class="font-mono text-strong">${esc(root.path)}</span> and its projects leave ClaudeX. Nothing on disk changes, and adding it again brings back each project's settings.`,
         });
         if (ok) run(`root:${id}`, 'Remove root', () => api.removeRoot(id), `${root.path} removed`);
     };
@@ -888,7 +888,7 @@ views.settings = (() => {
             title: row ? row.key : 'Add a key',
             icon: 'sliders-horizontal',
             body: `<form id="settings-default-form" novalidate class="flex flex-col gap-5 pt-1">
-                ${row?.description ? `<p class="text-sm leading-relaxed text-subtext0">${esc(row.description)}</p>` : ''}
+                ${row?.description ? `<p class="text-sm leading-relaxed text-body">${esc(row.description)}</p>` : ''}
                 ${row ? '' : ui.field('Key', ui.input({ name: 'default-key', value: presetKey, placeholder: 'env.MY_VARIABLE', mono: true, attrs: 'data-default-key' }))}
                 ${types ? ui.field('Type', `<span>${ui.segmented({ name: 'default-kind', value: ed.kind, options: types })}</span>`, { group: true }) : ''}
                 ${defaultField(ed.kind, initial, row?.enum)}
@@ -967,11 +967,11 @@ views.settings = (() => {
         };
         const draw = () => {
             list.innerHTML = items.length
-                ? items.map((it, i) => `<li role="option" data-index="${i}" aria-selected="${i === active}" class="flex flex-col gap-0.5 rounded-xl px-3 py-2 ${i === active ? 'bg-surface0' : ''}">
-                    <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-mono text-sm text-text">${esc(it.key)}</span>${(it.custom ? ui.chip('new key', { icon: 'pencil-line' }) : ui.chip(it.row.kind, { mono: true })).replace('bg-surface0', i === active ? 'bg-surface1' : 'bg-surface0')}</span>
-                    ${it.row?.description ? `<span class="line-clamp-1 text-xs text-overlay1">${esc(it.row.description)}</span>` : ''}
-                </li>`).join('') + (total > limit ? `<li class="px-3 py-2 text-center text-xs text-overlay1">Showing ${limit} of ${total}; keep typing to narrow</li>` : '')
-                : `<li class="px-3 py-6 text-center text-sm text-overlay1">${query.trim() ? 'No matching keys' : 'Type a key to add it'}</li>`;
+                ? items.map((it, i) => `<li role="option" data-index="${i}" aria-selected="${i === active}" class="flex flex-col gap-0.5 rounded-xl px-3 py-2 ${i === active ? 'bg-control' : ''}">
+                    <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-mono text-sm text-strong">${esc(it.key)}</span>${(it.custom ? ui.chip('new key', { icon: 'pencil-line' }) : ui.chip(it.row.kind, { mono: true })).replace('bg-control', i === active ? 'bg-raised' : 'bg-control')}</span>
+                    ${it.row?.description ? `<span class="line-clamp-1 text-xs text-hint">${esc(it.row.description)}</span>` : ''}
+                </li>`).join('') + (total > limit ? `<li class="px-3 py-2 text-center text-xs text-hint">Showing ${limit} of ${total}; keep typing to narrow</li>` : '')
+                : `<li class="px-3 py-6 text-center text-sm text-hint">${query.trim() ? 'No matching keys' : 'Type a key to add it'}</li>`;
             ui.icons(list);
             list.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
         };
@@ -1091,7 +1091,7 @@ views.settings = (() => {
             icon: 'trash-2',
             danger: true,
             confirmLabel: 'Remove',
-            message: `Deletes <span class="font-mono text-text">${esc(key)}</span> from <span class="font-mono text-text">${esc(dir)}/settings.json</span>.`,
+            message: `Deletes <span class="font-mono text-strong">${esc(key)}</span> from <span class="font-mono text-strong">${esc(dir)}/settings.json</span>.`,
         });
         if (ok) await run(`key:${dir}:${key}`, 'Remove key', () => api.removeKey(dir, key), `${key} removed from ${dir}`);
     });
@@ -1103,7 +1103,7 @@ views.settings = (() => {
             title: `Reset ${key}?`,
             icon: 'rotate-ccw',
             confirmLabel: 'Reset',
-            message: `Takes <span class="font-mono text-text">${esc(key)}</span> out of the active set. The next apply removes it from every account ClaudeX wrote it to.`,
+            message: `Takes <span class="font-mono text-strong">${esc(key)}</span> out of the active set. The next apply removes it from every account ClaudeX wrote it to.`,
         });
         if (ok) await run(`default:${key}`, 'Reset default', () => api.resetDefault(agentName, key), `${key} reset`);
     });
@@ -1117,7 +1117,7 @@ views.settings = (() => {
             size: 'md',
             confirmLabel: 'Override',
             message: `Overrides ${fmt.plural(changes.length, 'key')} in your saved defaults. Take a screenshot of this list if you may want your values back. ${agentName === 'claude' ? 'Each account' : 'Antigravity'} changes only when you click Apply defaults.`,
-            details: `<ul class="mt-3 flex flex-col gap-0.5 ${ui.cls.tile} p-2 font-mono text-xs">${changes.map((d) => `<li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 py-1"><span class="min-w-40 flex-1 break-all text-subtext1">${esc(d.key)}</span><span class="flex flex-wrap items-center gap-2">${changeValues(d)}</span></li>`).join('')}</ul>`,
+            details: `<ul class="mt-3 flex flex-col gap-0.5 ${ui.cls.tile} p-2 font-mono text-xs">${changes.map((d) => `<li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 py-1"><span class="min-w-40 flex-1 break-all text-body">${esc(d.key)}</span><span class="flex flex-wrap items-center gap-2">${changeValues(d)}</span></li>`).join('')}</ul>`,
         });
         if (ok) await run(`restore:${agentName}`, 'Use ClaudeX defaults', () => api.restoreDefaults(agentName), 'Saved defaults match ClaudeX');
     });
@@ -1139,7 +1139,7 @@ views.settings = (() => {
 
     ui.on('settings-agy-apply', async () => {
         const g = s.data.antigravity;
-        const target = `<span class="font-mono text-text">${esc(g.dir)}/settings.json</span>`;
+        const target = `<span class="font-mono text-strong">${esc(g.dir)}/settings.json</span>`;
         const ok = await ui.confirm({
             title: 'Apply defaults to Antigravity',
             icon: 'wand-sparkles',
@@ -1152,7 +1152,7 @@ views.settings = (() => {
     ui.on('settings-apply', async (el) => {
         const dir = el.dataset.dir;
         const account = s.data.accounts.find((a) => a.dir === dir);
-        const target = `<span class="font-mono text-text">${esc(dir)}/settings.json</span>`;
+        const target = `<span class="font-mono text-strong">${esc(dir)}/settings.json</span>`;
         const ok = await ui.confirm({
             title: `Apply defaults to ${dir}`,
             icon: 'wand-sparkles',
@@ -1172,14 +1172,14 @@ views.settings = (() => {
         const m = ui.modal.open({
             title,
             icon: 'eraser',
-            tone: 'red',
+            tone: 'danger',
             size: 'sm',
-            body: `<p class="text-sm leading-relaxed text-subtext0">Deletes the checked groups for every ${scope}. A symlink loses only its link.</p>
+            body: `<p class="text-sm leading-relaxed text-body">Deletes the checked groups for every ${scope}. A symlink loses only its link.</p>
                 <ul class="my-3 flex flex-col gap-2">${groups.map(({ kind, items }) => `<li class="${ui.cls.well} pb-2.5">
                     ${ui.checkbox({ name: `clear-kind:${kind}`, label: kinds[kind].label, checked: true })}
-                    <ul class="flex flex-col gap-1 pr-3 pl-11 font-mono text-xs text-subtext1">${items.map((g) => `<li class="break-all">${esc(shown(g))}</li>`).join('')}</ul>
+                    <ul class="flex flex-col gap-1 pr-3 pl-11 font-mono text-xs text-body">${items.map((g) => `<li class="break-all">${esc(shown(g))}</li>`).join('')}</ul>
                 </li>`).join('')}</ul>
-                <p class="mb-2 text-sm text-subtext0">Type <span class="font-mono text-text">${esc(typed)}</span> to confirm.</p>
+                <p class="mb-2 text-sm text-body">Type <span class="font-mono text-strong">${esc(typed)}</span> to confirm.</p>
                 <input name="clear-globals-confirm" data-typed placeholder="${esc(typed)}" aria-label="Confirmation" autocomplete="off" spellcheck="false" class="${ui.cls.input} font-mono" autofocus>`,
             footer: `${ui.button('Cancel', { variant: 'ghost', attrs: 'data-close' })}${ui.button('Clear', { icon: 'eraser', variant: 'danger-solid', disabled: true, attrs: 'data-clear' })}`,
             onClose: () => { if (!answered) resolve(null); },
@@ -1269,13 +1269,13 @@ views.settings = (() => {
             icon: 'trash-2',
             danger: true,
             confirmLabel: 'Remove',
-            message: `Deletes the local copy of <span class="font-mono text-text">${esc(name)}</span>${preset.repo ? ` pulled from <span class="font-mono text-text">${esc(preset.repo)}</span>` : ''}. Projects keep the files already applied.`,
+            message: `Deletes the local copy of <span class="font-mono text-strong">${esc(name)}</span>${preset.repo ? ` pulled from <span class="font-mono text-strong">${esc(preset.repo)}</span>` : ''}. Projects keep the files already applied.`,
         });
         if (ok) await run(`remove:${name}`, 'Remove preset', () => api.removeRemotePreset(name), `Stopped tracking ${name}`);
     });
 
     const restartModal = async (tag) => {
-        const m = ui.modal.open({ title: `Updating to ${tag}`, icon: 'download', dismissible: false, body: '<div data-update class="text-sm leading-relaxed text-subtext0"></div>', footer: '<span data-update-actions class="flex gap-2"></span>' });
+        const m = ui.modal.open({ title: `Updating to ${tag}`, icon: 'download', dismissible: false, body: '<div data-update class="text-sm leading-relaxed text-body"></div>', footer: '<span data-update-actions class="flex gap-2"></span>' });
         const say = (html, actions = '') => {
             m.el.querySelector('[data-update]').innerHTML = html;
             const a = m.el.querySelector('[data-update-actions]');
@@ -1284,7 +1284,7 @@ views.settings = (() => {
         };
         const reload = ui.button('Reload', { icon: 'rotate-cw', variant: 'primary', attrs: 'data-reload' });
         m.el.addEventListener('click', (e) => { if (e.target.closest('[data-reload]')) location.reload(); });
-        say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-mauve')}Downloading ${esc(tag)}</p>`);
+        say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-lead')}Downloading ${esc(tag)}</p>`);
         try {
             await api.update(tag);
         } catch (err) {
@@ -1292,7 +1292,7 @@ views.settings = (() => {
             ui.toast(`Update failed: ${err.message}`, { kind: 'error' });
             return;
         }
-        say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-mauve')}ClaudeX is restarting. Reload the page once it answers to load the new frontend.</p>`);
+        say(`<p class="flex items-center gap-2">${ui.spinner('size-4 shrink-0 text-lead')}ClaudeX is restarting. Reload the page once it answers to load the new frontend.</p>`);
         const started = Date.now();
         let late = false;
         const poll = async () => {
@@ -1320,12 +1320,12 @@ views.settings = (() => {
         const tag = r.latest;
         if (!tag || tag === r.version) return ui.toast(`ClaudeX ${r.version} is the latest release`, { icon: 'circle-check' });
         const pending = Object.entries(r.busy || {});
-        const cut = pending.length ? `<span class="mt-3 block">These sessions are busy, and their turns get cut off:</span><span class="mt-1.5 flex flex-col gap-1">${pending.map(([id, items]) => `<span class="block"><span class="text-text">${esc(projects.name(id))}</span>: ${esc(items.join(', '))}</span>`).join('')}</span>` : '';
+        const cut = pending.length ? `<span class="mt-3 block">These sessions are busy, and their turns get cut off:</span><span class="mt-1.5 flex flex-col gap-1">${pending.map(([id, items]) => `<span class="block"><span class="text-strong">${esc(projects.name(id))}</span>: ${esc(items.join(', '))}</span>`).join('')}</span>` : '';
         const yes = await ui.confirm({ title: `Update to ${tag}?`, icon: 'download', confirmLabel: 'Update', message: `ClaudeX replaces its binary with ${esc(tag)} and restarts in place. Running sessions respawn with --continue.${cut}` });
         if (yes) restartModal(tag);
     });
 
-    const accountModal = ({ id, title, icon: tile, tone = 'mauve', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, send, done }) => {
+    const accountModal = ({ id, title, icon: tile, tone = 'lead', before = '', fields, submit, verb, submitIcon, variant = 'primary', fieldOf = {}, send, done }) => {
         let saving = false;
         const m = ui.modal.open({ title, icon: tile, tone, size: 'sm', body: `<form id="${id}" novalidate class="flex flex-col gap-4 pt-1">${before}${fields}</form>`, footer: ' ' });
         const form = m.el.querySelector('form');
@@ -1403,8 +1403,8 @@ views.settings = (() => {
             id: 'auth-mfa-form',
             title: 'Set up two-factor',
             icon: 'smartphone',
-            before: `<div data-qr class="light mx-auto size-52 shrink-0 rounded-3xl bg-crust p-1 text-text"></div>
-                <div class="${ui.cls.well} flex items-center gap-2 p-1 pl-4"><code class="min-w-0 flex-1 font-mono text-sm break-all text-text select-all">${esc(begin.secret.match(/.{1,4}/g).join(' '))}</code>${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'auth-copy-secret', attrs: `data-copy="${esc(begin.secret)}"` })}</div>`,
+            before: `<div data-qr class="mx-auto size-52 shrink-0 rounded-3xl bg-[#ffffff] p-1 text-[#11111b]"></div>
+                <div class="${ui.cls.well} flex items-center gap-2 p-1 pl-4"><code class="min-w-0 flex-1 font-mono text-sm break-all text-strong select-all">${esc(begin.secret.match(/.{1,4}/g).join(' '))}</code>${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'auth-copy-secret', attrs: `data-copy="${esc(begin.secret)}"` })}</div>`,
             fields: ui.field('Code', ui.input({ name: 'mfa-code', mono: true, autocomplete: 'one-time-code', placeholder: '000000', attrs: 'inputmode="numeric" maxlength="6"' })),
             submit: 'Turn on',
             verb: 'Turning on',
@@ -1423,7 +1423,7 @@ views.settings = (() => {
         id: 'auth-mfa-remove-form',
         title: 'Remove two-factor',
         icon: 'shield-off',
-        tone: 'red',
+        tone: 'danger',
         before: username(),
         fields: ui.field('Password', ui.input({ name: 'mfa-password', type: 'password', autocomplete: 'current-password' })),
         submit: 'Remove',
@@ -1484,7 +1484,7 @@ views.settings = (() => {
                 ['ui-change', (e) => {
                     if (e.detail.name?.startsWith('dv:')) saveValue(e.detail.name.slice(3), e.detail.value);
                     if (e.detail.name === 'drawn-pointer') ui.cursor.set(e.detail.value);
-                    if (e.detail.name === 'light-mode') ui.theme.set(e.detail.value);
+                    if (e.detail.name === 'theme') ui.theme.set(e.detail.value);
                 }],
             ];
             s.listeners.push(['mousedown', () => { s.pressed = true; }], ['focusout', catchUp], ['focusin', catchUp]);

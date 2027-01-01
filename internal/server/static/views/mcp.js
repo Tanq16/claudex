@@ -2,9 +2,9 @@ views.mcp = (() => {
     const CALLBACK = '/mcp-callback';
     const STATUS = {
         local: ['Runs locally', 'neutral'],
-        ready: ['Ready', 'green'],
-        signedIn: ['Signed in', 'green'],
-        signedOut: ['Signed out', 'peach'],
+        ready: ['Ready', 'success'],
+        signedIn: ['Signed in', 'success'],
+        signedOut: ['Signed out', 'warning'],
     };
 
     let list = null;
@@ -40,11 +40,11 @@ views.mcp = (() => {
         const [label, tone] = STATUS[x.status];
         const pending = busy.has(x.name);
         const attrs = `data-name="${esc(x.name)}"`;
-        return `<li class="flex flex-wrap items-center gap-3 rounded-2xl bg-surface0/50 p-3">
+        return `<li class="flex flex-wrap items-center gap-3 rounded-2xl bg-tile p-3">
             ${ui.tile(x.type === 'stdio' ? 'terminal' : 'globe', 'neutral')}
             <div class="min-w-32 flex-1">
-                <h4 data-tip="${esc(x.name)}" data-tip-truncate class="${ui.cls.rowText} text-sm font-medium text-text">${esc(x.name)}</h4>
-                <p data-tip="${esc(target(x))}" data-tip-truncate class="truncate font-mono text-xs text-overlay1">${esc(target(x))}</p>
+                <h4 data-tip="${esc(x.name)}" data-tip-truncate class="${ui.cls.rowText} text-sm font-medium text-strong">${esc(x.name)}</h4>
+                <p data-tip="${esc(target(x))}" data-tip-truncate class="truncate font-mono text-xs text-hint">${esc(target(x))}</p>
             </div>
             <span class="ml-auto flex shrink-0 items-center gap-2">
                 ${ui.status(label, tone)}
@@ -56,7 +56,7 @@ views.mcp = (() => {
 
     const body = () => {
         if (!list && failed) return ui.empty({ icon: 'circle-alert', title: 'Could not load the MCP servers', hint: esc(failed), action: ui.button('Retry', { icon: 'refresh-cw', action: 'mcp-retry' }) });
-        if (!list) return `<p class="flex flex-1 items-center justify-center py-10 text-overlay1">${ui.spinner('size-5')}</p>`;
+        if (!list) return `<p class="flex flex-1 items-center justify-center py-10 text-hint">${ui.spinner('size-5')}</p>`;
         if (!list.length) return ui.empty({ icon: 'plug', title: 'No MCP servers yet', hint: 'Add one here, then pick it when starting a session or with the Connectors button on a project page.', action: ui.button('Add server', { icon: 'plus', variant: 'primary', action: 'mcp-add' }) });
         return `<ul class="grid gap-3 xl:grid-cols-2">${list.map(row).join('')}</ul>`;
     };
@@ -92,8 +92,8 @@ views.mcp = (() => {
             fields.innerHTML = type === 'http'
                 ? `${ui.field('Address', ui.input({ name: 'url', value: server?.url || '', placeholder: 'https://api.suno.com/mcp', mono: true, attrs: 'inputmode="url"' }))}
                     ${ui.field('Headers', ui.textarea({ name: 'headers', rows: 2, mono: true, value: lines(server?.headers, ': '), placeholder: 'Authorization: Bearer KEY' }), { hint: 'One per line, for a server that takes an API key. Leave empty for a server you sign in to.' })}
-                    ${ui.disclosure('<span class="text-sm text-text">OAuth client</span>', `<div class="flex flex-col gap-4 pt-2">
-                        <p class="px-1 text-sm text-subtext0">Only for a server that does not let ClaudeX register itself. Create a client with that service, with <span class="font-mono wrap-anywhere text-text">${esc(location.origin + CALLBACK)}</span> as its redirect address.</p>
+                    ${ui.disclosure('<span class="text-sm text-strong">OAuth client</span>', `<div class="flex flex-col gap-4 pt-2">
+                        <p class="px-1 text-sm text-body">Only for a server that does not let ClaudeX register itself. Create a client with that service, with <span class="font-mono wrap-anywhere text-strong">${esc(location.origin + CALLBACK)}</span> as its redirect address.</p>
                         ${ui.field('Client ID', ui.input({ name: 'clientId', value: server?.clientId || '', mono: true }))}
                         ${ui.field('Client secret', ui.input({ name: 'clientSecret', type: 'password', value: server?.clientSecret || '', mono: true, autocomplete: 'off' }))}
                     </div>`, { open: Boolean(server?.clientId) })}`
@@ -132,8 +132,8 @@ views.mcp = (() => {
             icon: 'log-in',
             size: 'sm',
             body: `<form id="mcp-paste-form" novalidate class="flex flex-col gap-4 pt-1">
-                ${refused ? ui.banner({ tone: 'peach', icon: 'info', body: `${esc(name)} does not accept ${esc(location.origin)} as a return address, so the last step is a paste.` }) : ''}
-                <ol class="flex list-decimal flex-col gap-2 pl-5 text-sm leading-relaxed text-subtext0">
+                ${refused ? ui.banner({ tone: 'warning', icon: 'info', body: `${esc(name)} does not accept ${esc(location.origin)} as a return address, so the last step is a paste.` }) : ''}
+                <ol class="flex list-decimal flex-col gap-2 pl-5 text-sm leading-relaxed text-body">
                     <li>Open the sign-in page and approve.</li>
                     <li>The browser ends on a page that does not load. Copy its whole address.</li>
                     <li>Paste the address here.</li>
@@ -228,7 +228,7 @@ views.mcp = (() => {
         let connectors = before;
         const servers = list.length
             ? checklist(chosen)
-            : '<p class="px-3 py-2 text-sm text-overlay1">None yet. Add one under Settings > MCP.</p>';
+            : '<p class="px-3 py-2 text-sm text-hint">None yet. Add one under Settings > MCP.</p>';
         const m = ui.modal.open({
             title: agy ? 'MCP servers' : 'Connectors',
             icon: 'cable',
@@ -238,7 +238,7 @@ views.mcp = (() => {
             body: `<div class="-mx-3 flex flex-col gap-4">
                 ${agy ? '' : ui.switch({ name: 'claude-connectors', label: 'claude.ai connectors', hint: 'The ones set up in your claude.ai account', checked: before })}
                 <section class="flex flex-col gap-1">${agy ? '' : `<h3 class="${ui.cls.label} px-3">MCP servers</h3>`}${servers}</section>
-                ${p.active ? '<p class="px-3 text-sm text-subtext0">Saving restarts the session with --continue.</p>' : ''}
+                ${p.active ? '<p class="px-3 text-sm text-body">Saving restarts the session with --continue.</p>' : ''}
             </div>`,
             footer: `${ui.button('Manage servers', { icon: 'settings-2', variant: 'ghost', attrs: 'data-manage' })}${ui.button(p.active ? 'Save and restart' : 'Save', { icon: 'check', variant: 'primary', disabled: true, attrs: 'data-submit' })}`,
         });

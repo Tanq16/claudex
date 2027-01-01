@@ -14,22 +14,22 @@ const player = {
     part: (name) => player.root.querySelector(`[data-player-${name}]`),
 
     controls(video) {
-        const ghost = `inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full transition-colors ${video ? 'text-text hover:bg-surface0/50' : 'text-subtext0 hover:bg-surface0 hover:text-text'} ${ui.cls.focus}`;
+        const ghost = `inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full transition-colors ${video ? 'text-strong hover:bg-tile' : 'text-body hover:bg-control hover:text-strong'} ${ui.cls.focus}`;
         const swap = (state, off, on, cls) => `<i data-icon="${off}" class="${cls} ${state === 'playing' ? 'translate-x-px group-data-playing/player:hidden' : 'group-data-silent/player:hidden'}"></i><i data-icon="${on}" class="hidden ${cls} ${state === 'playing' ? 'group-data-playing/player:block' : 'group-data-silent/player:block'}"></i>`;
-        const track = video ? '[--track:color-mix(in_oklab,var(--ctp-text)_22%,transparent)]' : '';
-        const time = `min-w-10 shrink-0 text-xs tabular-nums ${video ? 'text-subtext1' : 'text-overlay1'}`;
+        const track = video ? '[--track:var(--c-line)]' : '';
+        const time = `min-w-10 shrink-0 text-xs tabular-nums ${video ? 'text-body' : 'text-hint'}`;
         return `
             <div class="flex items-center gap-3 px-2">
                 <span data-player-time class="${time} text-right">0:00</span>
-                ${ui.seek({ attrs: 'name="player-seek" data-player-seek', cls: video ? track : 'in-[.light]:[--fill:color-mix(in_oklab,var(--ctp-mauve)_60%,transparent)]' })}
+                ${ui.seek({ attrs: 'name="player-seek" data-player-seek', cls: track })}
                 <span data-player-duration class="${time}">--:--</span>
             </div>
             <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                 <div class="flex min-w-0 items-center gap-1">
                     <button type="button" data-action="player-mute" data-tip="Mute" aria-label="Mute" class="${ghost}">${swap('silent', 'volume-2', 'volume-x', 'size-[18px]')}</button>
-                    <span class="flex w-20 items-center max-md:hidden pointer-coarse:hidden">${ui.seek({ label: 'Volume', attrs: 'name="player-volume" data-player-volume', cls: `[--fill:var(--ctp-text)] ${track}` })}</span>
+                    <span class="flex w-20 items-center max-md:hidden pointer-coarse:hidden">${ui.seek({ label: 'Volume', attrs: 'name="player-volume" data-player-volume', cls: `[--fill:var(--c-strong)] ${track}` })}</span>
                 </div>
-                <button type="button" data-action="player-toggle" aria-label="Play" class="inline-flex size-12 items-center justify-center rounded-full bg-mauve text-crust transition-colors hover:bg-mauve/85 ${video ? '' : 'in-[.light]:bg-mauve/75 in-[.light]:hover:bg-mauve/65'} ${ui.cls.focus}">${swap('playing', 'play', 'pause', 'size-5 fill-current')}</button>
+                <button type="button" data-action="player-toggle" aria-label="Play" class="inline-flex size-12 items-center justify-center rounded-full bg-lead-fill text-lead-on-fill transition-colors hover:bg-lead-fill-hover ${ui.cls.focus}">${swap('playing', 'play', 'pause', 'size-5 fill-current')}</button>
                 <div class="flex items-center justify-end"><button type="button" data-action="player-speed" data-tip="Playback speed" aria-label="Playback speed, 1x" aria-haspopup="menu" aria-expanded="false" class="${ghost} px-2 text-sm font-semibold tabular-nums">1x</button></div>
             </div>`;
     },
@@ -37,19 +37,19 @@ const player = {
     view(f) {
         const attrs = `src="${ui.esc(f.url)}" preload="metadata"`;
         const root = `data-player tabindex="0" aria-label="${ui.esc(f.path)}"`;
-        const focus = 'outline-none select-none focus-visible:ring-2 focus-visible:ring-mauve/40';
+        const focus = 'outline-none select-none focus-visible:ring-2 focus-visible:ring-focus';
         if (f.kind === 'audio') return `<section ${root} class="group/player flex min-h-0 flex-1 flex-col items-center justify-center gap-8 rounded-b-3xl p-6 ${focus}">
             <audio ${attrs}></audio>
-            <span class="grid aspect-square h-[min(14rem,40%)] place-items-center rounded-3xl bg-base"><i data-icon="file-music" class="size-16 text-sapphire"></i></span>
+            <span class="grid aspect-square h-[min(14rem,40%)] place-items-center rounded-3xl bg-well"><i data-icon="file-music" class="size-16 text-green"></i></span>
             <div class="flex w-full max-w-xl flex-col gap-4">${player.controls(false)}</div>
         </section>`;
-        return `<section ${root} class="dark group/player relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-crust text-text [&.idle]:cursor-none ${focus}">
+        return `<section ${root} class="dark group/player relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-ground text-strong [&.idle]:cursor-none ${focus}">
             <div class="absolute inset-0 flex items-center justify-center [container-type:size]">
-                <div data-player-frame class="aspect-[var(--ar)] w-[min(100cqw,calc(100cqh*var(--ar)))] [--ar:1.7778]"><video ${attrs} playsinline class="size-full bg-black object-contain"></video></div>
+                <div data-player-frame class="aspect-[var(--ar)] w-[min(100cqw,calc(100cqh*var(--ar)))] [--ar:1.7778]"><video ${attrs} playsinline class="size-full bg-[#000000] object-contain"></video></div>
             </div>
             <div data-player-loading hidden class="pointer-events-none absolute inset-0 grid place-items-center">${ui.spinner('size-8')}</div>
-            <div data-player-flash class="pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-crust/70 px-4 py-2 text-sm font-semibold tabular-nums opacity-0 backdrop-blur-sm transition-opacity duration-200"></div>
-            <div data-player-controls class="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 bg-linear-to-t from-crust/90 via-crust/50 to-transparent px-3 pt-16 pb-3 transition-opacity duration-200 group-[.idle]/player:pointer-events-none group-[.idle]/player:opacity-0 sm:px-4">${player.controls(true)}</div>
+            <div data-player-flash class="pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-scrim px-4 py-2 text-sm font-semibold tabular-nums opacity-0 backdrop-blur-sm transition-opacity duration-200"></div>
+            <div data-player-controls class="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 bg-linear-to-t from-[#000000] to-transparent px-3 pt-16 pb-3 transition-opacity duration-200 group-[.idle]/player:pointer-events-none group-[.idle]/player:opacity-0 sm:px-4">${player.controls(true)}</div>
         </section>`;
     },
 

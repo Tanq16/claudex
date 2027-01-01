@@ -1,22 +1,9 @@
 @import "tailwindcss" source("./static");
+@import "./themes.css";
 @source not "./static/js";
-@source inline("{bg,text}-{rosewater,flamingo,pink,mauve,red,maroon,peach,yellow,green,teal,sky,sapphire,blue,lavender,overlay0,overlay1}{,/10,/15}");
+@source inline("{aria-checked:,}{bg-{lead,success,danger,warning,pending,info,red,orange,yellow,green,teal,blue,purple,pink}{,-fill,-soft,-faint},text-{lead,success,danger,warning,pending,info,red,orange,yellow,green,teal,blue,purple,pink}{,-text,-on-fill}}");
+@source inline("bg-faint");
 
-@theme inline {
-  --color-rosewater: var(--ctp-rosewater); --color-flamingo: var(--ctp-flamingo);
-  --color-pink: var(--ctp-pink);           --color-mauve: var(--ctp-mauve);
-  --color-red: var(--ctp-red);             --color-maroon: var(--ctp-maroon);
-  --color-peach: var(--ctp-peach);         --color-yellow: var(--ctp-yellow);
-  --color-green: var(--ctp-green);         --color-teal: var(--ctp-teal);
-  --color-sky: var(--ctp-sky);             --color-sapphire: var(--ctp-sapphire);
-  --color-blue: var(--ctp-blue);           --color-lavender: var(--ctp-lavender);
-  --color-text: var(--ctp-text);           --color-subtext1: var(--ctp-subtext1);
-  --color-subtext0: var(--ctp-subtext0);   --color-overlay2: var(--ctp-overlay2);
-  --color-overlay1: var(--ctp-overlay1);   --color-overlay0: var(--ctp-overlay0);
-  --color-surface2: var(--ctp-surface2);   --color-surface1: var(--ctp-surface1);
-  --color-surface0: var(--ctp-surface0);   --color-base: var(--ctp-base);
-  --color-mantle: var(--ctp-mantle);       --color-crust: var(--ctp-crust);
-}
 @theme {
   --font-sans: 'Inter', sans-serif;
   --font-display: 'Google Sans', sans-serif;

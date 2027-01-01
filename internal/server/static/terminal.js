@@ -16,34 +16,34 @@ const term = {
 
     palette() {
         const css = getComputedStyle(document.documentElement);
-        const v = (n) => css.getPropertyValue(`--ctp-${n}`).trim();
-        const light = ui.theme?.light();
+        const v = (n) => css.getPropertyValue(`--c-${n}`).trim();
+        const light = ui.theme.side() === 'light';
         return {
-            background: v('crust'),
-            foreground: v('text'),
-            cursor: light ? `${v('mauve')}99` : v('mauve'),
-            cursorAccent: v('crust'),
-            selectionBackground: `${v('mauve')}59`,
-            selectionInactiveBackground: `${v('overlay0')}40`,
-            scrollbarSliderBackground: `${v('overlay0')}99`,
-            scrollbarSliderHoverBackground: v('overlay1'),
-            scrollbarSliderActiveBackground: v('overlay1'),
-            black: v(light ? 'subtext1' : 'surface1'),
+            background: v('ground'),
+            foreground: v('strong'),
+            cursor: v('lead'),
+            cursorAccent: v('ground'),
+            selectionBackground: v('selection'),
+            selectionInactiveBackground: v('line'),
+            scrollbarSliderBackground: v('faint'),
+            scrollbarSliderHoverBackground: v('hint'),
+            scrollbarSliderActiveBackground: v('hint'),
+            black: v(light ? 'strong' : 'raised'),
             red: v('red'),
             green: v('green'),
             yellow: v('yellow'),
             blue: v('blue'),
             magenta: v('pink'),
             cyan: v('teal'),
-            white: v(light ? 'surface2' : 'subtext0'),
-            brightBlack: v(light ? 'subtext0' : 'surface2'),
-            brightRed: v('maroon'),
-            brightGreen: v('green'),
-            brightYellow: v('peach'),
-            brightBlue: v('sapphire'),
-            brightMagenta: v('mauve'),
-            brightCyan: v('sky'),
-            brightWhite: v(light ? 'surface1' : 'subtext1'),
+            white: v(light ? 'raised' : 'body'),
+            brightBlack: v('faint'),
+            brightRed: v('red-text'),
+            brightGreen: v('green-text'),
+            brightYellow: v('orange'),
+            brightBlue: v('blue-text'),
+            brightMagenta: v('purple'),
+            brightCyan: v('teal-text'),
+            brightWhite: v(light ? 'control' : 'strong'),
         };
     },
 
@@ -53,10 +53,10 @@ const term = {
             ...['"JetBrains Mono"', '"Symbols Nerd Font Mono"'].map((f) => document.fonts.load(`${term.font}px ${f}`)),
         ]);
         const frame = document.createElement('section');
-        frame.className = 'group/term relative h-full overflow-hidden rounded-3xl bg-crust ring-1 ring-surface0';
+        frame.className = 'group/term relative h-full overflow-hidden rounded-3xl bg-ground ring-1 ring-line';
         frame.innerHTML = `
             <div class="absolute inset-0 py-3 pr-1.5 pl-4"><div data-term-host data-cursor="text" class="size-full cursor-text text-[14px]"></div></div>
-            <div data-term-pill class="absolute top-3 right-3 z-10 flex rounded-full bg-mantle p-1 ring-1 ring-surface0 transition-opacity duration-300 group-data-quiet/term:opacity-30"><span data-term-controls></span></div>`;
+            <div data-term-pill class="absolute top-3 right-3 z-10 flex rounded-full bg-panel p-1 ring-1 ring-line transition-opacity duration-300 group-data-quiet/term:opacity-30"><span data-term-controls></span></div>`;
         term.frame = frame;
 
         const x = new Terminal({
@@ -73,7 +73,7 @@ const term = {
             macOptionClickForcesSelection: true,
             rescaleOverlappingGlyphs: true,
             allowProposedApi: true,
-            minimumContrastRatio: ui.theme?.light() ? 3 : 1,
+            minimumContrastRatio: ui.theme.side() === 'light' ? 4.5 : 1,
             theme: term.palette(),
         });
         term.xterm = x;
@@ -122,7 +122,7 @@ const term = {
         new ResizeObserver(() => requestAnimationFrame(() => term.frame.isConnected && term.fit.fit())).observe(frame);
         window.addEventListener('themechange', () => {
             x.options.theme = term.palette();
-            x.options.minimumContrastRatio = ui.theme?.light() ? 3 : 1;
+            x.options.minimumContrastRatio = ui.theme.side() === 'light' ? 4.5 : 1;
         });
     },
 

@@ -2,12 +2,12 @@ views.snippets = (() => {
     let cache = null;
 
     const KINDS = {
-        text: { icon: 'scroll-text', tone: 'lavender', label: 'Prompt' },
+        text: { icon: 'scroll-text', tone: 'purple', label: 'Prompt' },
         sequence: { icon: 'list-ordered', tone: 'teal', label: 'Playbook' },
     };
     const kindOf = (s) => (s.prompts ? 'sequence' : 'text');
     const flat = (text) => text.replace(/\s+/g, ' ');
-    const step = (n) => `<span class="grid size-6 shrink-0 place-items-center rounded-full bg-teal/15 font-mono text-[11px] text-teal tabular-nums">${n}</span>`;
+    const step = (n) => `<span class="grid size-6 shrink-0 place-items-center rounded-full bg-teal-soft font-mono text-[11px] text-teal-text tabular-nums">${n}</span>`;
 
     const load = async () => {
         try {
@@ -109,10 +109,10 @@ views.snippets = (() => {
 
     const rowHtml = (s, i) => {
         const k = KINDS[kindOf(s)];
-        const lead = s.prompts ? `<span class="text-subtext0">${fmt.plural(s.prompts.length, 'prompt')}</span> · ${ui.esc(flat(s.prompts[0]))}` : ui.esc(flat(s.text));
-        return `<li role="option" aria-selected="false" data-index="${i}" class="flex items-center gap-3 rounded-2xl p-2 text-sm aria-selected:bg-surface0">
+        const lead = s.prompts ? `<span class="text-body">${fmt.plural(s.prompts.length, 'prompt')}</span> · ${ui.esc(flat(s.prompts[0]))}` : ui.esc(flat(s.text));
+        return `<li role="option" aria-selected="false" data-index="${i}" class="flex items-center gap-3 rounded-2xl p-2 text-sm aria-selected:bg-control">
             ${ui.tile(k.icon, k.tone, 'sm')}
-            <span class="min-w-0 flex-1"><span class="block ${ui.cls.rowText} text-text">${ui.esc(s.title)}</span><span class="block truncate text-xs text-overlay1">${lead}</span></span>
+            <span class="min-w-0 flex-1"><span class="block ${ui.cls.rowText} text-strong">${ui.esc(s.title)}</span><span class="block truncate text-xs text-hint">${lead}</span></span>
             ${ui.iconButton('ellipsis', { tip: 'Actions', size: 'sm', variant: 'inset', attrs: 'data-snippet-menu aria-haspopup="menu" aria-expanded="false"' })}
         </li>`;
     };
@@ -120,12 +120,12 @@ views.snippets = (() => {
     const previewHtml = (s, notice) => {
         const seq = Boolean(s.prompts);
         const body = seq
-            ? `<ol class="flex flex-col">${s.prompts.map((p, i) => `<li class="group/step relative flex gap-3 pb-5 last:pb-0"><span class="absolute top-7 bottom-1 left-3 w-px -translate-x-1/2 bg-surface1 group-last/step:hidden"></span>${step(i + 1)}<p class="min-w-0 flex-1 text-sm leading-6 whitespace-pre-wrap wrap-anywhere text-subtext1">${ui.esc(p)}</p></li>`).join('')}</ol>`
-            : `<p class="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-subtext1">${ui.esc(s.text)}</p>`;
-        return `<h3 class="shrink-0 px-5 pt-4 pb-3 font-display text-[16px] font-medium wrap-anywhere text-text">${ui.esc(s.title)}</h3>
+            ? `<ol class="flex flex-col">${s.prompts.map((p, i) => `<li class="group/step relative flex gap-3 pb-5 last:pb-0"><span class="absolute top-7 bottom-1 left-3 w-px -translate-x-1/2 bg-line group-last/step:hidden"></span>${step(i + 1)}<p class="min-w-0 flex-1 text-sm leading-6 whitespace-pre-wrap wrap-anywhere text-body">${ui.esc(p)}</p></li>`).join('')}</ol>`
+            : `<p class="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-body">${ui.esc(s.text)}</p>`;
+        return `<h3 class="shrink-0 px-5 pt-4 pb-3 font-display text-[16px] font-medium wrap-anywhere text-strong">${ui.esc(s.title)}</h3>
             <div data-scroll class="min-h-0 flex-1 overflow-y-auto px-5 pb-4">${body}</div>
             ${seq && notice ? `<div class="shrink-0 px-4 pt-1">${notice}</div>` : ''}
-            <footer class="flex shrink-0 items-center justify-between gap-3 p-3 pl-5"><span class="min-w-0 truncate text-xs text-overlay1">${s.uses ? `Used ${fmt.plural(s.uses, 'time')} · ${ui.timeAgo(s.usedAt)}` : 'Not used yet'}</span>${ui.button(seq ? 'Send playbook' : 'Insert', { icon: seq ? 'play' : 'corner-down-right', variant: 'primary', size: 'sm', attrs: 'data-snippet-pick' })}</footer>`;
+            <footer class="flex shrink-0 items-center justify-between gap-3 p-3 pl-5"><span class="min-w-0 truncate text-xs text-hint">${s.uses ? `Used ${fmt.plural(s.uses, 'time')} · ${ui.timeAgo(s.usedAt)}` : 'Not used yet'}</span>${ui.button(seq ? 'Send playbook' : 'Insert', { icon: seq ? 'play' : 'corner-down-right', variant: 'primary', size: 'sm', attrs: 'data-snippet-pick' })}</footer>`;
     };
 
     const open = ({ insert, run, notice }) => {
@@ -174,7 +174,7 @@ views.snippets = (() => {
         const draw = () => {
             const add = ui.button('New prompt or playbook', { icon: 'plus', size: 'sm', attrs: 'data-snippet-add' });
             if (!list) {
-                box.innerHTML = `<li class="h-full">${failed ? ui.empty({ icon: 'circle-alert', title: 'Saved prompts did not load', hint: ui.esc(failed) }) : `<span class="flex h-full items-center justify-center gap-2 text-sm text-overlay1">${ui.spinner()}Loading</span>`}</li>`;
+                box.innerHTML = `<li class="h-full">${failed ? ui.empty({ icon: 'circle-alert', title: 'Saved prompts did not load', hint: ui.esc(failed) }) : `<span class="flex h-full items-center justify-center gap-2 text-sm text-hint">${ui.spinner()}Loading</span>`}</li>`;
             } else if (!hits.length) {
                 box.innerHTML = `<li class="h-full">${input.value.trim()
                     ? ui.empty({ icon: 'search-x', title: 'No matches' })

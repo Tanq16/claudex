@@ -26,15 +26,15 @@
         const ext = node.name.split('.').pop().toLowerCase();
         if (node.type === 'symlink') return ['link-2', 'text-teal'];
         if (node.kind === 'image' || ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico'].includes(ext)) return ['file-image', 'text-pink'];
-        if (node.kind === 'pdf') return ['file-text', 'text-maroon'];
-        if (node.kind === 'video') return ['file-video-camera', 'text-lavender'];
-        if (node.kind === 'audio') return ['file-music', 'text-sapphire'];
-        if (node.kind === 'binary') return ['file-box', 'text-overlay1'];
-        if (node.kind === 'markdown') return ['file-text', 'text-sky'];
-        if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-rosewater'];
+        if (node.kind === 'pdf') return ['file-text', 'text-red'];
+        if (node.kind === 'video') return ['file-video-camera', 'text-purple'];
+        if (node.kind === 'audio') return ['file-music', 'text-green'];
+        if (node.kind === 'binary') return ['file-box', 'text-hint'];
+        if (node.kind === 'markdown') return ['file-text', 'text-blue'];
+        if (['json', 'yaml', 'yml', 'toml'].includes(ext)) return ['file-braces', 'text-yellow'];
         if (['csv', 'tsv'].includes(ext)) return ['sheet', 'text-teal'];
-        if (node.kind === 'code') return ['file-code', 'text-flamingo'];
-        return ['file', 'text-overlay1'];
+        if (node.kind === 'code') return ['file-code', 'text-orange'];
+        return ['file', 'text-hint'];
     };
 
     const CHANGES = { M: ['Modified', 'yellow'], A: ['Added', 'green'], U: ['Untracked', 'green'], D: ['Deleted', 'red'] };
@@ -86,11 +86,11 @@
         },
 
         cell(v = '', tag, right) {
-            return `<${tag} class="px-3 ${tag === 'th' ? 'pb-2 font-medium text-overlay1' : 'py-2 text-subtext1'} ${right ? 'text-right tabular-nums' : 'text-left'}"><span ${v ? `data-tip="${ui.esc(v)}" data-tip-truncate` : ''} class="block max-w-80 ${ui.cls.rowText}">${ui.esc(v)}</span></${tag}>`;
+            return `<${tag} class="px-3 ${tag === 'th' ? 'pb-2 font-medium text-hint' : 'py-2 text-body'} ${right ? 'text-right tabular-nums' : 'text-left'}"><span ${v ? `data-tip="${ui.esc(v)}" data-tip-truncate` : ''} class="block max-w-80 ${ui.cls.rowText}">${ui.esc(v)}</span></${tag}>`;
         },
 
         row(r, t) {
-            return `<tr class="transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">${Array.from({ length: t.cols }, (_, c) => csv.cell(r[c], 'td', t.num[c])).join('')}</tr>`;
+            return `<tr class="transition-colors hover:bg-tile [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">${Array.from({ length: t.cols }, (_, c) => csv.cell(r[c], 'td', t.num[c])).join('')}</tr>`;
         },
 
         mount(section, t) {
@@ -241,10 +241,10 @@
         const acc = agent.account(p);
         const agy = agent.agy(p);
         const busy = !!S.busy;
-        const term = (label, inner) => `<dt data-tip="${label}" class="flex h-6 items-center text-overlay1">${inner}<span class="sr-only">${label}</span></dt>`;
-        const row = (icon, label, value) => `${term(label, `<i data-icon="${icon}" class="size-4"></i>`)}<dd class="min-w-0 text-subtext1">${value}</dd>`;
+        const term = (label, inner) => `<dt data-tip="${label}" class="flex h-6 items-center text-hint">${inner}<span class="sr-only">${label}</span></dt>`;
+        const row = (icon, label, value) => `${term(label, `<i data-icon="${icon}" class="size-4"></i>`)}<dd class="min-w-0 text-body">${value}</dd>`;
         const actionRow = (key, icon, label, action, danger = false) => `
-            <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40 ${danger ? 'text-red hover:bg-red/10' : 'text-subtext0 hover:bg-surface0/50 hover:text-text'} ${ui.cls.focus}">
+            <li><button type="button" data-action="${action}" ${busy ? 'disabled' : ''} class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40 ${danger ? 'text-danger-text hover:bg-danger-faint' : 'text-body hover:bg-tile hover:text-strong'} ${ui.cls.focus}">
                 <i data-icon="${S.busy === key ? 'loader-circle' : icon}" class="size-4 shrink-0 ${S.busy === key ? 'animate-spin' : ''}"></i>
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
@@ -256,10 +256,10 @@
         return `
             <section>
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 px-2 pt-1 text-sm">
-                    ${row('activity', 'Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'))}
+                    ${row('activity', 'Status', state ? live.stateChip(state) : p.active ? ui.status('Active', 'success', { pulse: true }) : ui.status('Inactive'))}
                     ${row('clock', 'Started', p.active && p.startedAt ? ui.timeAgo(p.startedAt) : 'Not running')}
                     ${row('history', 'Last active', ui.timeAgo(p.lastActive))}
-                    ${term(agy ? 'Agent' : 'Account', agent.mark(p, { tip: '' }))}<dd class="min-w-0 text-subtext1">${agy ? 'Antigravity' : acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-overlay1">${ui.esc(acc.dir)}</span>` : ui.esc(p.account)}</dd>
+                    ${term(agy ? 'Agent' : 'Account', agent.mark(p, { tip: '' }))}<dd class="min-w-0 text-body">${agy ? 'Antigravity' : acc ? `<span class="block truncate">${ui.esc(acc.label)}</span><span class="block truncate font-mono text-xs text-hint">${ui.esc(acc.dir)}</span>` : ui.esc(p.account)}</dd>
                 </dl>
             </section>
             <div data-p-live class="flex flex-col gap-6 empty:hidden"></div>
@@ -277,8 +277,8 @@
         paint($('[data-p-bar]'), `
             ${ui.iconButton('folder-tree', { tip: 'Files', action: 'project-toggle-tree' })}
             <div class="flex min-w-0 flex-1 items-center gap-2 px-1">
-                <h1 class="truncate font-display text-2xl text-text">${ui.esc(p.name)}</h1>
-                <span data-tip="${p.active ? 'Active' : 'Inactive'}" class="size-2 shrink-0 rounded-full ${p.active ? 'bg-green' : 'bg-overlay0'}"></span>
+                <h1 class="truncate font-display text-2xl text-strong">${ui.esc(p.name)}</h1>
+                <span data-tip="${p.active ? 'Active' : 'Inactive'}" class="size-2 shrink-0 rounded-full ${p.active ? 'bg-success' : 'bg-faint'}"></span>
             </div>`);
         paint($('[data-p-bar-actions]'), ui.iconButton('info', { tip: 'Session details', action: 'project-toggle-details' }));
         if (S.pop?.isConnected) paint(S.pop.querySelector('[data-p-pop]'), detailsHtml(p));
@@ -290,15 +290,15 @@
     const treeRow = (c) => {
         const pad = `style="padding-left:${(c.path.split('/').length - 1) * 14 + 8}px"`;
         const selected = c.path === S.selected ? 'data-selected' : '';
-        const base = `group flex min-h-8 w-full items-center py-1.5 gap-2 rounded-xl pr-2 text-left text-sm text-subtext0 transition-colors hover:bg-surface0/50 ${ui.cls.focus} data-selected:bg-surface0 data-selected:text-text data-drop:bg-mauve/15 data-drop:text-mauve ${c.ignored ? 'opacity-60' : ''}`;
+        const base = `group flex min-h-8 w-full items-center py-1.5 gap-2 rounded-xl pr-2 text-left text-sm ${c.ignored ? 'text-hint' : 'text-body'} transition-colors hover:bg-tile ${ui.cls.focus} data-selected:bg-control data-selected:text-strong data-drop:bg-lead-soft data-drop:text-lead-text`;
         const [label, tone] = CHANGES[c.change] || [];
-        const name = `<span class="${ui.cls.rowText} ${tone ? `text-${tone}` : ''}">${ui.esc(c.name)}</span>`;
+        const name = `<span class="${ui.cls.rowText} ${tone ? `text-${tone}-text` : ''}">${ui.esc(c.name)}</span>`;
         if (c.type === 'dir') {
             const open = S.expanded.has(c.path);
             return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" data-tree-dir="${ui.esc(c.path)}" tabindex="-1" class="${base}" ${pad}>
-                    <i data-icon="chevron-right" data-chevron class="size-3.5 shrink-0 text-overlay0 transition-transform duration-150 ${open ? 'rotate-90' : ''}"></i>
-                    <i data-icon="folder" data-closed class="size-4 shrink-0 text-overlay1 ${open ? 'hidden' : ''}"></i>
-                    <i data-icon="folder-open" data-open class="size-4 shrink-0 text-overlay1 ${open ? '' : 'hidden'}"></i>
+                    <i data-icon="chevron-right" data-chevron class="size-3.5 shrink-0 text-faint transition-transform duration-150 ${open ? 'rotate-90' : ''}"></i>
+                    <i data-icon="folder" data-closed class="size-4 shrink-0 ${c.ignored ? 'text-faint' : 'text-hint'} ${open ? 'hidden' : ''}"></i>
+                    <i data-icon="folder-open" data-open class="size-4 shrink-0 ${c.ignored ? 'text-faint' : 'text-hint'} ${open ? '' : 'hidden'}"></i>
                     ${name}
                     ${tone ? `<span data-tip="Uncommitted changes" class="ml-auto grid w-3 shrink-0 place-items-center">${ui.dot(tone)}</span>` : ''}
                 </button>`;
@@ -306,10 +306,10 @@
         const [icon, iconTone] = fileIcon(c);
         return `<button type="button" data-action="project-tree" data-path="${ui.esc(c.path)}" tabindex="-1" ${selected} ${c.deleted ? 'aria-disabled="true"' : ''} class="${base} ${c.deleted ? 'cursor-default' : ''}" ${pad}>
                 <span class="size-3.5 shrink-0"></span>
-                <i data-icon="${icon}" class="size-4 shrink-0 ${iconTone} group-data-selected:text-mauve"></i>
+                <i data-icon="${icon}" class="size-4 shrink-0 ${c.ignored ? 'text-faint' : iconTone} group-data-selected:text-lead"></i>
                 ${name}
-                ${c.type === 'symlink' ? `<span class="flex min-w-0 shrink items-center gap-1 text-xs text-overlay0"><i data-icon="arrow-right" class="size-3 shrink-0"></i><span class="truncate font-mono">${ui.esc(c.target)}</span></span>` : ''}
-                ${tone ? `<span data-tip="${label}" class="ml-auto w-3 shrink-0 text-center font-mono text-[11px] font-medium text-${tone}">${c.change}</span>` : ''}
+                ${c.type === 'symlink' ? `<span class="flex min-w-0 shrink items-center gap-1 text-xs text-hint"><i data-icon="arrow-right" class="size-3 shrink-0"></i><span class="truncate font-mono">${ui.esc(c.target)}</span></span>` : ''}
+                ${tone ? `<span data-tip="${label}" class="ml-auto w-3 shrink-0 text-center font-mono text-[11px] font-medium text-${tone}-text">${c.change}</span>` : ''}
             </button>`;
     };
 
@@ -333,7 +333,7 @@
         if (!ul || !S.tree) return;
         const top = ul.scrollTop;
         ul.querySelectorAll(':scope > li').forEach((li) => li.remove());
-        ul.insertAdjacentHTML('afterbegin', S.tree.children.length ? treeRows(S.tree) : `<li class="px-3 py-6 text-center text-sm text-overlay1">No files yet</li>`);
+        ul.insertAdjacentHTML('afterbegin', S.tree.children.length ? treeRows(S.tree) : `<li class="px-3 py-6 text-center text-sm text-hint">No files yet</li>`);
         ui.icons(ul);
         ul.scrollTop = top;
         ensureTabStop();
@@ -504,11 +504,11 @@
         if (!path) return '';
         const parts = path.split('/');
         const name = parts.pop();
-        const pill = 'flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs text-overlay1 transition-colors hover:bg-surface0 hover:text-text';
-        const sep = '<i data-icon="chevron-right" class="size-3 shrink-0 text-overlay0"></i>';
+        const pill = 'flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs text-hint transition-colors hover:bg-control hover:text-strong';
+        const sep = '<i data-icon="chevron-right" class="size-3 shrink-0 text-faint"></i>';
         return `<span data-crumbs-more hidden class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumbs-more" aria-label="Show folders" aria-haspopup="menu" aria-expanded="false" class="${pill} ${ui.cls.focus}"><i data-icon="ellipsis" class="size-3.5"></i></button>${sep}</span>
             ${parts.map((part, i) => `<span data-crumb class="flex shrink-0 items-center gap-1"><button type="button" data-action="project-crumb" data-path="${ui.esc(parts.slice(0, i + 1).join('/'))}" class="${pill} ${ui.cls.focus}">${ui.esc(part)}</button>${sep}</span>`).join('')}
-            <span aria-current="page" class="min-w-0 truncate px-1 text-sm text-text">${ui.esc(name)}</span>`;
+            <span aria-current="page" class="min-w-0 truncate px-1 text-sm text-strong">${ui.esc(name)}</span>`;
     };
 
     const fitCrumbs = () => {
@@ -555,7 +555,7 @@
         const full = ok && (f.kind === 'image' || f.kind === 'pdf' || (f.kind === 'page' && rendered));
         ui.redraw(header, `
             <nav data-p-crumbs aria-label="Path" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">${crumbs(S.selected || '')}</nav>
-            <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-overlay1">${S.loading ? '<i data-icon="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span data-p-meta class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
+            <p class="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-hint">${S.loading ? '<i data-icon="loader-circle" class="size-3.5 animate-spin"></i>' : ''}<span data-p-meta class="hidden sm:inline">${ui.esc(fileMeta(f))}</span></p>
             ${label ? ui.segmented({ name: 'project-mode', value: S[modeKey(f)], options: [{ value: 'rendered', label, icon, compact: true }, { value: 'source', label: 'Source', icon: 'code', compact: true }] }) : ''}
             ${textual && !rendered ? ui.iconButton('wrap-text', { tip: 'Wrap lines', size: 'sm', pressed: wrapLines.on, action: 'project-wrap' }) : ''}
             ${rendered && f.kind === 'markdown' ? `<span data-p-contents hidden>${ui.iconButton('list', { tip: 'Contents', size: 'sm', action: 'project-contents' })}</span>` : ''}
@@ -593,14 +593,14 @@
         const text = content.replace(/\n$/, '');
         const language = hljs.getLanguage(lang) ? lang : 'plaintext';
         const lines = splitLines(hljs.highlight(text, { language }).value);
-        return `<pre data-p-scroller data-scroll data-scroll-cue data-code ${wrapLines.on ? 'data-wrap' : ''} style="--gutter:${String(lines.length).length}ch" class="group/code min-h-0 flex-1 overflow-auto rounded-b-3xl py-4 font-mono text-[13px] leading-6 3xl:text-sm 3xl:leading-7"><code class="hljs language-${language} block w-max min-w-full overflow-visible! bg-transparent! p-0! text-subtext1 group-data-wrap/code:w-auto [counter-reset:line] [&>span]:before:sticky [&>span]:before:left-0 [&>span]:before:bg-mantle [&>span]:before:pr-5 [&>span]:before:pl-4 [&>span]:before:text-right [&>span]:before:text-overlay0 [&>span]:before:select-none [&>span]:before:[counter-increment:line] [&>span]:before:content-[counter(line)] [&>span]:grid [&>span]:grid-cols-[calc(var(--gutter)+2.25rem)_minmax(0,1fr)] [&>span>span]:whitespace-pre [&>span>span]:pr-6 group-data-wrap/code:[&>span>span]:whitespace-pre-wrap group-data-wrap/code:[&>span>span]:wrap-anywhere">${lines.map((l) => `<span><span>${l}</span></span>`).join('')}</code></pre>`;
+        return `<pre data-p-scroller data-scroll data-scroll-cue data-code ${wrapLines.on ? 'data-wrap' : ''} style="--gutter:${String(lines.length).length}ch" class="group/code min-h-0 flex-1 overflow-auto rounded-b-3xl py-4 font-mono text-[13px] leading-6 3xl:text-sm 3xl:leading-7"><code class="hljs language-${language} block w-max min-w-full overflow-visible! bg-transparent! p-0! text-body group-data-wrap/code:w-auto [counter-reset:line] [&>span]:before:sticky [&>span]:before:left-0 [&>span]:before:bg-panel [&>span]:before:pr-5 [&>span]:before:pl-4 [&>span]:before:text-right [&>span]:before:text-hint [&>span]:before:select-none [&>span]:before:[counter-increment:line] [&>span]:before:content-[counter(line)] [&>span]:grid [&>span]:grid-cols-[calc(var(--gutter)+2.25rem)_minmax(0,1fr)] [&>span>span]:whitespace-pre [&>span>span]:pr-6 group-data-wrap/code:[&>span>span]:whitespace-pre-wrap group-data-wrap/code:[&>span>span]:wrap-anywhere">${lines.map((l) => `<span><span>${l}</span></span>`).join('')}</code></pre>`;
     };
 
     const notice = ({ icon, tone, title, detail, action = '' }) => `
         <div class="flex flex-1 items-center justify-center p-6">
-            <section class="flex w-full max-w-md flex-col items-center gap-3 rounded-3xl bg-base px-6 py-10 text-center">
-                <span class="flex size-14 items-center justify-center rounded-full bg-surface0 ${tone}"><i data-icon="${icon}" class="size-6"></i></span>
-                <h2 class="font-display text-[16px] font-medium text-text">${title}</h2>
+            <section class="flex w-full max-w-md flex-col items-center gap-3 rounded-3xl bg-well px-6 py-10 text-center">
+                <span class="flex size-14 items-center justify-center rounded-full bg-control ${tone}"><i data-icon="${icon}" class="size-6"></i></span>
+                <h2 class="font-display text-[16px] font-medium text-strong">${title}</h2>
                 ${detail}
                 ${action}
             </section>
@@ -611,9 +611,9 @@
         const [icon] = node ? fileIcon(node) : ['file-box'];
         return scroller(notice({
             icon,
-            tone: 'text-overlay1',
+            tone: 'text-hint',
             title,
-            detail: `<p class="text-sm text-overlay1"><span class="font-mono text-subtext1">${ui.esc(f.path.split('/').pop())}</span> · ${fmtSize(f.size || 0)}</p>`,
+            detail: `<p class="text-sm text-hint"><span class="font-mono text-body">${ui.esc(f.path.split('/').pop())}</span> · ${fmtSize(f.size || 0)}</p>`,
         }));
     };
 
@@ -621,15 +621,15 @@
         icon: 'link-2',
         tone: 'text-teal',
         title: `${ui.esc(f.path.split('/').pop())} is a symlink`,
-        detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-surface0 px-4 py-1.5 font-mono text-sm text-subtext1"><i data-icon="arrow-right" class="size-4 shrink-0 text-overlay1"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
+        detail: `<p class="flex max-w-full items-center gap-2 rounded-full bg-control px-4 py-1.5 font-mono text-sm text-body"><i data-icon="arrow-right" class="size-4 shrink-0 text-hint"></i><span class="truncate">${ui.esc(f.target)}</span></p>`,
         action: node
             ? ui.button(node.type === 'dir' ? `Reveal ${resolved}/` : `Open ${resolved}`, { icon: node.type === 'dir' ? 'folder-open' : 'file-text', variant: 'primary', action: 'project-open-target', attrs: `data-path="${ui.esc(resolved)}"` })
-            : pending ? ui.spinner('size-5 text-overlay1') : '<p class="text-sm text-overlay1">The target is outside the project or missing.</p>',
+            : pending ? ui.spinner('size-5 text-hint') : '<p class="text-sm text-hint">The target is outside the project or missing.</p>',
     });
 
-    const pageFrame = (f) => `<iframe src="${ui.esc(f.url)}&theme=${ui.theme.light() ? 'light' : 'dark'}" title="${ui.esc(f.path)}" class="min-h-0 w-full flex-1 in-data-dropping:pointer-events-none"></iframe>`;
+    const pageFrame = (f) => `<iframe src="${ui.esc(f.url)}&theme=${ui.theme.name()}" title="${ui.esc(f.path)}" class="min-h-0 w-full flex-1 in-data-dropping:pointer-events-none"></iframe>`;
 
-    const pageHtml = (f) => `<section data-p-page data-path="${ui.esc(f.path)}" class="group/page flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-3xl data-full:fixed data-full:inset-0 data-full:z-50 data-full:rounded-none data-full:bg-crust">
+    const pageHtml = (f) => `<section data-p-page data-path="${ui.esc(f.path)}" class="group/page flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-3xl data-full:fixed data-full:inset-0 data-full:z-50 data-full:rounded-none data-full:bg-ground">
         <div class="relative hidden h-16 shrink-0 group-data-full/page:block">${viewer.bar(f.path, '', 'project-image-close')}</div>
         ${pageFrame(f)}
     </section>`;
@@ -670,7 +670,7 @@
         const indent = (h) => (depth(h) - minDepth) * 12 + 12;
         nav.innerHTML = `
             <ul data-scroll class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-3 pb-3">${S.headings.map((h, i) => `
-                <li><button type="button" data-action="project-outline" data-index="${i}" style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-overlay1 transition-colors hover:bg-surface0/50 hover:text-text data-active:bg-surface0 data-active:text-text data-active:hover:bg-surface0 ${ui.cls.focus}"><span data-tip="${ui.esc(h.textContent)}" data-tip-truncate class="${ui.cls.rowText}">${ui.esc(h.textContent)}</span></button></li>`).join('')}
+                <li><button type="button" data-action="project-outline" data-index="${i}" style="padding-left:${indent(h)}px" class="flex min-h-8 w-full items-center rounded-xl py-1.5 pr-3 text-left text-sm text-hint transition-colors hover:bg-tile hover:text-strong data-active:bg-control data-active:text-strong data-active:hover:bg-control ${ui.cls.focus}"><span data-tip="${ui.esc(h.textContent)}" data-tip-truncate class="${ui.cls.rowText}">${ui.esc(h.textContent)}</span></button></li>`).join('')}
             </ul>`;
         const ctx = document.createElement('canvas').getContext('2d');
         ctx.font = '14px Inter';
@@ -768,7 +768,7 @@
                 fitFull();
             });
         } else if (f.kind === 'pdf') {
-            content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-base">${readerBody('py-3')}</div>`;
+            content.innerHTML = `<div class="relative min-h-0 flex-1 overflow-hidden rounded-b-3xl bg-well">${readerBody('py-3')}</div>`;
             if (!reader.full) reader.open(S.el, f.url, f.path);
         } else if (f.kind === 'page' && showsRendered(f)) {
             content.innerHTML = pageHtml(f);
@@ -791,7 +791,7 @@
             const t = tableOf(f);
             content.innerHTML = t.cols ? `<div data-p-scroller data-csv-body data-scroll="lane" data-scroll-cue class="min-h-0 flex-1 overflow-auto px-2 pb-2">
                 <table class="min-w-full border-separate border-spacing-0 font-mono text-xs">
-                    <thead class="sticky top-0 z-10 bg-mantle"><tr>${Array.from({ length: t.cols }, (_, c) => csv.cell(t.head[c], 'th', t.num[c])).join('')}</tr></thead>
+                    <thead class="sticky top-0 z-10 bg-panel"><tr>${Array.from({ length: t.cols }, (_, c) => csv.cell(t.head[c], 'th', t.num[c])).join('')}</tr></thead>
                     <tbody></tbody>
                 </table>
                 <div data-csv-end class="h-px"></div>
@@ -829,7 +829,7 @@
         ui.cursor.resolveAt();
     };
 
-    const openFailed = (message) => scroller(notice({ icon: 'file-x-2', tone: 'text-red', title: 'Could not open this file', detail: `<p class="text-sm text-overlay1">${ui.esc(message)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
+    const openFailed = (message) => scroller(notice({ icon: 'file-x-2', tone: 'text-danger', title: 'Could not open this file', detail: `<p class="text-sm text-hint">${ui.esc(message)}</p>`, action: ui.button('Try again', { icon: 'rotate-cw', size: 'sm', action: 'project-reload-file' }) }));
 
     const resolvePath = (base, rel) => {
         const out = base ? base.split('/') : [];
@@ -870,18 +870,18 @@
 
     const PR_STATES = {
         DRAFT: ['git-pull-request-draft', 'Draft', 'neutral'],
-        OPEN: ['git-pull-request', 'Ready', 'green'],
-        MERGED: ['git-merge', 'Merged', 'lavender'],
-        CLOSED: ['git-pull-request-closed', 'Closed', 'red'],
+        OPEN: ['git-pull-request', 'Ready', 'success'],
+        MERGED: ['git-merge', 'Merged', 'purple'],
+        CLOSED: ['git-pull-request-closed', 'Closed', 'danger'],
     };
 
     const checksBadge = ({ total, failed, pending }) => {
         if (!total) return '';
         const [icon, tone, tip] = failed
-            ? ['circle-x', 'text-red', `${failed} of ${total} checks failing`]
+            ? ['circle-x', 'text-danger', `${failed} of ${total} checks failing`]
             : pending
-                ? ['circle-dashed', 'text-yellow', `${pending} of ${total} checks pending`]
-                : ['circle-check', 'text-green', `All ${total} checks passed`];
+                ? ['circle-dashed', 'text-pending', `${pending} of ${total} checks pending`]
+                : ['circle-check', 'text-success', `All ${total} checks passed`];
         return `<span data-tip="${tip}" class="flex shrink-0"><i data-icon="${icon}" class="size-4 ${tone}"></i></span>`;
     };
 
@@ -896,11 +896,11 @@
         const pr = g.pr;
         const [icon, label, tone] = pr ? PR_STATES[pr.draft && pr.state === 'OPEN' ? 'DRAFT' : pr.state] || PR_STATES.OPEN : [];
         host.innerHTML = `
-            <p ${g.detached ? 'data-tip="Detached HEAD"' : ''} class="flex h-8 items-center gap-2 px-3"><i data-icon="${g.detached ? 'git-commit-horizontal' : 'git-branch'}" class="size-4 shrink-0 text-overlay1"></i><span ${g.detached ? '' : `data-tip="${ui.esc(g.branch)}" data-tip-truncate`} class="${ui.cls.rowText} font-mono text-xs text-subtext1">${ui.esc(g.branch)}</span></p>
-            ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
-                <i data-icon="${icon}" class="size-4 shrink-0 text-overlay1"></i>
-                <span class="shrink-0 font-mono text-xs text-text">#${pr.number}</span>
-                <span data-tip="${ui.esc(pr.title)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(pr.title)}</span>
+            <p ${g.detached ? 'data-tip="Detached HEAD"' : ''} class="flex h-8 items-center gap-2 px-3"><i data-icon="${g.detached ? 'git-commit-horizontal' : 'git-branch'}" class="size-4 shrink-0 text-hint"></i><span ${g.detached ? '' : `data-tip="${ui.esc(g.branch)}" data-tip-truncate`} class="${ui.cls.rowText} font-mono text-xs text-body">${ui.esc(g.branch)}</span></p>
+            ${pr ? `<a href="${ui.esc(pr.url)}" target="_blank" rel="noopener noreferrer" class="flex min-h-8 items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-colors hover:bg-tile ${ui.cls.focus}">
+                <i data-icon="${icon}" class="size-4 shrink-0 text-hint"></i>
+                <span class="shrink-0 font-mono text-xs text-strong">#${pr.number}</span>
+                <span data-tip="${ui.esc(pr.title)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} text-body">${ui.esc(pr.title)}</span>
                 ${ui.chip(label, { tone })}
                 ${checksBadge(pr.checks)}
             </a>` : ''}`;
@@ -1018,8 +1018,8 @@
         const p = project();
         const mobile = S.tier === 'mobile';
         const treeCls = mobile
-            ? 'fixed inset-y-3 left-3 z-40 flex w-[min(21rem,calc(100vw-3rem))] flex-col rounded-3xl bg-mantle transition-transform duration-200'
-            : 'mr-4 flex flex-col rounded-3xl bg-mantle';
+            ? 'fixed inset-y-3 left-3 z-40 flex w-[min(21rem,calc(100vw-3rem))] flex-col rounded-3xl bg-panel transition-transform duration-200'
+            : 'mr-4 flex flex-col rounded-3xl bg-panel';
         const rail = (side, cls, inner = '') => `<nav data-p-rail="${side}" aria-label="${side === 'left' ? 'Files' : 'Session'}" class="${cls} flex w-10 shrink-0 flex-col items-center gap-1 pt-2 md:pt-3">${inner}</nav>`;
         return `
             <section data-project class="relative flex h-full flex-col gap-3">
@@ -1031,12 +1031,12 @@
                 </header>` : ''}
                 <div class="flex min-h-0 flex-1">
                     ${mobile
-                        ? '<button type="button" data-p-scrim data-action="project-drawer-close" aria-label="Close files" hidden class="fixed inset-0 z-30 bg-crust/70 backdrop-blur-sm [animation:fade-in_.15s_ease-out]"></button>'
+                        ? '<button type="button" data-p-scrim data-action="project-drawer-close" aria-label="Close files" hidden class="fixed inset-0 z-30 bg-scrim backdrop-blur-sm [animation:fade-in_.15s_ease-out]"></button>'
                         : rail('left', '-mr-10', ui.iconButton('panel-left-open', { tip: 'Show files', action: 'project-toggle-tree' }))}
                     <aside data-p-tree aria-label="Files" class="${treeCls}" ${mobile ? 'inert style="transform:translateX(calc(-100% - 1.5rem))"' : ''}>
                         <header class="flex h-14 shrink-0 items-center gap-0.5 pr-2 md:h-16 ${mobile ? 'pl-5' : 'pl-2'}">
                             ${mobile ? '' : panelBtn('panel-left-close', 'Hide files', 'project-toggle-tree')}
-                            <h2 data-p-title data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-text">${ui.esc(p.name)}</h2>
+                            <h2 data-p-title data-tip="${ui.esc(p.dir)}" class="min-w-0 flex-1 truncate px-1 font-display text-[16px] font-medium text-strong">${ui.esc(p.name)}</h2>
                             ${mobile ? panelBtn('x', 'Close', 'project-drawer-close') : ''}
                         </header>
                         <div class="flex shrink-0 flex-wrap items-center justify-center gap-1 pb-3 ${mobile ? 'px-5' : 'px-2'}">
@@ -1045,13 +1045,13 @@
                         <section data-p-git aria-label="Git" class="flex shrink-0 flex-col gap-0.5 px-2 pb-2 empty:hidden"></section>
                         <ul role="tree" data-p-tree-list data-scroll="lane" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3"></ul>
                     </aside>
-                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-mantle data-rail-left:ml-14">${centerHtml()}</section>
+                    <section data-p-center class="flex min-w-0 flex-1 flex-col rounded-3xl bg-panel data-rail-left:ml-14">${centerHtml()}</section>
                     ${mobile ? '' : `
-                    ${rail('right', 'ml-4', `<button type="button" data-p-rail-agent data-action="project-toggle-details" aria-label="Session details" data-tip="Session details" aria-haspopup="dialog" aria-expanded="false" class="grid size-10 place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface0 hover:text-text aria-expanded:bg-surface0 aria-expanded:text-text ${ui.cls.focus}"></button><div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div><div class="mt-auto pb-2 md:pb-3">${ui.iconButton('command', { tip: 'Keyboard shortcuts', action: 'app-shortcuts' })}</div>`)}`}
+                    ${rail('right', 'ml-4', `<button type="button" data-p-rail-agent data-action="project-toggle-details" aria-label="Session details" data-tip="Session details" aria-haspopup="dialog" aria-expanded="false" class="grid size-10 place-items-center rounded-full text-hint transition-colors hover:bg-control hover:text-strong aria-expanded:bg-control aria-expanded:text-strong ${ui.cls.focus}"></button><div data-p-pane-switch="rail" class="my-1 empty:hidden"></div><div data-p-rail-actions class="flex flex-col items-center gap-1"></div><div data-p-rail-limits class="mt-1 flex flex-col items-center gap-1 empty:hidden"></div><div class="mt-auto pb-2 md:pb-3">${ui.iconButton('command', { tip: 'Keyboard shortcuts', action: 'app-shortcuts' })}</div>`)}`}
                 </div>
                 <input type="file" multiple hidden data-p-file-input>
-                <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-mauve/10 pb-10 [animation:fade-in_.12s_ease-out]">
-                    <p class="flex items-center gap-3 rounded-full bg-mauve py-3 pl-5 pr-6 text-sm font-medium text-crust in-[.light]:bg-[color-mix(in_oklab,var(--ctp-mauve)_75%,var(--ctp-crust))]"><i data-icon="cloud-upload" class="size-5"></i><span>Drop to upload into <span data-p-drop-target class="font-mono"></span></span></p>
+                <div data-p-drop aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 hidden items-end justify-center rounded-3xl bg-lead-faint pb-10 [animation:fade-in_.12s_ease-out]">
+                    <p class="flex items-center gap-3 rounded-full bg-lead-fill py-3 pl-5 pr-6 text-sm font-medium text-lead-on-fill"><i data-icon="cloud-upload" class="size-5"></i><span>Drop to upload into <span data-p-drop-target class="font-mono"></span></span></p>
                 </div>
             </section>`;
     };
@@ -1064,7 +1064,7 @@
         if (pageFull()) viewer.current.close();
         const p = project();
         if (!p) {
-            S.el.innerHTML = `<section class="h-full rounded-3xl bg-mantle">${ui.empty({
+            S.el.innerHTML = `<section class="h-full rounded-3xl bg-panel">${ui.empty({
                 icon: 'folder-x',
                 title: `No project named ${projects.name(S.id)}`,
                 hint: 'The folder may have been moved, or the link is out of date.',
@@ -1301,7 +1301,7 @@
         const name = files.length === 1 ? files[0].name : `${files.length} files`;
         const bytes = files.reduce((n, f) => n + f.size, 0);
         const card = document.createElement('div');
-        card.className = 'pointer-events-auto w-full rounded-2xl bg-mantle p-3 ring-1 ring-surface0 [animation:toast-in_.18s_ease-out]';
+        card.className = 'pointer-events-auto w-full rounded-2xl bg-panel p-3 ring-1 ring-line [animation:toast-in_.18s_ease-out]';
         ui.toasts.job(card);
         let t0 = 0;
         let mark = null;
@@ -1456,11 +1456,11 @@
                 list.innerHTML = `<li class="h-full">${ui.empty({ icon: typed ? 'search-x' : 'file-search', title: typed ? 'No matches' : 'Type a name' })}</li>`;
             } else {
                 list.innerHTML = hits.map((n, i) => {
-                    const [icon, tone] = n.type === 'dir' ? ['folder', 'text-overlay1'] : fileIcon(n);
+                    const [icon, tone] = n.type === 'dir' ? ['folder', 'text-hint'] : fileIcon(n);
                     const dir = dirname(n.path);
-                    return `<li role="option" aria-selected="${i === active}" data-index="${i}" class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}">
+                    return `<li role="option" aria-selected="${i === active}" data-index="${i}" class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-control text-strong' : 'text-body'}">
                         <i data-icon="${icon}" class="size-4 shrink-0 ${tone}"></i>
-                        <span class="min-w-0 flex-1"><span class="block truncate">${ui.esc(n.name)}</span>${dir ? `<span class="block truncate font-mono text-xs text-overlay1">${ui.esc(dir)}</span>` : ''}</span>
+                        <span class="min-w-0 flex-1"><span class="block truncate">${ui.esc(n.name)}</span>${dir ? `<span class="block truncate font-mono text-xs text-hint">${ui.esc(dir)}</span>` : ''}</span>
                     </li>`;
                 }).join('');
             }
@@ -1514,7 +1514,7 @@
         if (S?.id !== id) return;
         const presets = store.state.presets;
         const order = [];
-        const code = (t) => `<span class="font-mono text-text">${ui.esc(t)}</span>`;
+        const code = (t) => `<span class="font-mono text-strong">${ui.esc(t)}</span>`;
         const presetRow = (x) => ui.checkbox({ name: `preset:${x.name}`, label: x.name, hint: fmt.holds(x), numbered: true, mono: true, attrs: `data-preset="${ui.esc(x.name)}"` });
         const exclude = !status.git
             ? ['folder-x', 'Not a git repository, so there is no exclude file']
@@ -1528,9 +1528,9 @@
                 <section class="flex flex-col gap-2">
                     <h3 class="${ui.cls.label} px-1">In the folder</h3>
                     ${existing.length
-                        ? `<ul class="${ui.cls.well} flex flex-col gap-1 px-4 py-3 font-mono text-xs text-subtext1">${existing.map((e) => `<li class="flex min-w-0 items-center gap-1.5 wrap-anywhere">${ui.esc(e.path)}${e.target ? `<i data-icon="arrow-right" class="size-3 shrink-0 text-overlay0"></i><span class="text-overlay1">${ui.esc(e.target)}</span>` : ''}</li>`).join('')}</ul>`
-                        : `<p class="px-1 text-sm text-overlay1">None of the paths presets write exist yet.</p>`}
-                    <p class="flex items-center gap-2 px-1 text-sm text-subtext0"><i data-icon="${exclude[0]}" class="size-4 shrink-0 text-overlay1"></i><span class="min-w-0">${exclude[1]}</span></p>
+                        ? `<ul class="${ui.cls.well} flex flex-col gap-1 px-4 py-3 font-mono text-xs text-body">${existing.map((e) => `<li class="flex min-w-0 items-center gap-1.5 wrap-anywhere">${ui.esc(e.path)}${e.target ? `<i data-icon="arrow-right" class="size-3 shrink-0 text-faint"></i><span class="text-hint">${ui.esc(e.target)}</span>` : ''}</li>`).join('')}</ul>`
+                        : `<p class="px-1 text-sm text-hint">None of the paths presets write exist yet.</p>`}
+                    <p class="flex items-center gap-2 px-1 text-sm text-body"><i data-icon="${exclude[0]}" class="size-4 shrink-0 text-hint"></i><span class="min-w-0">${exclude[1]}</span></p>
                     ${existing.length ? ui.choices({ name: 'apply-existing', value: 'discard', columns: 2, options: [
                         { value: 'discard', label: 'Discard', icon: 'trash-2', hint: 'Delete them' },
                         { value: 'preserve', label: 'Preserve', icon: 'archive', hint: 'Zip them into .agents/old-ai-files-<time>.zip' },
@@ -1583,7 +1583,7 @@
 
     const clean = async () => {
         const p = project();
-        const code = (t) => `<span class="font-mono text-text">${t}</span>`;
+        const code = (t) => `<span class="font-mono text-strong">${t}</span>`;
         const yes = await ui.confirm({
             title: `Clean ${p.name}?`,
             icon: 'brush-cleaning',

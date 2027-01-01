@@ -1,10 +1,10 @@
 views.dashboard = (() => {
     const STATES = {
-        approval: ['Needs approval', 'yellow'],
-        question: ['Has a question', 'yellow'],
-        failed: ['Failed', 'red'],
-        reply: ['New reply', 'blue'],
-        working: ['Working', 'green'],
+        approval: ['Needs approval', 'pending'],
+        question: ['Has a question', 'pending'],
+        failed: ['Failed', 'danger'],
+        reply: ['New reply', 'info'],
+        working: ['Working', 'success'],
         starting: ['Starting', 'neutral'],
         idle: ['Idle', 'neutral'],
         scheduled: ['Scheduled', 'neutral'],
@@ -33,7 +33,7 @@ views.dashboard = (() => {
     const part = (name) => root.querySelector(`[data-dash="${name}"]`);
 
     const link = (p, cls = '') => `<a href="${ui.esc(projects.link(p.id))}" data-tip="${ui.esc(p.name)}" data-tip-truncate class="rounded-lg ${ui.cls.focus} ${cls}">${ui.esc(p.name)}</a>`;
-    const path = (p, cls = '') => `<span data-tip="${ui.esc(pathOf(p))}" data-tip-truncate class="truncate font-mono text-xs text-overlay1 ${cls}">${ui.esc(pathOf(p))}</span>`;
+    const path = (p, cls = '') => `<span data-tip="${ui.esc(pathOf(p))}" data-tip-truncate class="truncate font-mono text-xs text-hint ${cls}">${ui.esc(pathOf(p))}</span>`;
 
     const timeOf = (p, kind) => {
         if (kind === 'scheduled') return p.run.nextAt ? fmt.when(p.run.nextAt) : 'Now';
@@ -52,20 +52,20 @@ views.dashboard = (() => {
             views.compact.enabled(p) && [views.compact.icon, 'Auto-compaction is on'],
         ].filter(Boolean).map(([icon, tip]) => `<span role="img" aria-label="${tip}" data-tip="${tip}"><i data-icon="${icon}" class="size-4"></i></span>`).join('');
         const cadence = kind === 'scheduled' ? `data-tip="${ui.esc(views.schedule.cadence(p.run))}"` : '';
-        return `<tr data-action="dash-open" data-id="${ui.esc(p.id)}" class="cursor-pointer transition-colors hover:bg-surface0/50 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+        return `<tr data-action="dash-open" data-id="${ui.esc(p.id)}" class="cursor-pointer transition-colors hover:bg-tile [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
             <td class="py-1.5 pr-3 pl-3"><span class="flex items-center gap-3">
-                ${agent.mark(p, { cls: 'text-overlay1' })}
+                ${agent.mark(p, { cls: 'text-hint' })}
                 <span class="flex min-w-0 flex-col">
-                    ${link(p, 'font-medium whitespace-nowrap text-text group-data-narrow/t:whitespace-normal group-data-narrow/t:wrap-anywhere')}
+                    ${link(p, 'font-medium whitespace-nowrap text-strong group-data-narrow/t:whitespace-normal group-data-narrow/t:wrap-anywhere')}
                     ${shared(p) ? path(p, 'hidden group-data-pathless/t:block group-data-narrow/t:whitespace-normal group-data-narrow/t:wrap-anywhere') : ''}
                 </span>
             </span></td>
             ${cell(ui.status(label, tone), 'group-data-narrow/t:px-1')}
-            ${cell(`<span class="flex items-center gap-3 text-overlay1">${uses}</span>`, 'group-data-iconless/t:hidden')}
-            ${cell(p.branch ? `<span class="flex items-center gap-1.5 text-xs text-overlay1"><i data-icon="git-branch" class="size-3.5 shrink-0"></i><span data-tip="${ui.esc(p.branch)}" data-tip-truncate class="max-w-56 truncate font-mono">${ui.esc(p.branch)}</span></span>` : '', 'group-data-branchless/t:hidden')}
+            ${cell(`<span class="flex items-center gap-3 text-hint">${uses}</span>`, 'group-data-iconless/t:hidden')}
+            ${cell(p.branch ? `<span class="flex items-center gap-1.5 text-xs text-hint"><i data-icon="git-branch" class="size-3.5 shrink-0"></i><span data-tip="${ui.esc(p.branch)}" data-tip-truncate class="max-w-56 truncate font-mono">${ui.esc(p.branch)}</span></span>` : '', 'group-data-branchless/t:hidden')}
             ${cell(path(p, 'block max-w-72'), 'group-data-pathless/t:hidden')}
-            ${cell(`<span ${cadence}>${ui.esc(timeOf(p, kind))}</span>`, 'text-xs text-overlay1 tabular-nums group-data-timeless/t:hidden')}
-            <td class="w-px py-1.5 pr-2 pl-3 group-data-narrow/t:pl-2"><span class="flex justify-end [&_svg]:text-red">${ui.button(busy ? 'Stopping' : 'Stop', { icon: busy ? 'loader-circle' : 'square', spin: busy, disabled: busy, size: 'sm', collapse: true, action: 'dash-stop', attrs: `data-id="${ui.esc(p.id)}" data-name="stop-${ui.esc(p.id)}" aria-label="Stop ${ui.esc(p.name)} in ${ui.esc(pathOf(p))}"` })}</span></td>
+            ${cell(`<span ${cadence}>${ui.esc(timeOf(p, kind))}</span>`, 'text-xs text-hint tabular-nums group-data-timeless/t:hidden')}
+            <td class="w-px py-1.5 pr-2 pl-3 group-data-narrow/t:pl-2"><span class="flex justify-end [&_svg]:text-danger-text">${ui.button(busy ? 'Stopping' : 'Stop', { icon: busy ? 'loader-circle' : 'square', spin: busy, disabled: busy, size: 'sm', collapse: true, action: 'dash-stop', attrs: `data-id="${ui.esc(p.id)}" data-name="stop-${ui.esc(p.id)}" aria-label="Stop ${ui.esc(p.name)} in ${ui.esc(pathOf(p))}"` })}</span></td>
         </tr>`;
     };
 
@@ -88,10 +88,10 @@ views.dashboard = (() => {
 
     const offRow = (p) => `<li data-action="dash-open" data-id="${ui.esc(p.id)}" class="flex min-h-10 cursor-pointer items-center gap-3 py-1 pr-1 pl-3 ${ui.cls.row}">
         <span class="flex min-w-0 flex-1 flex-col">
-            ${link(p, `block ${ui.cls.rowText} text-sm text-subtext0 max-sm:whitespace-normal max-sm:wrap-anywhere`)}
+            ${link(p, `block ${ui.cls.rowText} text-sm text-body max-sm:whitespace-normal max-sm:wrap-anywhere`)}
             ${shared(p) ? path(p, 'sm:hidden') : ''}
         </span>
-        ${p.run?.state === 'exited' ? ui.status('Exited', 'red') : ''}
+        ${p.run?.state === 'exited' ? ui.status('Exited', 'danger') : ''}
         ${path(p, 'max-w-1/2 max-sm:hidden')}
         ${ui.iconButton('plus', { tip: `New session in ${p.name}`, size: 'sm', action: 'dash-new', attrs: `data-id="${ui.esc(p.id)}"` })}
     </li>`;
@@ -113,7 +113,7 @@ views.dashboard = (() => {
         const active = found.filter((p) => p.active).sort((a, b) => ORDER.indexOf(kindOf(a)) - ORDER.indexOf(kindOf(b)) || (b.lastActive ?? 0) - (a.lastActive ?? 0));
         const off = found.filter((p) => !p.active).sort(byName);
         const none = !data.projects.length;
-        part('problems').innerHTML = data.roots.filter((r) => r.error).map((r) => ui.banner({ tone: 'peach', icon: 'triangle-alert', body: `<span class="font-mono text-text">${ui.esc(r.path)}</span> is unavailable: ${ui.esc(r.error)}`, actions: ui.button('Open Settings', { size: 'sm', action: 'dash-settings' }) })).join('');
+        part('problems').innerHTML = data.roots.filter((r) => r.error).map((r) => ui.banner({ tone: 'warning', icon: 'triangle-alert', body: `<span class="font-mono text-strong">${ui.esc(r.path)}</span> is unavailable: ${ui.esc(r.error)}`, actions: ui.button('Open Settings', { size: 'sm', action: 'dash-settings' }) })).join('');
         ui.redraw(part('active'), none ? emptyHtml() : active.length ? table(active) : ui.empty({ icon: 'moon', title: query ? 'No active session matches' : 'No active sessions', fill: false }));
         part('off').hidden = !off.length;
         ui.redraw(part('off-list'), off.map(offRow).join(''));
@@ -192,9 +192,9 @@ views.dashboard = (() => {
                 </header>
                 <div class="min-h-0 flex-1"><div data-scroll="lane" class="-mr-3 flex h-full flex-col gap-4 overflow-y-auto sm:-mr-3.5">
                     <div data-dash="problems" class="flex shrink-0 flex-col gap-2 empty:hidden"></div>
-                    <section aria-label="Active sessions" class="shrink-0 rounded-3xl bg-mantle p-2"><div data-dash="active" class="overflow-x-clip"><ul class="opacity-0 [animation:fade-in_.2s_ease-out_.2s_forwards]">${waiting}</ul></div></section>
-                    <section data-dash="off" hidden aria-labelledby="dash-off" class="shrink-0 rounded-3xl bg-mantle p-2">
-                        <h2 id="dash-off" class="px-3 pt-2 pb-1 font-display text-[16px] font-medium text-text">Not running</h2>
+                    <section aria-label="Active sessions" class="shrink-0 rounded-3xl bg-panel p-2"><div data-dash="active" class="overflow-x-clip"><ul class="opacity-0 [animation:fade-in_.2s_ease-out_.2s_forwards]">${waiting}</ul></div></section>
+                    <section data-dash="off" hidden aria-labelledby="dash-off" class="shrink-0 rounded-3xl bg-panel p-2">
+                        <h2 id="dash-off" class="px-3 pt-2 pb-1 font-display text-[16px] font-medium text-strong">Not running</h2>
                         <ul data-dash="off-list" class="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"></ul>
                     </section>
                 </div></div>

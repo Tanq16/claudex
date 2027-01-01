@@ -213,8 +213,8 @@ const app = {
         const navLinks = document.getElementById('nav-links');
         ui.redraw(navLinks, links.map((l) => {
             const on = app.current === l.name;
-            return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
-                <i data-icon="${l.icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span></a>`;
+            return `<a href="${l.hash}" draggable="false" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:px-3 ${ui.cls.focus} ${on ? 'bg-control text-strong' : 'text-hint hover:text-strong'}" ${on ? 'aria-current="page"' : `data-tip="${l.label}" data-tip-collapse data-tip-side="bottom"`}>
+                <i data-icon="${l.icon}" class="size-4 ${on ? 'text-lead' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${l.label}</span></a>`;
         }).join(''));
         app.renderSessions();
         ui.cursor.resolveAt();
@@ -232,7 +232,7 @@ const app = {
         app.stripKey = recent.map((p) => p.id).join('\n');
         ui.redraw(document.getElementById('nav-sessions'), recent.map((p, rank) => ({ p, rank, label: projects.label(p, recent) })).sort((a, b) => a.label.localeCompare(b.label)).map(({ p, rank, label }) => {
             const on = p.id === here;
-            return `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1"></span><a href="${ui.esc(projects.link(p.id))}" draggable="false" data-rank="${rank}" data-tip="${ui.esc(label)}" data-tip-truncate class="max-w-48 shrink-0 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(label)}</a>`;
+            return `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-line"></span><a href="${ui.esc(projects.link(p.id))}" draggable="false" data-rank="${rank}" data-tip="${ui.esc(label)}" data-tip-truncate class="max-w-48 shrink-0 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${on ? 'text-strong' : 'text-hint hover:text-strong'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(label)}</a>`;
         }).join(''));
         app.fitSessions();
     },
@@ -279,15 +279,15 @@ ui.on('column-toggle', () => column.toggle());
 const viewer = {
     current: null,
 
-    divider: '<span class="mx-1 h-5 w-px bg-surface1"></span>',
+    divider: '<span class="mx-1 h-5 w-px bg-line"></span>',
 
     bar: (title, tools = '', close = 'viewer-close') => `<div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 p-3 *:pointer-events-auto">
-        <span class="flex h-10 min-w-0 items-center rounded-full bg-surface0 px-4 max-sm:hidden"><span data-tip="${ui.esc(title)}" data-tip-truncate class="truncate text-sm text-text">${ui.esc(title)}</span></span>
-        ${tools ? `<span class="ml-auto flex h-10 shrink-0 items-center gap-0.5 rounded-full bg-surface0 p-1">${tools}</span>` : '<span class="ml-auto"></span>'}
+        <span class="flex h-10 min-w-0 items-center rounded-full bg-control px-4 max-sm:hidden"><span data-tip="${ui.esc(title)}" data-tip-truncate class="truncate text-sm text-strong">${ui.esc(title)}</span></span>
+        ${tools ? `<span class="ml-auto flex h-10 shrink-0 items-center gap-0.5 rounded-full bg-control p-1">${tools}</span>` : '<span class="ml-auto"></span>'}
         ${ui.iconButton('x', { tip: 'Close', variant: 'secondary', action: close })}
     </div>`,
 
-    open(html, { ground = 'bg-base', cls = '', onClose } = {}) {
+    open(html, { ground = 'bg-well', cls = '', onClose } = {}) {
         viewer.current?.close();
         const el = document.createElement('section');
         el.className = `fixed inset-0 z-50 ${ground} ${cls}`;
@@ -320,7 +320,7 @@ const viewer = {
         return viewer.enter(el, () => { delete el.dataset.full; }, onClose);
     },
 
-    image(src, title, close, ground = 'dark bg-crust') {
+    image(src, title, close, ground = 'dark bg-ground') {
         return viewer.open(`<img src="${ui.esc(src)}" alt="${ui.esc(title)}" class="max-h-full max-w-full object-contain">${viewer.bar(title, '', close)}`, { ground, cls: 'flex items-center justify-center' });
     },
 };
@@ -330,15 +330,15 @@ const PDFJS = '/static/js/pdfjs';
 const readerTools = (full) => {
     const tool = (icon, tip, action) => ui.iconButton(icon, { tip, size: 'sm', variant: full ? 'inset' : 'ghost', action });
     const divider = full ? viewer.divider : '';
-    return `<input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" class="h-8 w-12 rounded-full ${full ? 'bg-surface1' : 'bg-surface0'} text-center text-sm text-text tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-mauve/40 pointer-coarse:text-[16px]">
-        <span data-reader-count class="px-1.5 text-xs whitespace-nowrap tabular-nums text-overlay1">/ 0</span>${divider}
+    return `<input name="reader-page" data-reader-page inputmode="numeric" autocomplete="off" aria-label="Page number" class="h-8 w-12 rounded-full ${full ? 'bg-raised' : 'bg-control'} text-center text-sm text-strong tabular-nums outline-none transition-shadow focus:ring-2 focus:ring-focus pointer-coarse:text-[16px]">
+        <span data-reader-count class="px-1.5 text-xs whitespace-nowrap tabular-nums text-hint">/ 0</span>${divider}
         <span class="flex items-center gap-0.5 ${full ? '' : 'max-sm:hidden'}">${tool('zoom-out', 'Zoom out', 'reader-zoom-out')}${tool('move-horizontal', 'Fit to width', 'reader-fit')}${tool('zoom-in', 'Zoom in', 'reader-zoom-in')}</span>${divider}
         ${tool('external-link', "Open in the browser's viewer", 'reader-open')}`;
 };
 
 const readerBody = (pad) => `
     <div data-reader-container data-scroll tabindex="-1" class="absolute inset-0 overflow-auto overscroll-contain outline-none"><div class="pdfViewer ${pad}"></div></div>
-    <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-overlay1">${ui.spinner('size-6')}</div>`;
+    <div data-reader-loading class="pointer-events-none absolute inset-0 grid place-items-center text-hint">${ui.spinner('size-6')}</div>`;
 
 const reader = {
     modules: null,
@@ -500,7 +500,7 @@ const shortcuts = {
     active: () => shortcuts.list.filter((s) => !s.when || s.when()),
 
     open() {
-        const rows = shortcuts.active().map((s) => `<li class="flex h-10 items-center justify-between gap-4 px-1 text-sm text-subtext0"><span>${ui.esc(s.label)}</span><span class="flex shrink-0 gap-1">${ui.kbd(s.keys.map((k) => (k === 'alt' ? shortcuts.alt : k)))}</span></li>`).join('');
+        const rows = shortcuts.active().map((s) => `<li class="flex h-10 items-center justify-between gap-4 px-1 text-sm text-body"><span>${ui.esc(s.label)}</span><span class="flex shrink-0 gap-1">${ui.kbd(s.keys.map((k) => (k === 'alt' ? shortcuts.alt : k)))}</span></li>`).join('');
         ui.modal.open({ title: 'Keyboard shortcuts', icon: 'command', size: 'sm', body: `<ul class="flex flex-col pb-2">${rows}</ul>` });
     },
 
@@ -574,7 +574,7 @@ const agent = {
         sm: { box: 'size-8 [&>svg]:size-4', sup: 'top-0.5 right-0 text-[11px]' },
         xs: { box: 'size-4 [&>svg]:size-4', sup: '-top-1.5 -right-2 text-[11px]' },
     },
-    mark(p, { size = 'xs', tone = 'mauve', cls = '', tip = agent.tip(p) } = {}) {
+    mark(p, { size = 'xs', tone = 'lead', cls = '', tip = agent.tip(p) } = {}) {
         const n = agent.n(p);
         const s = agent.sizes[size];
         const num = n ? `<span class="absolute ${s.sup} font-semibold leading-none tabular-nums">${n}</span>` : '';
@@ -592,7 +592,7 @@ const spinWhile = async (button, work) => {
     svg.classList.remove('animate-spin');
 };
 
-const moreRow = (rows) => (rows.length > LIST_CAP ? `<li class="px-3 py-3 text-center text-xs text-overlay1">${rows.length - LIST_CAP} more. Type to narrow the list.</li>` : '');
+const moreRow = (rows) => (rows.length > LIST_CAP ? `<li class="px-3 py-3 text-center text-xs text-hint">${rows.length - LIST_CAP} more. Type to narrow the list.</li>` : '');
 
 const shareLeft = (win) => Math.max(0, 1 - (win.utilization || 0));
 
@@ -600,8 +600,8 @@ const limitBar = (label, win, when, cls = '') => {
     if (!win) return '';
     const left = shareLeft(win);
     const pct = Math.round(left * 100);
-    const tone = { out: 'red', low: 'peach', ok: 'mauve' }[ui.level(left)];
-    return `<div class="${cls}"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-subtext0">${label}</span><span class="text-overlay1 tabular-nums"><span class="text-text">${pct}%</span> left${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, tone, 'h-1.5')}</div>`;
+    const tone = { out: 'danger', low: 'warning', ok: 'lead' }[ui.level(left)];
+    return `<div class="${cls}"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-body">${label}</span><span class="text-hint tabular-nums"><span class="text-strong">${pct}%</span> left${win.resetsAt ? ` · ${when(win.resetsAt)}` : ''}</span></div>${ui.meter(pct, tone, 'h-1.5')}</div>`;
 };
 
 const hcl = (h) => {
@@ -658,7 +658,7 @@ const md = {
                     return `<div class="group relative"><pre data-scroll data-scroll-cue><code class="hljs language-${language}">${ui.esc(text)}</code></pre></div>`;
                 },
                 checkbox({ checked }) {
-                    return `<span role="checkbox" aria-checked="${checked}" aria-disabled="true" class="mr-2 inline-flex size-5 items-center justify-center rounded-lg align-top mt-[calc((1lh-1.25rem)/2)] ${checked ? 'bg-mauve text-crust' : 'bg-surface1'}">${checked ? '<i data-icon="check" class="size-3.5" stroke-width="3"></i>' : ''}</span>`;
+                    return `<span role="checkbox" aria-checked="${checked}" aria-disabled="true" class="mr-2 inline-flex size-5 items-center justify-center rounded-lg align-top mt-[calc((1lh-1.25rem)/2)] ${checked ? 'bg-lead-fill text-lead-on-fill' : 'bg-raised'}">${checked ? '<i data-icon="check" class="size-3.5" stroke-width="3"></i>' : ''}</span>`;
                 },
                 html({ text, block }) {
                     if (!this.options.literal) return text;
@@ -741,7 +741,7 @@ const md = {
     },
 
     pictures(root) {
-        const theme = ui.theme.light() ? 'light' : 'dark';
+        const theme = ui.theme.side();
         root.querySelectorAll('source[data-media], source[media*="prefers-color-scheme" i]').forEach((n) => {
             n.dataset.media ??= n.media;
             n.media = n.dataset.media.replace(/\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)/gi, (_, want) => (want.toLowerCase() === theme ? '(min-width: 0)' : '(max-width: 0)'));
@@ -750,13 +750,15 @@ const md = {
 
     mermaid(container) {
         if (!container.isConnected) return;
-        container.querySelectorAll('.mermaid').forEach((n) => {
-            n.dataset.src ??= n.textContent;
-            n.removeAttribute('data-processed');
-            n.removeAttribute('data-failed');
-            n.textContent = n.dataset.src;
-            md.seen.observe(n);
-        });
+        container.querySelectorAll('.mermaid').forEach(md.queue);
+    },
+
+    queue(n) {
+        n.dataset.src ??= n.textContent;
+        n.removeAttribute('data-processed');
+        n.removeAttribute('data-failed');
+        n.textContent = n.dataset.src;
+        md.seen.observe(n);
     },
 
     seen: new IntersectionObserver((entries) => entries.forEach((e) => {
@@ -774,10 +776,11 @@ const md = {
         md.draining = true;
         try {
             await Promise.all([document.fonts.ready, ui.load('/static/js/mermaid.min.js')]);
-            mermaid.initialize(mermaidConfig());
             while (md.pending.length) {
                 const n = md.pending.shift();
                 if (!n.isConnected || n.hasAttribute('data-processed')) continue;
+                const theme = ui.theme.name();
+                mermaid.initialize(mermaidConfig());
                 try {
                     await mermaid.run({ nodes: [n] });
                     md.fitting(n)?.();
@@ -785,6 +788,7 @@ const md = {
                 } catch {
                     if (!n.querySelector('svg')) md.fail(n, 'This diagram has a syntax error');
                 }
+                if (ui.theme.name() !== theme) md.queue(n);
                 await new Promise((r) => setTimeout(r));
             }
         } catch {
@@ -796,7 +800,7 @@ const md = {
 
     fail(n, text, retry = false) {
         n.dataset.failed = '';
-        n.innerHTML = `<div class="flex min-h-24 flex-col items-center justify-center gap-3 text-center text-sm"><span class="flex items-center gap-2"><i data-icon="circle-alert" class="size-4 shrink-0 text-red"></i>${ui.esc(text)}</span>${retry ? ui.button('Retry', { size: 'sm', icon: 'rotate-cw', action: 'md-retry' }) : ''}</div>`;
+        n.innerHTML = `<div class="flex min-h-24 flex-col items-center justify-center gap-3 text-center text-sm"><span class="flex items-center gap-2"><i data-icon="circle-alert" class="size-4 shrink-0 text-danger"></i>${ui.esc(text)}</span>${retry ? ui.button('Retry', { size: 'sm', icon: 'rotate-cw', action: 'md-retry' }) : ''}</div>`;
         ui.icons(n);
     },
 
@@ -827,121 +831,114 @@ window.addEventListener('themechange', () => {
     md.mermaid(document.body);
 });
 
-const mermaidConfig = () => {
-    const css = getComputedStyle(document.documentElement);
-    const c = (name) => css.getPropertyValue(`--ctp-${name}`).trim();
-    const light = document.documentElement.classList.contains('light');
-    const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
-    const hex = (color) => {
-        pixel.fillStyle = color;
-        pixel.fillRect(0, 0, 1, 1);
-        return `#${[...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')}`;
-    };
-    const mark = (name) => (light ? hex(`color-mix(in oklab, ${c(name)} 40%, ${c('crust')})`) : c(name));
-    const onMark = (name) => (light ? hex(`color-mix(in oklab, ${c(name)} 70%, black)`) : c('base'));
-    const scale = ['blue', 'mauve', 'green', 'yellow', 'red', 'teal', 'peach', 'sky', 'pink', 'sapphire', 'lavender'];
-    return {
-        startOnLoad: false,
-        theme: 'base',
-        look: 'classic',
-        layout: 'dagre',
-        fontFamily: getComputedStyle(document.body).fontFamily,
-        ...Object.fromEntries(['flowchart', 'sequence', 'gantt', 'pie', 'gitGraph', 'state', 'timeline', 'mindmap'].map((d) => [d, { useMaxWidth: false }])),
-        themeCSS: `
-            ${[0, 1, 2, 3].map((i) => `.taskText.activeText${i}, .taskText.activeCritText${i}`).join(', ')} { fill: ${c('base')} !important; }
-            .lineWrapper line { stroke: ${c('overlay1')} !important; }
-            .section-root circle, .section-root rect, .section-root path, .section-root polygon { fill: ${mark('blue')} !important; }
-        `,
-        themeVariables: {
-            darkMode: !light,
-            background: c('base'),
-            mainBkg: c('base'),
+const themeColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--c-${name}`).trim();
+const hues = ['blue', 'purple', 'green', 'yellow', 'red', 'teal', 'orange', 'pink'];
+const series = (names, make) => Object.fromEntries(names.flatMap((name, i) => make(name, i)));
 
-            primaryColor: c('surface0'),
-            primaryTextColor: c('text'),
-            primaryBorderColor: c('blue'),
-            secondaryColor: c('surface1'),
-            secondaryTextColor: c('text'),
-            secondaryBorderColor: c('overlay1'),
-            tertiaryColor: c('surface0'),
-            tertiaryTextColor: c('text'),
-            tertiaryBorderColor: c('surface2'),
+const mermaidConfig = () => ({
+    startOnLoad: false,
+    theme: 'base',
+    look: 'classic',
+    layout: 'dagre',
+    fontFamily: getComputedStyle(document.body).fontFamily,
+    ...Object.fromEntries(['flowchart', 'sequence', 'gantt', 'pie', 'gitGraph', 'state', 'timeline', 'mindmap'].map((d) => [d, { useMaxWidth: false }])),
+    themeCSS: `
+        .taskText:not([class*="done"]) { fill: ${themeColor('blue-on-fill')} !important; }
+        .taskText[class*="crit"] { fill: ${themeColor('red-on-fill')} !important; }
+        .taskText[class*="active"] { fill: ${themeColor('purple-on-fill')} !important; }
+        [id$="-sequencenumber"] { fill: ${themeColor('pink-fill')} !important; }
+        .lineWrapper line { stroke: ${themeColor('hint')} !important; }
+        .section-root circle, .section-root rect, .section-root path, .section-root polygon { fill: ${themeColor('blue-fill')} !important; }
+        ${hues.map((name, i) => `.branchLabelBkg.label${i} { fill: ${themeColor(`${name}-fill`)} !important; }`).join(' ')}
+    `,
+    themeVariables: {
+        darkMode: ui.theme.side() === 'dark',
+        background: themeColor('well'),
+        mainBkg: themeColor('control'),
 
-            lineColor: c('blue'),
-            arrowheadColor: c('blue'),
-            textColor: c('text'),
-            titleColor: c('mauve'),
-            noteBkgColor: c('surface1'),
-            noteTextColor: c('yellow'),
-            noteBorderColor: c('surface2'),
+        primaryColor: themeColor('control'),
+        primaryTextColor: themeColor('strong'),
+        primaryBorderColor: themeColor('blue'),
+        secondaryColor: themeColor('raised'),
+        secondaryTextColor: themeColor('strong'),
+        secondaryBorderColor: themeColor('hint'),
+        tertiaryColor: themeColor('control'),
+        tertiaryTextColor: themeColor('strong'),
+        tertiaryBorderColor: themeColor('raised'),
 
-            nodeBkg: c('surface0'),
-            nodeBorder: c('blue'),
-            clusterBkg: c('mantle'),
-            clusterBorder: c('surface2'),
-            defaultLinkColor: c('blue'),
-            edgeLabelBackground: c('surface0'),
-            nodeTextColor: c('text'),
+        lineColor: themeColor('blue'),
+        arrowheadColor: themeColor('blue'),
+        textColor: themeColor('strong'),
+        titleColor: themeColor('purple-text'),
+        noteBkgColor: themeColor('raised'),
+        noteTextColor: themeColor('yellow-text'),
+        noteBorderColor: themeColor('faint'),
 
-            actorBkg: c('surface0'),
-            actorBorder: c('blue'),
-            actorTextColor: c('text'),
-            actorLineColor: c('surface2'),
-            signalColor: c('pink'),
-            signalTextColor: c('text'),
-            labelBoxBkgColor: c('surface1'),
-            labelBoxBorderColor: c('surface2'),
-            labelTextColor: c('text'),
-            loopTextColor: c('yellow'),
-            activationBorderColor: c('mauve'),
-            activationBkgColor: c('surface1'),
-            sequenceNumberColor: c('base'),
+        nodeBkg: themeColor('control'),
+        nodeBorder: themeColor('blue'),
+        clusterBkg: themeColor('panel'),
+        clusterBorder: themeColor('faint'),
+        defaultLinkColor: themeColor('blue'),
+        edgeLabelBackground: themeColor('control'),
+        nodeTextColor: themeColor('strong'),
 
-            sectionBkgColor: c('mantle'),
-            altSectionBkgColor: c('base'),
-            sectionBkgColor2: c('crust'),
-            taskBkgColor: c('blue'),
-            taskBorderColor: c('lavender'),
-            taskTextColor: c('base'),
-            taskTextLightColor: c('base'),
-            taskTextDarkColor: c('text'),
-            taskTextOutsideColor: c('text'),
-            taskTextClickableColor: c('sky'),
-            activeTaskBkgColor: c('mauve'),
-            activeTaskBorderColor: c('pink'),
-            doneTaskBkgColor: c('surface1'),
-            doneTaskBorderColor: c('surface2'),
-            critBkgColor: c('red'),
-            critBorderColor: c('maroon'),
-            gridColor: c('surface0'),
-            todayLineColor: c('red'),
+        actorBkg: themeColor('control'),
+        actorBorder: themeColor('blue'),
+        actorTextColor: themeColor('strong'),
+        actorLineColor: themeColor('faint'),
+        signalColor: themeColor('pink'),
+        signalTextColor: themeColor('strong'),
+        labelBoxBkgColor: themeColor('raised'),
+        labelBoxBorderColor: themeColor('faint'),
+        labelTextColor: themeColor('strong'),
+        loopTextColor: themeColor('yellow-text'),
+        activationBorderColor: themeColor('purple'),
+        activationBkgColor: themeColor('raised'),
+        sequenceNumberColor: themeColor('pink-on-fill'),
 
-            pie1: c('mauve'), pie2: c('blue'), pie3: c('green'), pie4: c('yellow'),
-            pie5: c('red'), pie6: c('teal'), pie7: c('peach'), pie8: c('sky'),
-            pie9: c('pink'), pie10: c('sapphire'), pie11: c('maroon'), pie12: c('lavender'),
-            pieTitleTextColor: c('text'),
-            pieSectionTextColor: c('base'),
-            pieLegendTextColor: c('text'),
-            pieStrokeColor: c('base'),
-            pieOuterStrokeColor: c('surface0'),
+        sectionBkgColor: themeColor('panel'),
+        altSectionBkgColor: themeColor('well'),
+        sectionBkgColor2: themeColor('ground'),
+        taskBkgColor: themeColor('blue-fill'),
+        taskBorderColor: themeColor('purple'),
+        taskTextColor: themeColor('blue-on-fill'),
+        taskTextLightColor: themeColor('blue-on-fill'),
+        taskTextDarkColor: themeColor('strong'),
+        taskTextOutsideColor: themeColor('strong'),
+        taskTextClickableColor: themeColor('teal'),
+        activeTaskBkgColor: themeColor('purple-fill'),
+        activeTaskBorderColor: themeColor('pink'),
+        doneTaskBkgColor: themeColor('raised'),
+        doneTaskBorderColor: themeColor('faint'),
+        critBkgColor: themeColor('red-fill'),
+        critBorderColor: themeColor('red'),
+        gridColor: themeColor('control'),
+        todayLineColor: themeColor('red'),
 
-            git0: c('blue'), git1: c('mauve'), git2: c('green'), git3: c('yellow'),
-            git4: c('red'), git5: c('teal'), git6: c('peach'), git7: c('sapphire'),
-            gitInv0: c('base'), gitInv1: c('base'), gitInv2: c('base'), gitInv3: c('base'),
-            gitInv4: c('base'), gitInv5: c('base'), gitInv6: c('base'), gitInv7: c('base'),
-            commitLabelColor: c('subtext1'),
-            commitLabelBackground: c('base'),
-            tagLabelColor: c('base'),
-            tagLabelBackground: c('yellow'),
-            tagLabelBorder: c('peach'),
+        ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`pie${i + 1}`, themeColor(`${hues[i % hues.length]}-fill`)])),
+        pieOpacity: 1,
+        pieTitleTextColor: themeColor('strong'),
+        pieSectionTextColor: themeColor(ui.theme.side() === 'dark' ? 'ground' : 'strong'),
+        pieLegendTextColor: themeColor('strong'),
+        pieStrokeColor: themeColor('well'),
+        pieOuterStrokeColor: themeColor('control'),
 
-            labelBackgroundColor: c('surface0'),
+        ...series(hues, (name, i) => [[`git${i}`, themeColor(name)], [`gitInv${i}`, themeColor('well')], [`gitBranchLabel${i}`, themeColor(`${name}-on-fill`)]]),
+        commitLabelColor: themeColor('body'),
+        commitLabelBackground: themeColor('well'),
+        tagLabelColor: themeColor('yellow-on-fill'),
+        tagLabelBackground: themeColor('yellow-fill'),
+        tagLabelBorder: themeColor('orange'),
 
-            cScale0: c('surface0'), cScaleLabel0: c('text'),
-            ...Object.fromEntries(scale.flatMap((name, i) => [[`cScale${i + 1}`, mark(name)], [`cScaleLabel${i + 1}`, onMark(name)]])),
-        },
-    };
-};
+        labelBackgroundColor: themeColor('control'),
+        rowOdd: themeColor('panel'),
+        rowEven: themeColor('control'),
+
+        ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`cScaleInv${i}`, themeColor('hint')])),
+        cScale0: themeColor('control'), cScaleLabel0: themeColor('strong'),
+        ...series(Array.from({ length: 11 }, (_, i) => hues[i % hues.length]), (name, i) => [[`cScale${i + 1}`, themeColor(`${name}-fill`)], [`cScaleLabel${i + 1}`, themeColor(`${name}-on-fill`)]]),
+    },
+});
 
 document.addEventListener('DOMContentLoaded', () => app.start());
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');

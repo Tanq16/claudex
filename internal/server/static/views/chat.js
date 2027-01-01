@@ -19,8 +19,8 @@ views.chat = (() => {
     const HIDDEN = new Set(['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'TodoWrite', 'AskUserQuestion', 'ExitPlanMode']);
     const AGENT_TOOLS = new Set(['Agent', 'Task']);
     const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash']);
-    const CONTEXT_TONES = { system_prompt: 'blue', system_tools: 'sapphire', mcp_tools: 'teal', custom_agents: 'pink', memory_files: 'peach', skills: 'yellow', messages: 'mauve', compact_buffer: 'overlay0' };
-    const AGENT_TONES = ['sapphire', 'teal', 'pink', 'lavender'];
+    const CONTEXT_TONES = { system_prompt: 'blue', system_tools: 'teal', mcp_tools: 'green', custom_agents: 'pink', memory_files: 'orange', skills: 'yellow', messages: 'purple', compact_buffer: 'faint' };
+    const AGENT_TONES = ['blue', 'teal', 'pink', 'purple'];
     const EFFORTS = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
     const MODES = [
         { value: 'default', label: 'Ask', icon: 'shield-question' },
@@ -39,7 +39,7 @@ views.chat = (() => {
     const HAS_IMAGE = /!\[|<(img|picture)\b/i;
     const OPENED = '[aria-expanded="true"]:not([data-group-body].hidden *, [data-detail].hidden *)';
     const USER_KINDS = [['<command-name>', 'command'], ['<command-message>', 'command'], ['<local-command-stdout>', 'stdout'], ['<local-command-caveat>', 'hidden'], ['<system-reminder>', 'hidden'], ['<task-notification>', 'notification'], ['[Request interrupted', 'interrupt']];
-    const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'peach'], killed: ['Stopped', 'peach'] };
+    const ENDED = { completed: ['Done', 'neutral'], stopped: ['Stopped', 'warning'], killed: ['Stopped', 'warning'] };
     const TASK_KINDS = {
         local_agent: ['bot', 'Agent'],
         local_bash: ['terminal', 'Background command'],
@@ -180,13 +180,13 @@ views.chat = (() => {
         <footer class="shrink-0 px-3 pb-3 sm:px-4">
             <div data-column class="relative mx-auto w-full transition-[max-width] duration-300 ease-out ${column.cls()}">
                 <div data-chat-status class="peer pointer-events-none absolute inset-x-0 bottom-full z-10 mb-2 flex items-center gap-2 text-xs *:pointer-events-auto"></div>
-                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 rounded-full bg-mantle peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]"></span>
+                <span data-chat-jump hidden class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 rounded-full bg-panel peer-[:not(:empty)]:mb-11 [animation:fade-in_.15s_ease-out]"></span>
                 <div data-chat-banner class="mb-2 empty:hidden"></div>
                 <ul data-chat-outbox hidden class="mb-2 flex flex-col gap-1"></ul>
-                <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-surface0/50 p-2 transition-shadow focus-within:ring-2 focus-within:ring-mauve/40 data-drag:ring-2 data-drag:ring-mauve/40">
+                <form data-chat-composer novalidate data-cursor="text" class="cursor-text rounded-3xl bg-tile p-2 transition-shadow focus-within:ring-2 focus-within:ring-focus data-drag:ring-2 data-drag:ring-focus">
                     <div data-chat-files hidden class="flex flex-wrap items-center gap-2 px-2 pt-2 pb-1"></div>
                     <div data-chat-task-info class="empty:hidden"></div>
-                    <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-text placeholder:text-overlay0 outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
+                    <textarea name="prompt" data-chat-input data-scroll rows="1" autocomplete="off" placeholder="Message, or / for commands" class="block max-h-48 w-full resize-none field-sizing-content bg-transparent px-3 py-1.5 text-sm leading-relaxed text-strong placeholder:text-hint outline-none disabled:cursor-not-allowed pointer-coarse:text-[16px]"></textarea>
                     <div data-chat-dictation class="empty:hidden"></div>
                     <div class="@container flex items-center gap-1.5 pt-2">
                         <span data-chat-options class="sm:hidden"></span>
@@ -256,7 +256,7 @@ views.chat = (() => {
             kept,
             ...transcript(),
         };
-        C.log.innerHTML = `<li data-chat-empty class="flex items-center justify-center gap-2 py-16 text-sm text-overlay1">${ui.spinner()}Loading the conversation</li>`;
+        C.log.innerHTML = `<li data-chat-empty class="flex items-center justify-center gap-2 py-16 text-sm text-hint">${ui.spinner()}Loading the conversation</li>`;
         try {
             C.input.value = localStorage.getItem(draftKey(id)) || '';
         } catch {}
@@ -582,7 +582,7 @@ views.chat = (() => {
         C.ready = true;
     };
 
-    const ended = '<i data-icon="circle-minus" class="size-3.5 text-overlay0"></i>';
+    const ended = '<i data-icon="circle-minus" class="size-3.5 text-faint"></i>';
 
     const settle = () => {
         for (const wf of C.workflows.values()) {
@@ -895,7 +895,7 @@ views.chat = (() => {
             return;
         }
         const tpl = document.createElement('template');
-        tpl.innerHTML = `<li data-step data-fold><button type="button" data-action="chat-group" aria-expanded="false" class="group mx-auto flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-icon="${summary.icon}" class="size-3.5 shrink-0"></i><span class="min-w-0 truncate">${summary.label}</span><i data-icon="chevron-right" class="size-3.5 shrink-0 transition-transform group-aria-expanded:rotate-90"></i></button><ul data-group-body class="hidden flex flex-col gap-4 pt-4"></ul></li>`;
+        tpl.innerHTML = `<li data-step data-fold><button type="button" data-action="chat-group" aria-expanded="false" class="group mx-auto flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs text-hint transition-colors hover:text-strong ${ui.cls.focus}"><i data-icon="${summary.icon}" class="size-3.5 shrink-0"></i><span class="min-w-0 truncate">${summary.label}</span><i data-icon="chevron-right" class="size-3.5 shrink-0 transition-transform group-aria-expanded:rotate-90"></i></button><ul data-group-body class="hidden flex flex-col gap-4 pt-4"></ul></li>`;
         const li = tpl.content.firstElementChild;
         ui.icons(li);
         const at = C.older.indexOf(run[0]);
@@ -909,12 +909,12 @@ views.chat = (() => {
         resolveCursor();
     };
 
-    const notice = (icon, text, tone = 'overlay1') => {
+    const notice = (icon, text, tone) => {
         closeGroup();
-        return append(`<li class="flex items-center gap-3 text-xs text-${tone} ${rise()}"><span class="h-px flex-1 bg-surface0"></span><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span class="max-w-4/5 text-center wrap-anywhere">${ui.esc(text)}</span><span class="h-px flex-1 bg-surface0"></span></li>`);
+        return append(`<li class="flex items-center gap-3 text-xs ${tone ? ui.tone.text(tone) : 'text-hint'} ${rise()}"><span class="h-px flex-1 bg-line"></span><i data-icon="${icon}" class="size-3.5 shrink-0"></i><span class="max-w-4/5 text-center wrap-anywhere">${ui.esc(text)}</span><span class="h-px flex-1 bg-line"></span></li>`);
     };
 
-    const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-base ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-crust/70 text-text backdrop-blur-sm ${ui.cls.reveal}"><i data-icon="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
+    const thumbs = (urls, cls = '') => (urls.length ? `<div class="flex flex-wrap gap-2 ${cls}">${urls.map((u) => `<button type="button" data-action="chat-image" data-src="${ui.esc(u)}" class="group relative overflow-hidden rounded-2xl bg-well ${ui.cls.focus}"><img src="${ui.esc(u.startsWith('/api/images/') ? `${u}?thumb` : u)}" alt="" loading="lazy" class="h-36 w-auto max-w-full object-contain"><span class="absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-scrim text-strong backdrop-blur-sm ${ui.cls.reveal}"><i data-icon="maximize-2" class="size-3.5"></i></span></button>`).join('')}</div>` : '');
 
     const sourceUrls = (content, type) => (Array.isArray(content) ? content.filter((b) => b.type === type && b.source?.type === 'url' && b.source.url).map((b) => b.source.url) : []);
     const imageUrls = (content) => sourceUrls(content, 'image');
@@ -927,7 +927,7 @@ views.chat = (() => {
         C.turn.tools = 0;
         const li = append(`<li data-user class="group flex items-end justify-end gap-1 ${rise()}">
             ${ui.iconButton('copy', { tip: 'Copy', size: 'sm', action: 'chat-copy-prompt' })}
-            <div class="flex max-w-5/6 min-w-0 flex-col items-end gap-2">${text ? '<div class="min-w-0 max-w-full rounded-3xl rounded-br-lg bg-surface0 px-4 py-2.5"><div class="markdown-body user-md"></div></div>' : ''}${thumbs(images, 'justify-end')}${docLinks(docs)}</div>
+            <div class="flex max-w-5/6 min-w-0 flex-col items-end gap-2">${text ? '<div class="min-w-0 max-w-full rounded-3xl rounded-br-lg bg-control px-4 py-2.5"><div class="markdown-body user-md"></div></div>' : ''}${thumbs(images, 'justify-end')}${docLinks(docs)}</div>
         </li>`);
         li.dataset.text = text;
         if (text) md.render(li.querySelector('.user-md'), text, { breaks: true, literal: true });
@@ -960,9 +960,9 @@ views.chat = (() => {
     };
 
     const interrupted = () => {
-        endRows('<i data-icon="circle-x" class="size-3.5 text-red"></i>');
+        endRows('<i data-icon="circle-x" class="size-3.5 text-danger"></i>');
         endTurn();
-        C.turn.interrupted = notice('octagon-x', 'Interrupted', 'red');
+        C.turn.interrupted = notice('octagon-x', 'Interrupted', 'danger');
     };
 
     const user = (m) => {
@@ -1000,10 +1000,10 @@ views.chat = (() => {
         const has = block.thinking?.trim();
         const label = m.thinking_duration_ms ? `Thought for ${secs}s` : 'Thought';
         append(`<li data-step data-thought class="${rise()}">
-            <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group in-data-lone:mx-auto flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors enabled:hover:text-text ${ui.cls.focus}">
+            <button type="button" ${has ? 'data-action="chat-detail"' : 'disabled'} class="group in-data-lone:mx-auto flex items-center gap-2 rounded-full py-1 pr-3 text-xs text-hint transition-colors enabled:hover:text-strong ${ui.cls.focus}">
                 <i data-icon="brain" class="size-3.5"></i>${label}${has ? '<i data-icon="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i>' : ''}
             </button>
-            ${has ? `<p data-detail class="mt-1 hidden border-l-2 border-surface0 pl-4 text-sm leading-relaxed whitespace-pre-wrap text-overlay1 italic">${ui.esc(block.thinking)}</p>` : ''}
+            ${has ? `<p data-detail class="mt-1 hidden border-l-2 border-line pl-4 text-sm leading-relaxed whitespace-pre-wrap text-hint italic">${ui.esc(block.thinking)}</p>` : ''}
         </li>`);
         C.activity = '';
         C.thinking = 0;
@@ -1033,7 +1033,7 @@ views.chat = (() => {
         if (HIDDEN.has(block.name)) return;
         if (!C.group) {
             C.group = append(`<li data-step data-tools class="${rise()}">
-                <button type="button" data-group-head data-action="chat-group" class="group in-data-lone:mx-auto mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-overlay1 transition-colors hover:text-text ${ui.cls.focus}"><i data-icon="wrench" class="size-3.5"></i><span data-group-count></span><i data-icon="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
+                <button type="button" data-group-head data-action="chat-group" class="group in-data-lone:mx-auto mb-1 hidden items-center gap-2 rounded-full py-1 pr-3 text-xs text-hint transition-colors hover:text-strong ${ui.cls.focus}"><i data-icon="wrench" class="size-3.5"></i><span data-group-count></span><i data-icon="chevron-right" class="size-3.5 transition-transform group-aria-expanded:rotate-90"></i></button>
                 <ul data-group-body class="flex flex-col"></ul>
             </li>`);
         }
@@ -1054,30 +1054,30 @@ views.chat = (() => {
         const [icon] = TOOLS[block.name] || ['wrench'];
         const value = toolArg(block);
         return `<li data-tool-row data-tool="${ui.esc(block.id)}">
-            <button type="button" data-action="chat-detail" class="group flex ${nested ? 'h-7' : 'h-8'} w-full items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
-                <i data-icon="${icon}" class="size-3.5 shrink-0 text-overlay1"></i>
-                <span class="shrink-0 font-medium text-subtext1">${ui.esc(block.name)}</span>
-                <span data-tip="${ui.esc(block.input?.description || value)}" ${block.input?.description ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 truncate font-mono text-xs text-overlay1">${ui.esc(value)}</span>
-                <span data-meta class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${block.name === 'Bash' ? `<span data-start="${start}"></span>` : ''}</span>
-                <span data-state class="flex w-10 shrink-0 items-center justify-end gap-1 text-xs text-overlay0 tabular-nums">${ui.spinner('size-3.5 text-overlay1')}</span>
+            <button type="button" data-action="chat-detail" class="group flex ${nested ? 'h-7' : 'h-8'} w-full items-center gap-2.5 rounded-xl px-2 text-left text-sm transition-colors hover:bg-tile ${ui.cls.focus}">
+                <i data-icon="${icon}" class="size-3.5 shrink-0 text-hint"></i>
+                <span class="shrink-0 font-medium text-body">${ui.esc(block.name)}</span>
+                <span data-tip="${ui.esc(block.input?.description || value)}" ${block.input?.description ? '' : 'data-tip-truncate'} class="min-w-0 flex-1 truncate font-mono text-xs text-hint">${ui.esc(value)}</span>
+                <span data-meta class="flex shrink-0 items-center gap-2 text-xs text-hint tabular-nums">${block.name === 'Bash' ? `<span data-start="${start}"></span>` : ''}</span>
+                <span data-state class="flex w-10 shrink-0 items-center justify-end gap-1 text-xs text-hint tabular-nums">${ui.spinner('size-3.5 text-hint')}</span>
             </button>
             <div data-detail class="hidden pt-1 pb-2 pl-8"></div>
         </li>`;
     };
 
-    const well = (content, cls = 'max-h-72') => `<pre data-scroll data-scroll-cue class="rounded-2xl bg-base ${cls} overflow-auto p-3 font-mono text-xs leading-relaxed text-subtext0">${content}</pre>`;
+    const well = (content, cls = 'max-h-72') => `<pre data-scroll data-scroll-cue class="rounded-2xl bg-well ${cls} overflow-auto p-3 font-mono text-xs leading-relaxed text-body">${content}</pre>`;
 
     const diff = (hunks) => {
         const rows = hunks.flatMap((h) => {
             let n = h.newStart;
             return (h.lines || []).map((l) => {
                 const k = l[0];
-                const tone = k === '+' ? 'bg-green/10 text-green' : k === '-' ? 'bg-red/10 text-red' : 'text-subtext0';
+                const tone = k === '+' ? 'bg-green-faint text-green-text' : k === '-' ? 'bg-red-faint text-red-text' : 'text-body';
                 const num = k === '-' ? '' : n++;
-                return `<span class="select-none px-2 text-right text-overlay0 tabular-nums">${num}</span><span class="${tone} px-2 whitespace-pre">${ui.esc(l.slice(1)) || ' '}</span>`;
+                return `<span class="select-none px-2 text-right text-hint tabular-nums">${num}</span><span class="${tone} px-2 whitespace-pre">${ui.esc(l.slice(1)) || ' '}</span>`;
             });
         }).join('');
-        return `<div data-scroll data-scroll-cue class="max-h-72 overflow-auto rounded-2xl bg-base py-2 font-mono text-xs leading-relaxed"><div class="grid min-w-max grid-cols-[auto_1fr]">${rows}</div></div>`;
+        return `<div data-scroll data-scroll-cue class="max-h-72 overflow-auto rounded-2xl bg-well py-2 font-mono text-xs leading-relaxed"><div class="grid min-w-max grid-cols-[auto_1fr]">${rows}</div></div>`;
     };
 
     const toolResult = (m, c) => {
@@ -1095,20 +1095,20 @@ views.chat = (() => {
         const end = ts(m);
         const dur = end && row.start ? end - row.start : 0;
         const contentText = textOf(c.content);
-        state.innerHTML = c.is_error ? '<i data-icon="circle-x" class="size-3.5 text-red"></i>' : dur >= 1000 ? fmt.dur(dur) : '<i data-icon="check" class="size-3.5 text-overlay0"></i>';
+        state.innerHTML = c.is_error ? '<i data-icon="circle-x" class="size-3.5 text-danger"></i>' : dur >= 1000 ? fmt.dur(dur) : '<i data-icon="check" class="size-3.5 text-faint"></i>';
         meta.innerHTML = '';
         if (block.name === 'Bash') {
             const out = [r.stdout, r.stderr].filter(Boolean).join('\n') || contentText;
-            detail.innerHTML = well(`<span class="text-mauve">$</span> <span class="text-text">${ui.esc(block.input?.command)}</span>${out ? `\n${ui.esc(ansi(out))}` : ''}`);
+            detail.innerHTML = well(`<span class="text-lead-text">$</span> <span class="text-strong">${ui.esc(block.input?.command)}</span>${out ? `\n${ui.esc(ansi(out))}` : ''}`);
         } else if (!c.is_error && (block.name === 'Edit' || block.name === 'MultiEdit' || (block.name === 'Write' && r.structuredPatch?.length))) {
             const lines = (r.structuredPatch || []).flatMap((h) => h.lines || []);
             const add = lines.filter((l) => l.startsWith('+')).length;
             const del = lines.filter((l) => l.startsWith('-')).length;
-            meta.innerHTML = `<span class="text-green">+${add}</span>${del ? `<span class="text-red">-${del}</span>` : ''}`;
+            meta.innerHTML = `<span class="text-green-text">+${add}</span>${del ? `<span class="text-red-text">-${del}</span>` : ''}`;
             detail.innerHTML = diff(r.structuredPatch || []);
         } else if (!c.is_error && block.name === 'Write') {
             const lines = String(block.input?.content || '').replace(/\n$/, '').split('\n');
-            meta.innerHTML = `<span class="text-green">+${lines.length}</span>`;
+            meta.innerHTML = `<span class="text-green-text">+${lines.length}</span>`;
             detail.innerHTML = diff([{ newStart: 1, lines: lines.map((l) => `+${l}`) }]);
         } else if (!c.is_error && block.name === 'Read' && r.file) {
             if (r.file.numLines) meta.innerHTML = `<span>${fmt.plural(r.file.numLines, 'line')}</span>`;
@@ -1140,8 +1140,8 @@ views.chat = (() => {
         let group = C.groups.get(id);
         if (!group || !inLog(group)) {
             closeGroup();
-            group = append(`<li data-step class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-2">
-                <header class="flex items-center gap-2 px-2 pt-1 pb-2 text-xs text-overlay1"><i data-icon="bot" class="size-3.5"></i><span data-agent-count></span></header>
+            group = append(`<li data-step class="${rise()}"><section class="rounded-3xl bg-tile p-2">
+                <header class="flex items-center gap-2 px-2 pt-1 pb-2 text-xs text-hint"><i data-icon="bot" class="size-3.5"></i><span data-agent-count></span></header>
                 <ul data-agents class="flex flex-col gap-1"></ul>
             </section></li>`);
             C.groups.set(id, group);
@@ -1150,13 +1150,13 @@ views.chat = (() => {
         const tone = AGENT_TONES[list.children.length % AGENT_TONES.length];
         const input = block.input || {};
         list.insertAdjacentHTML('beforeend', `<li data-agent="${ui.esc(block.id)}">
-            <button type="button" data-action="chat-detail" class="group flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-surface0/50 ${ui.cls.focus}">
+            <button type="button" data-action="chat-detail" class="group flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-tile ${ui.cls.focus}">
                 ${ui.tile('bot', tone, 'sm')}
-                <span class="min-w-0 flex-1"><span class="flex items-center gap-2"><span class="${ui.cls.rowText} text-sm text-text">${ui.esc(input.description || 'Agent')}</span><span class="shrink-0 text-xs text-overlay0 max-sm:hidden">${ui.esc(input.subagent_type || '')}</span></span><span data-activity class="block truncate font-mono text-xs text-overlay1">Starting</span></span>
-                <span data-agent-meta class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums"><span data-start="${ts(m) || Date.now()}"></span></span>
+                <span class="min-w-0 flex-1"><span class="flex items-center gap-2"><span class="${ui.cls.rowText} text-sm text-strong">${ui.esc(input.description || 'Agent')}</span><span class="shrink-0 text-xs text-hint max-sm:hidden">${ui.esc(input.subagent_type || '')}</span></span><span data-activity class="block truncate font-mono text-xs text-hint">Starting</span></span>
+                <span data-agent-meta class="flex shrink-0 items-center gap-2 text-xs text-hint tabular-nums"><span data-start="${ts(m) || Date.now()}"></span></span>
                 <span data-state class="flex w-5 shrink-0 justify-end">${ui.spinner(`size-4 text-${tone}`)}</span>
             </button>
-            <div data-detail class="hidden pb-2 sm:pl-13"><ul data-nested class="flex flex-col"></ul><div data-summary class="markdown-body chat-tile mt-2 rounded-2xl bg-surface0/50 px-4 py-3 empty:hidden"></div></div>
+            <div data-detail class="hidden pb-2 sm:pl-13"><ul data-nested class="flex flex-col"></ul><div data-summary class="markdown-body chat-tile mt-2 rounded-2xl bg-tile px-4 py-3 empty:hidden"></div></div>
         </li>`);
         const el = list.lastElementChild;
         ui.icons(el);
@@ -1200,7 +1200,7 @@ views.chat = (() => {
 
     const agentDone = (a, { status, tools, tokens, ms, summary }) => {
         a.done = true;
-        const icon = status === 'completed' ? '<i data-icon="check" class="size-4 text-overlay0"></i>' : status === 'stopped' || status === 'killed' ? '<i data-icon="circle-stop" class="size-4 text-peach"></i>' : '<i data-icon="circle-x" class="size-4 text-red"></i>';
+        const icon = status === 'completed' ? '<i data-icon="check" class="size-4 text-faint"></i>' : status === 'stopped' || status === 'killed' ? '<i data-icon="circle-stop" class="size-4 text-warning"></i>' : '<i data-icon="circle-x" class="size-4 text-danger"></i>';
         a.el.querySelector('[data-state]').innerHTML = icon;
         const parts = [];
         if (tools !== undefined) parts.push(`<span class="max-sm:hidden">${fmt.plural(tools, 'tool')}</span>`);
@@ -1225,11 +1225,11 @@ views.chat = (() => {
     const workflowStart = (m, block) => {
         closeGroup();
         const start = ts(m) || Date.now();
-        const li = append(`<li data-step data-workflow="${ui.esc(block.id)}" data-live-task class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-3">
+        const li = append(`<li data-step data-workflow="${ui.esc(block.id)}" data-live-task class="${rise()}"><section class="rounded-3xl bg-tile p-3">
             <header class="flex items-center gap-3 px-1">
-                ${ui.tile('workflow', 'lavender', 'sm')}
-                <span class="min-w-0 flex-1"><span data-wf-title data-tip="${ui.esc(workflowTitle(block.input?.script))}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-text">${ui.esc(workflowTitle(block.input?.script))}</span><span data-wf-sub class="block truncate font-mono text-xs text-overlay1">Starting</span></span>
-                <span data-wf-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${start}"></span></span>
+                ${ui.tile('workflow', 'purple', 'sm')}
+                <span class="min-w-0 flex-1"><span data-wf-title data-tip="${ui.esc(workflowTitle(block.input?.script))}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-strong">${ui.esc(workflowTitle(block.input?.script))}</span><span data-wf-sub class="block truncate font-mono text-xs text-hint">Starting</span></span>
+                <span data-wf-state class="flex shrink-0 items-center gap-2 text-xs text-hint tabular-nums">${ui.status('Running', 'success', { pulse: true })}<span data-start="${start}"></span></span>
                 <span data-wf-stop></span>
             </header>
             <div data-wf-body class="mt-2 flex flex-col gap-2 empty:hidden"></div>
@@ -1256,9 +1256,9 @@ views.chat = (() => {
         const row = (a) => {
             const done = a.state === 'done';
             const failed = isFailed(a);
-            const icon = done ? '<i data-icon="check" class="size-3.5 text-overlay0"></i>' : failed ? '<i data-icon="circle-x" class="size-3.5 text-red"></i>' : ui.spinner('size-3.5 text-lavender');
+            const icon = done ? '<i data-icon="check" class="size-3.5 text-faint"></i>' : failed ? '<i data-icon="circle-x" class="size-3.5 text-danger"></i>' : ui.spinner('size-3.5 text-purple');
             const time = isEnded(a) ? (a.durationMs ? fmt.dur(a.durationMs) : '') : a.startedAt ? `<span data-start="${a.startedAt}"></span>` : '';
-            return `<li class="flex items-center gap-3 rounded-2xl px-2 py-1.5"><span class="flex size-4 shrink-0 items-center justify-center">${icon}</span><span data-tip="${ui.esc(a.promptPreview || '')}" class="min-w-0 flex-1 ${ui.cls.rowText} text-sm text-subtext1">${ui.esc(a.label || `Agent ${a.index}`)}</span><span class="shrink-0 text-xs text-overlay0 max-sm:hidden">${ui.esc(shortModel(a.model))}</span>${done && a.tokens ? `<span class="shrink-0 text-xs text-overlay0 tabular-nums max-sm:hidden">${fmt.tokens(a.tokens)}</span>` : ''}<span class="w-14 shrink-0 text-right text-xs text-overlay1 tabular-nums">${time}</span></li>`;
+            return `<li class="flex items-center gap-3 rounded-2xl px-2 py-1.5"><span class="flex size-4 shrink-0 items-center justify-center">${icon}</span><span data-tip="${ui.esc(a.promptPreview || '')}" class="min-w-0 flex-1 ${ui.cls.rowText} text-sm text-body">${ui.esc(a.label || `Agent ${a.index}`)}</span><span class="shrink-0 text-xs text-hint max-sm:hidden">${ui.esc(shortModel(a.model))}</span>${done && a.tokens ? `<span class="shrink-0 text-xs text-hint tabular-nums max-sm:hidden">${fmt.tokens(a.tokens)}</span>` : ''}<span class="w-14 shrink-0 text-right text-xs text-hint tabular-nums">${time}</span></li>`;
         };
         const section = (title, list) => (list.length ? `<section>${title ? `<p class="${ui.cls.label} px-2 pt-1 pb-1">${ui.esc(title)}</p>` : ''}<ul class="flex flex-col">${list.map(row).join('')}</ul></section>` : '');
         const placed = new Set();
@@ -1277,7 +1277,7 @@ views.chat = (() => {
     const workflowDone = (wf, m) => {
         wf.done = true;
         workflowProgress(wf, m.workflow_progress);
-        const label = ENDED[m.status] || ['Failed', 'red'];
+        const label = ENDED[m.status] || ['Failed', 'danger'];
         paint(wf.el.querySelector('[data-wf-state]'), `${ui.chip(label[0], { tone: label[1] })}${m.usage?.duration_ms ? `<span>${fmt.dur(m.usage.duration_ms)}</span>` : ''}`);
         paint(wf.el.querySelector('[data-wf-stop]'), '');
         if (m.usage?.total_tokens) wf.el.querySelector('[data-wf-sub]').textContent = `${wf.el.querySelector('[data-wf-sub]').textContent.split(' · ')[0]} · ${fmt.tokens(m.usage.total_tokens)} tokens`;
@@ -1287,14 +1287,14 @@ views.chat = (() => {
     const bgStart = (m) => {
         closeGroup();
         const command = C.rows.get(m.tool_use_id)?.block.input?.command || '';
-        const li = append(`<li data-step data-bg="${ui.esc(m.task_id)}" data-live-task class="${rise()}"><section class="rounded-2xl bg-surface0/50 p-3">
+        const li = append(`<li data-step data-bg="${ui.esc(m.task_id)}" data-live-task class="${rise()}"><section class="rounded-2xl bg-tile p-3">
             <header class="flex items-center gap-3">
-                ${ui.tile('terminal', 'green', 'sm')}
-                <span class="min-w-0 flex-1"><span data-tip="${ui.esc(m.description || 'Background command')}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-text">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-truncate class="block truncate font-mono text-xs text-overlay1">${ui.esc(command)}</span></span>
-                <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-overlay1 tabular-nums">${ui.status('Running', 'green', { pulse: true })}<span data-start="${C.lastTs || Date.now()}"></span></span>
+                ${ui.tile('terminal', 'success', 'sm')}
+                <span class="min-w-0 flex-1"><span data-tip="${ui.esc(m.description || 'Background command')}" data-tip-truncate class="block ${ui.cls.rowText} text-sm text-strong">${ui.esc(m.description || 'Background command')}</span><span data-tip="${ui.esc(command)}" data-tip-truncate class="block truncate font-mono text-xs text-hint">${ui.esc(command)}</span></span>
+                <span data-bg-state class="flex shrink-0 items-center gap-2 text-xs text-hint tabular-nums">${ui.status('Running', 'success', { pulse: true })}<span data-start="${C.lastTs || Date.now()}"></span></span>
                 <span data-bg-stop>${ui.iconButton('square', { tip: 'Stop', size: 'sm', variant: 'danger', action: 'chat-task-stop', attrs: `data-task="${ui.esc(m.task_id)}"` })}</span>
             </header>
-            <pre data-tail data-scroll class="mt-3 hidden max-h-40 overflow-auto rounded-2xl bg-surface0 p-3 font-mono text-xs leading-relaxed text-subtext0"></pre>
+            <pre data-tail data-scroll class="mt-3 hidden max-h-40 overflow-auto rounded-2xl bg-control p-3 font-mono text-xs leading-relaxed text-body"></pre>
         </section></li>`);
         C.tasks.get(m.task_id).card = li;
     };
@@ -1302,7 +1302,7 @@ views.chat = (() => {
     const bgDone = (card, status) => {
         if (!card.hasAttribute('data-live-task')) return;
         card.removeAttribute('data-live-task');
-        const label = ENDED[status] || ['Failed', 'red'];
+        const label = ENDED[status] || ['Failed', 'danger'];
         const start = Number(card.querySelector('[data-bg-state] [data-start]')?.dataset.start || 0);
         paint(card.querySelector('[data-bg-state]'), `${ui.chip(label[0], { tone: label[1] })}${start ? `<span>${fmt.dur((C.replaying ? C.lastTs : Date.now()) - start)}</span>` : ''}`);
         card.querySelector('[data-bg-stop]').remove();
@@ -1337,7 +1337,7 @@ views.chat = (() => {
     const commandTile = (body) => {
         if (!body.trim()) return;
         closeGroup();
-        const li = append(`<li class="rounded-2xl bg-surface0/50 px-4 py-3 ${rise()}"><article class="markdown-body chat-tile"></article></li>`);
+        const li = append(`<li class="rounded-2xl bg-tile px-4 py-3 ${rise()}"><article class="markdown-body chat-tile"></article></li>`);
         md.render(li.querySelector('article'), ansi(body), { breaks: true, literal: true });
         keepDown();
     };
@@ -1356,17 +1356,17 @@ views.chat = (() => {
             if (messages) messages.tokens += since;
             else used.push({ name: 'Messages', key: 'messages', kind: 'used', tokens: since });
         }
-        return used.map((x) => ({ ...x, tone: CONTEXT_TONES[x.key] || 'overlay0' }));
+        return used.map((x) => ({ ...x, tone: CONTEXT_TONES[x.key] || 'faint' }));
     };
 
     const contextCard = ({ total, max, categories }) => {
         if (!max) return;
         closeGroup();
         const used = usedCategories(categories, total);
-        append(`<li class="${rise()}"><section class="rounded-3xl bg-surface0/50 p-4">
-            <header class="mb-3 flex items-baseline gap-2"><span class="font-display text-2xl text-text tabular-nums">${fmt.tokens(total)}</span><span class="text-sm text-overlay1">of ${fmt.tokens(max)}</span><span class="ml-auto text-sm text-overlay1 tabular-nums">${Math.round((total / max) * 100)}%</span></header>
-            <span class="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.4, (x.tokens / max) * 100)}%"></span>`).join('')}</span>
-            <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">${used.map((x) => `<div class="flex min-w-0 items-center gap-2">${ui.dot(x.tone)}<dt class="truncate text-overlay1">${ui.esc(x.name)}</dt><dd class="ml-auto text-subtext1 tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl>
+        append(`<li class="${rise()}"><section class="rounded-3xl bg-tile p-4">
+            <header class="mb-3 flex items-baseline gap-2"><span class="font-display text-2xl text-strong tabular-nums">${fmt.tokens(total)}</span><span class="text-sm text-hint">of ${fmt.tokens(max)}</span><span class="ml-auto text-sm text-hint tabular-nums">${Math.round((total / max) * 100)}%</span></header>
+            <span class="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-control">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.4, (x.tokens / max) * 100)}%"></span>`).join('')}</span>
+            <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">${used.map((x) => `<div class="flex min-w-0 items-center gap-2">${ui.dot(x.tone)}<dt class="truncate text-hint">${ui.esc(x.name)}</dt><dd class="ml-auto text-body tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl>
         </section></li>`);
         keepDown();
     };
@@ -1385,14 +1385,14 @@ views.chat = (() => {
         if (m.subtype !== 'success') {
             if (!interrupted) {
                 const labels = { error_during_execution: 'The turn ended with an error', error_max_turns: 'Stopped at the turn limit', error_max_budget_usd: 'Stopped at the budget limit' };
-                notice('octagon-x', labels[m.subtype] || 'The turn failed', 'red');
+                notice('octagon-x', labels[m.subtype] || 'The turn failed', 'danger');
                 return;
             }
             if (!replyText([...C.older, ...C.log.children])) return;
         } else if (m.num_turns === 0) return;
         const usage = m.usage || {};
         const tokens = (usage.output_tokens || 0) + (usage.input_tokens || 0);
-        const footer = append(`<li data-footer class="group -mt-2 flex items-center gap-3 px-1 text-xs text-overlay0 tabular-nums">
+        const footer = append(`<li data-footer class="group -mt-2 flex items-center gap-3 px-1 text-xs text-hint tabular-nums">
             ${m.duration_ms ? `<span class="flex items-center gap-1"><i data-icon="clock" class="size-3"></i>${fmt.dur(m.duration_ms)}</span>` : ''}
             ${tools ? `<span class="flex items-center gap-1"><i data-icon="wrench" class="size-3"></i>${tools}</span>` : ''}
             ${tokens ? `<span class="flex items-center gap-1"><i data-icon="arrow-down" class="size-3"></i>${fmt.tokens(tokens)}</span>` : ''}
@@ -1457,7 +1457,7 @@ views.chat = (() => {
             if (t?.card) {
                 bgDone(t.card, m.status);
                 const done = m.status === 'completed';
-                const li = notice(done ? 'circle-check' : 'circle-stop', `${t.description} ${m.status === 'killed' ? 'stopped' : m.status}`, done ? 'overlay1' : 'peach');
+                const li = notice(done ? 'circle-check' : 'circle-stop', `${t.description} ${m.status === 'killed' ? 'stopped' : m.status}`, done ? undefined : 'warning');
                 if (done) foldWithWork(li);
             }
             renderStatus();
@@ -1472,19 +1472,19 @@ views.chat = (() => {
             commandTile(String(m.content || ''));
         },
         informational(m) {
-            notice(m.level === 'warning' ? 'triangle-alert' : 'info', ansi(m.content || m.message || ''), m.level === 'warning' ? 'peach' : 'overlay1');
+            notice(m.level === 'warning' ? 'triangle-alert' : 'info', ansi(m.content || m.message || ''), m.level === 'warning' ? 'warning' : undefined);
         },
         api_retry(m) {
-            notice('refresh-cw', `Retrying, attempt ${m.attempt} of ${m.max_retries}`, 'peach');
+            notice('refresh-cw', `Retrying, attempt ${m.attempt} of ${m.max_retries}`, 'warning');
         },
         permission_denied(m) {
-            notice('shield-x', `${m.tool_name || 'A tool'} was denied`, 'peach');
+            notice('shield-x', `${m.tool_name || 'A tool'} was denied`, 'warning');
         },
         model_refusal_fallback(m) {
-            notice('sparkles', m.fallback_model ? `Fell back to ${m.fallback_model}` : 'The model declined and fell back', 'peach');
+            notice('sparkles', m.fallback_model ? `Fell back to ${m.fallback_model}` : 'The model declined and fell back', 'warning');
         },
         session_writes_lost() {
-            notice('triangle-alert', 'Some transcript writes were lost', 'peach');
+            notice('triangle-alert', 'Some transcript writes were lost', 'warning');
         },
         commands_changed(m) {
             if (C.init && Array.isArray(m.commands)) C.init.commands = m.commands;
@@ -1602,8 +1602,8 @@ views.chat = (() => {
 
     const renderFiles = () => {
         const files = draftOf(C.id).files;
-        const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${ui.cls.focus} ${cls}"><i data-icon="x" class="size-3"></i></button>`;
-        const el = paint('[data-chat-files]', files.map((f, i) => `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-surface1 object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-surface1')}</span>`).join(''));
+        const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-hint transition-colors hover:bg-raised hover:text-strong ${ui.cls.focus} ${cls}"><i data-icon="x" class="size-3"></i></button>`;
+        const el = paint('[data-chat-files]', files.map((f, i) => `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-raised object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-raised')}</span>`).join(''));
         el.hidden = !files.length;
     };
 
@@ -1692,13 +1692,13 @@ views.chat = (() => {
         const agents = !i && !q.held && (next || q.unfinished) && !turnOf(C.id) ? C.snap.agents : 0;
         const resumable = q.held && ok && !turnOf(C.id);
         const button = (name, tip, action) => ui.iconButton(name, { tip, size: 'sm', action, attrs: `data-id="${ui.esc(q.id)}"` });
-        const state = q.held ? ui.chip('Paused', { tone: 'peach' }) : agents ? ui.chip(`Waiting for ${fmt.plural(agents, 'agent')}`) : waiting || !q.sent ? ui.chip('Queued') : '';
-        const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : q.unfinished && n === q.sent - 1 ? 'bg-peach' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve in-[.light]:bg-mauve/75' : 'bg-mauve in-[.light]:bg-mauve/75'}"></span>`).join('');
-        return `<li class="flex flex-col gap-1.5 rounded-2xl bg-surface0/50 pr-1 pl-3 text-sm ${waiting ? 'py-0.5' : 'pt-1 pb-2.5'}">
+        const state = q.held ? ui.chip('Paused', { tone: 'warning' }) : agents ? ui.chip(`Waiting for ${fmt.plural(agents, 'agent')}`) : waiting || !q.sent ? ui.chip('Queued') : '';
+        const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-raised' : q.unfinished && n === q.sent - 1 ? 'bg-warning' : working && n === q.sent - 1 ? 'animate-pulse bg-lead' : 'bg-lead'}"></span>`).join('');
+        return `<li class="flex flex-col gap-1.5 rounded-2xl bg-tile pr-1 pl-3 text-sm ${waiting ? 'py-0.5' : 'pt-1 pb-2.5'}">
             <div class="flex min-h-8 items-center gap-2">
-                <i data-icon="${q.compact ? views.compact.icon : 'list-ordered'}" class="size-3.5 shrink-0 text-overlay1"></i>
-                <span class="min-w-0 ${ui.cls.rowText} text-text">${ui.esc(q.title)}</span>
-                <span class="shrink-0 text-xs text-overlay1 tabular-nums">${waiting ? fmt.plural(total, 'prompt') : `${q.sent} of ${total}`}</span>
+                <i data-icon="${q.compact ? views.compact.icon : 'list-ordered'}" class="size-3.5 shrink-0 text-hint"></i>
+                <span class="min-w-0 ${ui.cls.rowText} text-strong">${ui.esc(q.title)}</span>
+                <span class="shrink-0 text-xs text-hint tabular-nums">${waiting ? fmt.plural(total, 'prompt') : `${q.sent} of ${total}`}</span>
                 ${state}
                 <span class="ml-auto flex shrink-0">
                     ${resumable ? button('play', !q.unfinished ? `Resume with step ${q.sent + 1}` : q.sent ? `Resume step ${q.sent}` : 'Resume the stopped work', 'chat-sequence-resume') : ''}
@@ -1708,8 +1708,8 @@ views.chat = (() => {
                 </span>
             </div>
             ${waiting ? '' : `<div class="flex gap-1 pr-2">${bars}</div>`}
-            ${q.unfinished ? `<p class="truncate pr-2 text-xs text-overlay1">${q.sent ? `Step ${q.sent} did not finish: <span class="text-subtext0">${ui.esc(q.prompts[q.sent - 1].replace(/\s+/g, ' '))}</span>` : 'The work stopped for compaction did not finish'}</p>` : ''}
-            ${next && !waiting ? `<p class="truncate pr-2 text-xs text-overlay1">Next: <span class="text-subtext0">${ui.esc(next.replace(/\s+/g, ' '))}</span></p>` : ''}
+            ${q.unfinished ? `<p class="truncate pr-2 text-xs text-hint">${q.sent ? `Step ${q.sent} did not finish: <span class="text-body">${ui.esc(q.prompts[q.sent - 1].replace(/\s+/g, ' '))}</span>` : 'The work stopped for compaction did not finish'}</p>` : ''}
+            ${next && !waiting ? `<p class="truncate pr-2 text-xs text-hint">Next: <span class="text-body">${ui.esc(next.replace(/\s+/g, ' '))}</span></p>` : ''}
         </li>`;
     };
 
@@ -1719,20 +1719,20 @@ views.chat = (() => {
         const paused = b.held || !b.armed;
         const ok = isLive();
         const later = (C.snap?.later || []).toSorted((x, y) => x.at - y.at);
-        const timed = later.map((m) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
-            <span data-tip="${m.held ? 'Overdue. Send it now or remove it' : `Sends ${fmt.when(m.at)}`}" class="flex shrink-0"><i data-icon="${m.held ? 'alarm-clock-off' : 'alarm-clock'}" class="size-3.5 ${m.held ? 'text-peach' : 'text-overlay1'}"></i></span>
-            <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(m.title || m.text)}</span>
-            ${m.prompts ? `<span class="shrink-0 text-xs text-overlay1 tabular-nums">${fmt.plural(m.prompts.length, 'prompt')}</span>` : ''}
-            ${m.held ? ui.chip('Overdue', { tone: 'peach' }) : `<span data-later-at="${m.at}" class="shrink-0 text-xs text-overlay1 tabular-nums"></span>`}
+        const timed = later.map((m) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-tile py-0.5 pr-1 pl-3 text-sm">
+            <span data-tip="${m.held ? 'Overdue. Send it now or remove it' : `Sends ${fmt.when(m.at)}`}" class="flex shrink-0"><i data-icon="${m.held ? 'alarm-clock-off' : 'alarm-clock'}" class="size-3.5 ${m.held ? 'text-warning' : 'text-hint'}"></i></span>
+            <span class="min-w-0 flex-1 ${ui.cls.rowText} text-body">${ui.esc(m.title || m.text)}</span>
+            ${m.prompts ? `<span class="shrink-0 text-xs text-hint tabular-nums">${fmt.plural(m.prompts.length, 'prompt')}</span>` : ''}
+            ${m.held ? ui.chip('Overdue', { tone: 'warning' }) : `<span data-later-at="${m.at}" class="shrink-0 text-xs text-hint tabular-nums"></span>`}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-later-send', attrs: `data-id="${ui.esc(m.id)}"` }) : ''}
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-later-remove', attrs: `data-id="${ui.esc(m.id)}"` })}
         </li>`).join('');
         const sequences = (C.snap?.sequences || []).filter((q) => !q.task || q.prompts.length > 1);
         const waits = !sequencingOf(C.id) ? 'Sends when the current turn ends' : C.snap?.settling || C.snap?.sequences?.[0]?.compact ? 'Sends after the compaction' : 'Sends when the playbook ends';
-        const el = paint('[data-chat-outbox]', sequences.map((q, i) => sequenceHtml(q, i, ok)).join('') + b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
-            <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : waits}" class="flex shrink-0"><i data-icon="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
-            <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
-            ${x.files.length ? `<span class="flex shrink-0 items-center gap-1 text-xs text-overlay1 tabular-nums"><i data-icon="paperclip" class="size-3"></i>${x.files.length}</span>` : ''}
+        const el = paint('[data-chat-outbox]', sequences.map((q, i) => sequenceHtml(q, i, ok)).join('') + b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-tile py-0.5 pr-1 pl-3 text-sm">
+            <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : waits}" class="flex shrink-0"><i data-icon="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-hint"></i></span>
+            <span class="min-w-0 flex-1 ${ui.cls.rowText} text-body">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
+            ${x.files.length ? `<span class="flex shrink-0 items-center gap-1 text-xs text-hint tabular-nums"><i data-icon="paperclip" class="size-3"></i>${x.files.length}</span>` : ''}
             ${ok ? ui.iconButton('arrow-up', { tip: 'Send now', size: 'sm', action: 'chat-outbox-send', attrs: `data-id="${ui.esc(x.id)}"` }) : ''}
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-outbox-remove', attrs: `data-id="${ui.esc(x.id)}"` })}
         </li>`).join('') + timed);
@@ -1888,7 +1888,7 @@ views.chat = (() => {
         const pct = Math.round(c.percentage ?? (c.totalTokens / c.maxTokens) * 100);
         const r = 7;
         const len = 2 * Math.PI * r;
-        return `<span data-tip="Context ${fmt.tokens(c.totalTokens)} of ${fmt.tokens(c.maxTokens)}" class="flex h-8 items-center gap-1.5 px-2 text-xs text-overlay1 tabular-nums"><svg viewBox="0 0 18 18" class="size-4 -rotate-90"><circle cx="9" cy="9" r="${r}" fill="none" stroke="var(--ctp-surface1)" stroke-width="2.5"/><circle cx="9" cy="9" r="${r}" fill="none" stroke="var(--ctp-${pct > 80 ? 'peach' : 'mauve'})" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(len * Math.max(pct, 2)) / 100} ${len}"/></svg>${pct}%</span>`;
+        return `<span data-tip="Context ${fmt.tokens(c.totalTokens)} of ${fmt.tokens(c.maxTokens)}" class="flex h-8 items-center gap-1.5 px-2 text-xs text-hint tabular-nums"><svg viewBox="0 0 18 18" class="size-4 -rotate-90"><circle cx="9" cy="9" r="${r}" fill="none" stroke="var(--c-raised)" stroke-width="2.5"/><circle cx="9" cy="9" r="${r}" fill="none" stroke="var(--c-${pct > 80 ? 'warning' : 'lead'})" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(len * Math.max(pct, 2)) / 100} ${len}"/></svg>${pct}%</span>`;
     };
 
     const renderStatus = () => {
@@ -1898,23 +1898,23 @@ views.chat = (() => {
         let left = '';
         let label = '';
         if (state === 'requires_action') {
-            left = `${ui.dot('yellow', { pulse: true })}<span class="text-yellow">Waiting for approval</span>`;
+            left = `${ui.dot('pending', { pulse: true })}<span class="text-pending-text">Waiting for approval</span>`;
         } else if (state === 'running') {
             if (!C.turn.start) C.turn.start = Date.now();
             label = snap.status === 'compacting' ? 'Compacting' : C.activity || 'Working';
-            left = `${ui.spinner('size-3.5 shrink-0 text-mauve')}<span data-status-label class="min-w-0 truncate text-subtext0"></span>
-                <span data-turn-elapsed class="shrink-0 text-overlay1 tabular-nums"></span>
-                <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-overlay1 tabular-nums"><i data-icon="arrow-down" class="size-3"></i><span></span></span>`;
+            left = `${ui.spinner('size-3.5 shrink-0 text-lead')}<span data-status-label class="min-w-0 truncate text-body"></span>
+                <span data-turn-elapsed class="shrink-0 text-hint tabular-nums"></span>
+                <span data-thinking hidden class="flex shrink-0 items-center gap-1 text-hint tabular-nums"><i data-icon="arrow-down" class="size-3"></i><span></span></span>`;
         } else if (state === 'starting') {
-            left = `${ui.spinner('size-3.5 shrink-0 text-overlay1')}<span class="text-overlay1">Starting ${binary()}</span>`;
+            left = `${ui.spinner('size-3.5 shrink-0 text-hint')}<span class="text-hint">Starting ${binary()}</span>`;
         }
         if (state !== 'running' && state !== 'requires_action') C.turn.start = 0;
         const tasks = (snap?.tasks || []).filter((t) => !t.ambient);
         const pills = Object.entries(TASK_KINDS).map(([kind, [icon]]) => {
             const n = tasks.filter((t) => t.task_type === kind).length;
-            return n ? `<button type="button" data-action="chat-tasks" aria-expanded="false" data-tip="${fmt.plural(n, TASK_KINDS[kind][1].toLowerCase())}" class="flex h-7 items-center gap-1.5 rounded-full bg-surface0 px-2.5 text-text transition-colors hover:bg-surface1 ${ui.cls.focus}">${kind === 'local_bash' ? ui.dot('green', { pulse: true }) : ''}<i data-icon="${icon}" class="size-3.5 text-overlay1"></i>${n}</button>` : '';
+            return n ? `<button type="button" data-action="chat-tasks" aria-expanded="false" data-tip="${fmt.plural(n, TASK_KINDS[kind][1].toLowerCase())}" class="flex h-7 items-center gap-1.5 rounded-full bg-control px-2.5 text-strong transition-colors hover:bg-raised ${ui.cls.focus}">${kind === 'local_bash' ? ui.dot('success', { pulse: true }) : ''}<i data-icon="${icon}" class="size-3.5 text-hint"></i>${n}</button>` : '';
         }).join('');
-        const status = left ? `<span class="flex h-7 min-w-0 items-center gap-2 rounded-full bg-surface0 px-3">${left}</span>` : '';
+        const status = left ? `<span class="flex h-7 min-w-0 items-center gap-2 rounded-full bg-control px-3">${left}</span>` : '';
         const html = status + (pills ? `<span class="ml-auto flex shrink-0 items-center gap-1.5">${pills}</span>` : '');
         const labelEl = paint('[data-chat-status]', html)?.querySelector('[data-status-label]');
         if (labelEl) write(labelEl, label);
@@ -1942,21 +1942,21 @@ views.chat = (() => {
         let body = '';
         if (!C.loaded) body = '';
         else if (!snap) {
-            body = ui.banner({ tone: 'blue', icon: 'moon', body: 'No session is running. Continue the last conversation to chat here.', actions: ui.button('Continue', { icon: 'play', size: 'sm', variant: 'primary', action: 'chat-continue' }) });
+            body = ui.banner({ tone: 'info', icon: 'moon', body: 'No session is running. Continue the last conversation to chat here.', actions: ui.button('Continue', { icon: 'play', size: 'sm', variant: 'primary', action: 'chat-continue' }) });
         } else if (snap.state === 'exited') {
             const err = ansi(snap.exit?.stderr || snap.exit?.error || '').trim();
             body = ui.banner({
-                tone: 'red',
+                tone: 'danger',
                 icon: 'circle-x',
                 title: `${binary()} exited with code ${snap.exit?.code ?? '?'}`,
-                body: err ? `<pre data-scroll class="mt-2 max-h-32 overflow-auto rounded-2xl bg-base p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-subtext0">${ui.esc(err.slice(-4000))}</pre>` : 'Restart continues the same conversation.',
+                body: err ? `<pre data-scroll class="mt-2 max-h-32 overflow-auto rounded-2xl bg-well p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-body">${ui.esc(err.slice(-4000))}</pre>` : 'Restart continues the same conversation.',
                 actions: ui.button('Restart', { icon: 'rotate-cw', size: 'sm', action: 'project-restart' }),
             });
         } else {
             const five = fiveHour();
             const level = five && ui.level(shareLeft(five));
             if (five && level !== 'ok' && C.dismissed !== five.resetsAt) {
-                body = ui.banner({ tone: level === 'out' ? 'red' : 'peach', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-text">${Math.round(shareLeft(five) * 100)}%</span> left${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
+                body = ui.banner({ tone: level === 'out' ? 'danger' : 'warning', icon: 'gauge', body: `5-hour limit at <span class="font-medium text-strong">${Math.round(shareLeft(five) * 100)}%</span> left${five.resetsAt ? `, resets ${fmt.time(five.resetsAt)}` : ''}`, actions: ui.iconButton('x', { tip: 'Dismiss', size: 'sm', action: 'chat-banner-dismiss' }) });
             }
         }
         paint('[data-chat-banner]', body);
@@ -1967,13 +1967,13 @@ views.chat = (() => {
         if (!s) return '';
         const c = s.context;
         const used = usedCategories(c?.categories, c?.totalTokens);
-        const context = c?.maxTokens ? ui.section('Context', `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-text tabular-nums">${fmt.tokens(c.totalTokens)} <span class="text-overlay1">/ ${fmt.tokens(c.maxTokens)}</span></span><span class="text-overlay1 tabular-nums">${Math.round(c.percentage ?? (c.totalTokens / c.maxTokens) * 100)}%</span></div>
-            <span class="flex h-1.5 gap-px overflow-hidden rounded-full bg-surface0">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.5, (x.tokens / c.maxTokens) * 100)}%"></span>`).join('')}</span>
-            <dl class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${used.map((x) => `<div class="flex min-w-0 items-center gap-1.5">${ui.dot(x.tone)}<dt class="truncate text-overlay1">${ui.esc(x.name)}</dt><dd class="ml-auto text-subtext0 tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl></div>`) : '';
+        const context = c?.maxTokens ? ui.section('Context', `<div class="px-2"><div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="text-strong tabular-nums">${fmt.tokens(c.totalTokens)} <span class="text-hint">/ ${fmt.tokens(c.maxTokens)}</span></span><span class="text-hint tabular-nums">${Math.round(c.percentage ?? (c.totalTokens / c.maxTokens) * 100)}%</span></div>
+            <span class="flex h-1.5 gap-px overflow-hidden rounded-full bg-control">${used.map((x) => `<span class="h-full bg-${x.tone}" style="width:${Math.max(0.5, (x.tokens / c.maxTokens) * 100)}%"></span>`).join('')}</span>
+            <dl class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${used.map((x) => `<div class="flex min-w-0 items-center gap-1.5">${ui.dot(x.tone)}<dt class="truncate text-hint">${ui.esc(x.name)}</dt><dd class="ml-auto text-body tabular-nums">${fmt.tokens(x.tokens)}</dd></div>`).join('')}</dl></div>`) : '';
         const w = s.limits?.unifiedWindows || {};
         const out = s.limits?.exhausted;
-        const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-red"><i data-icon="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
-        const failed = s.limits?.error ? `<p class="flex items-start gap-2 px-2 text-xs text-overlay1"><i data-icon="circle-alert" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere">Couldn't read usage: ${ui.esc(s.limits.error)}</span></p>` : '';
+        const exhausted = out ? `<p class="flex items-center gap-2 px-2 text-xs text-danger-text"><i data-icon="circle-alert" class="size-3.5 shrink-0"></i>Quota exhausted${out.resetsAt ? `, resets ${fmt.day(out.resetsAt)}` : ''}</p>` : '';
+        const failed = s.limits?.error ? `<p class="flex items-start gap-2 px-2 text-xs text-hint"><i data-icon="circle-alert" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0 wrap-anywhere">Couldn't read usage: ${ui.esc(s.limits.error)}</span></p>` : '';
         const limits = w.five_hour || w.seven_day || out || failed ? ui.section('Limits', `<div class="flex flex-col gap-3">${exhausted}${failed}${limitBar('5-hour', w.five_hour, fmt.time, 'px-2')}${limitBar('Weekly', w.seven_day, fmt.day, 'px-2')}</div>`) : '';
         return `${context}${limits}`;
     };
@@ -1993,8 +1993,8 @@ views.chat = (() => {
             if (host.dataset.keys !== keys) {
                 host.dataset.keys = keys;
                 host.innerHTML = shown.map((x) => (x.key === 'error'
-                    ? `<span data-limit="error" data-tip="${ui.esc(x.tip)}" class="grid size-10 place-items-center text-overlay1"><i data-icon="gauge" class="size-4"></i></span>`
-                    : `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="relative grid size-10 place-items-center">${ui.ring(x.left, { size: 'size-7', stroke: 2 })}<span class="absolute text-[11px] leading-none font-medium text-subtext0">${x.mark}</span></span>`)).join('');
+                    ? `<span data-limit="error" data-tip="${ui.esc(x.tip)}" class="grid size-10 place-items-center text-hint"><i data-icon="gauge" class="size-4"></i></span>`
+                    : `<span data-limit="${x.key}" data-tip="${ui.esc(x.tip)}" class="relative grid size-10 place-items-center">${ui.ring(x.left, { size: 'size-7', stroke: 2 })}<span class="absolute text-[11px] leading-none font-medium text-body">${x.mark}</span></span>`)).join('');
                 ui.icons(host);
                 return;
             }
@@ -2043,8 +2043,8 @@ views.chat = (() => {
         draw() {
             const { items, active } = slash;
             const markup = items.length
-                ? items.map((c, i) => `<li role="option" data-cmd="${ui.esc(c.name)}" data-index="${i}" aria-selected="${i === active}" class="flex cursor-pointer items-baseline gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-surface0 text-text' : 'text-subtext0'}"><span class="shrink-0 font-mono text-text">/${ui.esc(c.name)}</span>${c.argumentHint ? `<span class="shrink-0 font-mono text-xs text-overlay0 max-sm:hidden">${ui.esc(c.argumentHint)}</span>` : ''}<span class="min-w-0 flex-1 truncate text-xs text-overlay1">${ui.esc(c.description)}</span></li>`).join('')
-                : '<li class="px-3 py-6 text-center text-sm text-overlay1">No matches</li>';
+                ? items.map((c, i) => `<li role="option" data-cmd="${ui.esc(c.name)}" data-index="${i}" aria-selected="${i === active}" class="flex cursor-pointer items-baseline gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? 'bg-control text-strong' : 'text-body'}"><span class="shrink-0 font-mono text-strong">/${ui.esc(c.name)}</span>${c.argumentHint ? `<span class="shrink-0 font-mono text-xs text-hint max-sm:hidden">${ui.esc(c.argumentHint)}</span>` : ''}<span class="min-w-0 flex-1 truncate text-xs text-hint">${ui.esc(c.description)}</span></li>`).join('')
+                : '<li class="px-3 py-6 text-center text-sm text-hint">No matches</li>';
             const anchor = $('[data-chat-composer]');
             if (!slash.open) {
                 const pop = ui.popover.open(anchor, '<ul role="listbox" data-slash class="flex flex-col"></ul>', { matchWidth: true, onClose: () => { slash.open = false; } });
@@ -2192,7 +2192,7 @@ views.chat = (() => {
         if (open) stayAt(b);
     });
 
-    ui.on('chat-image', (b) => viewer.image(b.currentSrc || b.dataset.src, b.alt || 'Image', 'chat-image-close', b.closest('picture') ? 'bg-crust' : undefined));
+    ui.on('chat-image', (b) => viewer.image(b.currentSrc || b.dataset.src, b.alt || 'Image', 'chat-image-close', b.closest('picture') ? 'bg-ground' : undefined));
     document.addEventListener('keydown', (e) => {
         if (!['Enter', ' '].includes(e.key) || !e.target.matches?.('img[data-action="chat-image"]')) return;
         e.preventDefault();

@@ -49,5 +49,5 @@ Settings > General shows the ClaudeX version and checks GitHub for a newer relea
 ## Usage and machine
 
 - **Usage:** Settings > General shows each Claude account's login state and 5-hour and weekly usage, and every Antigravity quota group. ClaudeX reads it when the tab opens and reuses it for 5 minutes. The refresh button reads it again.
-- **Expiring logins:** an account's login chip turns peach in the last week before that login ends.
+- **Expiring logins:** an account's login chip shows the end date, in the theme's warning color, in the last week before that login ends.
 - **Machine:** Settings > Machine shows the installed `claude` and `agy` versions and the listening TCP ports with their processes. It is read when Settings opens and on refresh.

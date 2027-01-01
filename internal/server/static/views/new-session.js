@@ -4,19 +4,19 @@ views.newSession = (() => {
     const section = ({ icon, title, aside = '', body, cls = '' }) => `
         <section class="flex flex-col gap-4 ${cls}">
             <header class="flex items-center gap-2.5">
-                <i data-icon="${icon}" class="size-4 text-overlay1"></i>
-                <h3 class="flex-1 font-display text-[16px] font-medium text-text">${title}</h3>
+                <i data-icon="${icon}" class="size-4 text-hint"></i>
+                <h3 class="flex-1 font-display text-[16px] font-medium text-strong">${title}</h3>
                 ${aside}
             </header>
             ${body}
         </section>`;
 
     const note = (tone, icon, text, attrs = '') => {
-        const tones = { muted: 'text-overlay1', red: 'text-red', green: 'text-green', peach: 'text-peach' };
+        const tones = { muted: 'text-hint', danger: 'text-danger-text', success: 'text-success-text', warning: 'text-warning-text' };
         return `<p ${attrs} class="flex items-start gap-2 px-1 text-xs leading-relaxed ${tones[tone]}"><i data-icon="${icon}" class="mt-px size-3.5 shrink-0"></i><span class="min-w-0">${text}</span></p>`;
     };
 
-    const spinner = (text) => `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-icon="loader-circle" class="size-3.5 animate-spin"></i>${ui.esc(text)}</p>`;
+    const spinner = (text) => `<p class="flex items-center gap-2 px-1 text-xs text-hint"><i data-icon="loader-circle" class="size-3.5 animate-spin"></i>${ui.esc(text)}</p>`;
 
     let opening = false;
 
@@ -95,7 +95,7 @@ views.newSession = (() => {
             const slot = 'data-region="name-check"';
             if (!name) return note('muted', 'info', 'Lowercase letters, digits, dots, dashes, and underscores.', slot);
             if (nameError(name)) return `<p ${slot} hidden></p>`;
-            return note('green', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root().path}/${name}`)}</span>`, slot);
+            return note('success', 'circle-check', `${s.source === 'empty' ? 'Creates' : 'Clones into'} <span class="font-mono">${ui.esc(`${root().path}/${name}`)}</span>`, slot);
         };
 
         const validity = () => {
@@ -139,24 +139,24 @@ views.newSession = (() => {
             const p = project();
             if (!p) return note('muted', 'info', `Every folder in ${roots().length > 1 ? 'the project roots' : 'the project root'} is listed. Type to filter.`);
             const chips = [
-                p.active ? ui.status('Active', 'green', { pulse: true }) : ui.status('Inactive'),
+                p.active ? ui.status('Active', 'success', { pulse: true }) : ui.status('Inactive'),
                 agent.agy(p) || agent.n(p) ? ui.chip(agent.label(p), { icon: agent.icon(p), tip: agent.tip(p) }) : '',
                 ui.chip(`Last active ${ui.timeAgo(p.lastActive)}`, { icon: 'clock' }),
             ].join('');
             const blocked = p.active
-                ? ui.banner({ tone: 'red', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
+                ? ui.banner({ tone: 'danger', icon: 'circle-alert', title: 'A session already runs here', body: 'One directory runs one session at a time.', actions: ui.button('Open project', { size: 'sm', variant: 'danger', icon: 'arrow-up-right', attrs: 'data-ns="open-project"' }) })
                 : '';
-            return `<p class="truncate px-1 font-mono text-xs text-overlay1">${ui.esc(p.dir)}</p><p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
+            return `<p class="truncate px-1 font-mono text-xs text-hint">${ui.esc(p.dir)}</p><p class="flex flex-wrap gap-1.5">${chips}</p>${blocked}`;
         };
 
         const reposHtml = () => {
-            if (s.reposError) return `<li class="flex flex-col items-center gap-3 px-3 py-10 text-center text-sm text-red"><i data-icon="circle-alert" class="size-5"></i><span>${ui.esc(s.reposError)}</span>${ui.button('Retry', { size: 'sm', icon: 'rotate-ccw', attrs: 'data-ns="retry-repos"' })}</li>`;
+            if (s.reposError) return `<li class="flex flex-col items-center gap-3 px-3 py-10 text-center text-sm text-danger-text"><i data-icon="circle-alert" class="size-5"></i><span>${ui.esc(s.reposError)}</span>${ui.button('Retry', { size: 'sm', icon: 'rotate-ccw', attrs: 'data-ns="retry-repos"' })}</li>`;
             if (!s.repos) {
                 return Array.from({ length: 6 }, (_, i) => `<li class="flex items-center gap-3 rounded-2xl px-3 py-2.5">${ui.skeleton('size-4 shrink-0')}<span class="flex min-w-0 flex-1 flex-col gap-1.5">${ui.skeleton(`h-3 ${['w-2/5', 'w-3/5', 'w-1/2'][i % 3]}`)}${ui.skeleton('h-2.5 w-1/2')}</span></li>`).join('');
             }
             const q = s.repoQuery.trim();
             const items = q ? s.repos.map((r) => ({ r, score: ui.fuzzy(q, r.full) })).filter((x) => x.score >= 0).sort((a, b) => b.score - a.score).map((x) => x.r) : s.repos;
-            if (!items.length) return `<li class="px-3 py-10 text-center text-sm text-overlay1">No repository matches “${ui.esc(q)}”</li>`;
+            if (!items.length) return `<li class="px-3 py-10 text-center text-sm text-hint">No repository matches “${ui.esc(q)}”</li>`;
             const shown = items.slice(0, LIST_CAP);
             if (s.repo && !shown.some((r) => r.full === s.repo)) {
                 const picked = items.find((r) => r.full === s.repo);
@@ -165,14 +165,14 @@ views.newSession = (() => {
             return shown.map((r) => {
                 const [owner, name] = r.full.split('/');
                 const on = r.full === s.repo;
-                return `<li><button type="button" role="option" aria-selected="${on}" data-ns="repo" data-repo="${ui.esc(r.full)}" class="group flex w-full items-center gap-3 ${ui.cls.row} px-3 py-2.5 text-left aria-selected:bg-surface0 aria-selected:hover:bg-surface0 ${ui.cls.focus}">
-                    <i data-icon="${r.private ? 'lock' : 'book-marked'}" class="size-4 shrink-0 text-overlay1 group-aria-selected:text-mauve"></i>
+                return `<li><button type="button" role="option" aria-selected="${on}" data-ns="repo" data-repo="${ui.esc(r.full)}" class="group flex w-full items-center gap-3 ${ui.cls.row} px-3 py-2.5 text-left aria-selected:bg-control aria-selected:hover:bg-control ${ui.cls.focus}">
+                    <i data-icon="${r.private ? 'lock' : 'book-marked'}" class="size-4 shrink-0 text-hint group-aria-selected:text-lead"></i>
                     <span class="min-w-0 flex-1">
-                        <span class="block ${ui.cls.rowText} text-sm"><span class="text-overlay1">${ui.esc(owner)}/</span><span class="text-text">${ui.esc(name)}</span></span>
-                        <span class="block truncate text-xs text-overlay1">${ui.esc(r.description)}</span>
+                        <span class="block ${ui.cls.rowText} text-sm"><span class="text-hint">${ui.esc(owner)}/</span><span class="text-strong">${ui.esc(name)}</span></span>
+                        <span class="block truncate text-xs text-hint">${ui.esc(r.description)}</span>
                     </span>
-                    <span class="hidden shrink-0 text-xs text-overlay0 sm:inline">${ui.timeAgo(r.updatedAt)}</span>
-                    <i data-icon="check" class="size-4 shrink-0 text-mauve ${on ? '' : 'invisible'}"></i>
+                    <span class="hidden shrink-0 text-xs text-hint sm:inline">${ui.timeAgo(r.updatedAt)}</span>
+                    <i data-icon="check" class="size-4 shrink-0 text-lead ${on ? '' : 'invisible'}"></i>
                 </button></li>`;
             }).join('') + moreRow(items);
         };
@@ -192,8 +192,8 @@ views.newSession = (() => {
                     <span class="-mr-3 -ml-2 block">${ui.switch({ name: 'ns-init-git', label: 'Initialize git', hint: 'Runs git init -b main in the new directory', checked: s.initGit })}</span>`;
             }
             return `
-                <p class="flex items-center gap-2.5 px-1 text-sm text-subtext0">
-                    <i data-icon="fa-github" class="size-4 shrink-0 text-overlay1"></i>
+                <p class="flex items-center gap-2.5 px-1 text-sm text-body">
+                    <i data-icon="fa-github" class="size-4 shrink-0 text-hint"></i>
                     <span class="flex-1">Your GitHub repositories</span>
                     ${s.repos ? ui.chip(`${s.repos.length} repos`) : ''}
                 </p>
@@ -205,7 +205,7 @@ views.newSession = (() => {
         const sourceHtml = () => section({
             icon: 'folder-tree',
             title: 'Directory',
-            aside: roots().length > 1 ? '' : `<span class="font-mono text-xs text-overlay1">${ui.esc(root().path)}</span>`,
+            aside: roots().length > 1 ? '' : `<span class="font-mono text-xs text-hint">${ui.esc(root().path)}</span>`,
             body: `
                 ${ui.segmented({
                     name: 'ns-source',
@@ -228,7 +228,7 @@ views.newSession = (() => {
         };
 
         const agyFieldsHtml = () => {
-            if (s.agyError) return note('red', 'circle-alert', `Antigravity models failed to load: ${ui.esc(s.agyError)}`);
+            if (s.agyError) return note('danger', 'circle-alert', `Antigravity models failed to load: ${ui.esc(s.agyError)}`);
             if (!s.agyModels) return spinner('Loading the Antigravity models');
             const hint = "The project's last setting, or agy's default";
             const levels = agyLevels();
@@ -251,7 +251,7 @@ views.newSession = (() => {
         };
 
         const mcpHtml = () => {
-            if (views.mcp.failure()) return note('red', 'circle-alert', `The MCP servers failed to load: ${ui.esc(views.mcp.failure())}`);
+            if (views.mcp.failure()) return note('danger', 'circle-alert', `The MCP servers failed to load: ${ui.esc(views.mcp.failure())}`);
             return views.mcp.count() ? views.mcp.field('ns-servers', s.servers) : '';
         };
 
@@ -335,12 +335,12 @@ views.newSession = (() => {
         };
 
         const commandHtml = () => {
-            const tones = { env: 'text-overlay1', bin: 'text-mauve', flag: 'text-text', value: 'text-peach' };
-            return `<span class="select-none text-overlay0">$ </span>${command().map(([k, v]) => `<span class="${tones[k]}">${ui.esc(v)}</span>`).join(' ')}`;
+            const tones = { env: 'text-hint', bin: 'text-lead-text', flag: 'text-strong', value: 'text-warning-text' };
+            return `<span class="select-none text-hint">$ </span>${command().map(([k, v]) => `<span class="${tones[k]}">${ui.esc(v)}</span>`).join(' ')}`;
         };
 
         const footerHtml = () => `
-            <p class="flex min-w-0 basis-full items-center gap-1 rounded-full bg-base py-1 pl-4 pr-1 md:mr-auto md:basis-0 md:flex-1">
+            <p class="flex min-w-0 basis-full items-center gap-1 rounded-full bg-well py-1 pl-4 pr-1 md:mr-auto md:basis-0 md:flex-1">
                 <span class="relative min-w-0 flex-1"><code data-region="command" data-scroll data-scroll-cue class="block overflow-x-auto whitespace-nowrap pt-1.5 pb-2.5 font-mono text-xs">${commandHtml()}</code></span>
                 ${ui.iconButton('copy', { tip: 'Copy command', size: 'sm', attrs: 'data-ns="copy"' })}
             </p>
