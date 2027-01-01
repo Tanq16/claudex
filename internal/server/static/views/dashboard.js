@@ -32,7 +32,7 @@ views.dashboard = (() => {
     const byName = (a, b) => a.name.localeCompare(b.name) || pathOf(a).localeCompare(pathOf(b));
     const part = (name) => root.querySelector(`[data-dash="${name}"]`);
 
-    const link = (p, cls = '') => `<a href="${ui.esc(projects.link(p.id))}" class="rounded-lg ${ui.cls.focus} ${cls}">${ui.esc(p.name)}</a>`;
+    const link = (p, cls = '') => `<a href="${ui.esc(projects.link(p.id))}" data-tip="${ui.esc(p.name)}" data-tip-truncate class="rounded-lg ${ui.cls.focus} ${cls}">${ui.esc(p.name)}</a>`;
     const path = (p, cls = '') => `<span data-tip="${ui.esc(pathOf(p))}" data-tip-truncate class="truncate font-mono text-xs text-overlay1 ${cls}">${ui.esc(pathOf(p))}</span>`;
 
     const timeOf = (p, kind) => {
@@ -88,7 +88,7 @@ views.dashboard = (() => {
 
     const offRow = (p) => `<li data-action="dash-open" data-id="${ui.esc(p.id)}" class="flex min-h-10 cursor-pointer items-center gap-3 py-1 pr-1 pl-3 ${ui.cls.row}">
         <span class="flex min-w-0 flex-1 flex-col">
-            ${link(p, 'block truncate text-sm text-subtext0 max-sm:whitespace-normal max-sm:wrap-anywhere')}
+            ${link(p, `block ${ui.cls.rowText} text-sm text-subtext0 max-sm:whitespace-normal max-sm:wrap-anywhere`)}
             ${shared(p) ? path(p, 'sm:hidden') : ''}
         </span>
         ${p.run?.state === 'exited' ? ui.status('Exited', 'red') : ''}

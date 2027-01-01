@@ -317,6 +317,9 @@ func (s *Server) prepareSource(r *http.Request, req startRequest, dir string) er
 	if req.Source != "empty" && req.Source != "clone" {
 		return fail(http.StatusBadRequest, "source must be existing, empty, or clone")
 	}
+	if err := s.requireDir(filepath.Dir(dir)); err != nil {
+		return err
+	}
 	if !newDirName.MatchString(req.Name) {
 		return fail(http.StatusBadRequest, "%q is not a valid directory name; use lowercase letters, digits, dots, dashes, and underscores", req.Name)
 	}

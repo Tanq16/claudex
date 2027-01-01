@@ -101,10 +101,11 @@ func (s *Server) readRoot(typed string) (string, []string, error) {
 	if !filepath.IsAbs(path) {
 		return refuse("Enter a full path, such as ~/Documents")
 	}
-	path, err := fsutil.Canonical(path)
+	resolved, err := fsutil.Canonical(path)
 	if err != nil {
 		return refuse("%s: %s", s.abbrev(path), rootProblem(err))
 	}
+	path = resolved
 	info, err := os.Stat(path)
 	if err != nil {
 		return refuse("%s: %s", s.abbrev(path), rootProblem(err))

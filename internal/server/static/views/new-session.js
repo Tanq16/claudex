@@ -18,7 +18,16 @@ views.newSession = (() => {
 
     const spinner = (text) => `<p class="flex items-center gap-2 px-1 text-xs text-overlay1"><i data-icon="loader-circle" class="size-3.5 animate-spin"></i>${ui.esc(text)}</p>`;
 
-    function open(prefill = {}) {
+    let opening = false;
+
+    async function open(prefill = {}) {
+        if (opening) return;
+        if (!store.state) {
+            opening = true;
+            await app.refresh();
+            opening = false;
+            if (!store.state) return;
+        }
         const s = {
             source: 'existing',
             id: prefill.id || '',
