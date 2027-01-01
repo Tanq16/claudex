@@ -1696,7 +1696,7 @@ const ui = {
         }
         if (!button) return;
         button.dataset.tipIdle ??= button.dataset.tip ?? '';
-        button.innerHTML = '<i data-icon="check" class="size-4 text-success"></i>';
+        button.innerHTML = '<i data-icon="check" class="size-4 text-success-text"></i>';
         button.dataset.tip = 'Copied';
         ui.icons(button);
         clearTimeout(button._copied);
