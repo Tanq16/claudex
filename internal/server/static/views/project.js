@@ -6,8 +6,8 @@
     const memory = new Map();
 
     const tierOf = () => (ui.media.mobile() ? 'mobile' : ui.media.wide() ? 'wide' : 'laptop');
-    const project = () => store.state?.projects.find((p) => p.name === S.name);
-    const running = (p) => p.active || views.chat.state(p.name) === 'exited';
+    const project = () => projects.find(S.id);
+    const running = (p) => p.active || views.chat.state(p.id) === 'exited';
     const dirname = (path) => path.split('/').slice(0, -1).join('/');
     const folderLabel = (folder) => (folder ? `${folder}/` : 'project root');
     const $ = (sel) => S.el.querySelector(sel);
@@ -140,7 +140,7 @@
     const fillLazy = async (cur, index) => {
         const open = () => [...new Set([...cur.expanded, ...ancestors(cur.selected)])].filter((p) => index.get(p)?.lazy);
         for (let paths = open(); paths.length; paths = open()) {
-            const subs = await Promise.all(paths.map((p) => api.tree(cur.name, p).catch(() => ({ children: [] }))));
+            const subs = await Promise.all(paths.map((p) => api.tree(cur.id, p).catch(() => ({ children: [] }))));
             paths.forEach((p, i) => graft(index, index.get(p), subs[i]));
         }
     };
@@ -148,7 +148,7 @@
     const loadDir = async (path) => {
         const cur = S;
         try {
-            const sub = await api.tree(cur.name, path);
+            const sub = await api.tree(cur.id, path);
             const node = cur.index.get(path);
             if (S !== cur || !node?.lazy) return;
             graft(cur.index, node, sub);
@@ -248,7 +248,7 @@
                 <i data-icon="${S.busy === key ? 'loader-circle' : icon}" class="size-4 shrink-0 ${S.busy === key ? 'animate-spin' : ''}"></i>
                 <span class="min-w-0 flex-1">${label}</span>
             </button></li>`;
-        const state = views.chat.state(p.name);
+        const state = views.chat.state(p.id);
         const rows = actions ? [
             store.state.presets.length ? actionRow('presets', 'layers', 'Apply presets', 'project-presets') : '',
             p.cleanable ? actionRow('clean', 'brush-cleaning', 'Clean', 'project-clean', true) : '',
@@ -456,7 +456,7 @@
         renderViewerHeader();
         const cur = S;
         try {
-            const f = await api.file(S.name, path);
+            const f = await api.file(S.id, path);
             if (S !== cur || S.selected !== path) return;
             S.file = f;
             S.pageMode = 'rendered';
@@ -472,7 +472,7 @@
         if (!S.selected || S.loading) return;
         const cur = S;
         try {
-            const f = await api.file(S.name, S.selected);
+            const f = await api.file(S.id, S.selected);
             if (S !== cur || S.selected !== f.path) return;
             if (f.content !== S.file?.content || f.target !== S.file?.target || f.url !== S.file?.url || f.size !== S.file?.size || S.file?.error) {
                 S.file = f;
@@ -847,7 +847,7 @@
         const seq = ++cur.treeSeq;
         cur.treeLoad = (async () => {
             try {
-                const tree = await api.tree(cur.name);
+                const tree = await api.tree(cur.id);
                 if (S !== cur) return;
                 if (seq !== cur.treeSeq) return cur.treeLoad;
                 const index = indexTree(tree);
@@ -911,7 +911,7 @@
     const loadGit = async (latest = false) => {
         const cur = S;
         try {
-            const g = await api.git(S.name, latest);
+            const g = await api.git(S.id, latest);
             if (S !== cur) return;
             S.git = g;
             if (!treeHidden()) renderGit();
@@ -1002,7 +1002,7 @@
     };
 
     const mountCenter = () => {
-        views.chat.mount($('[data-p-pane="chat"]'), S.name, { onSession: renderSession, onTurnEnd: turnEnded, onFileChange: treeSoon }, S.restore?.chat);
+        views.chat.mount($('[data-p-pane="chat"]'), S.id, { onSession: renderSession, onTurnEnd: turnEnded, onFileChange: treeSoon }, S.restore?.chat);
         renderPaneSwitch();
         const content = $('[data-p-content]');
         new ResizeObserver(() => {
@@ -1066,7 +1066,7 @@
         if (!p) {
             S.el.innerHTML = `<section class="h-full rounded-3xl bg-mantle">${ui.empty({
                 icon: 'folder-x',
-                title: `No project named ${S.name}`,
+                title: `No project named ${projects.name(S.id)}`,
                 hint: 'The folder may have been moved, or the link is out of date.',
                 action: ui.button('Back to dashboard', { icon: 'arrow-left', action: 'project-back' }),
             })}</section>`;
@@ -1134,14 +1134,14 @@
     };
 
     const remember = () => {
-        if (S.name) memory.set(S.name, { expanded: new Set(S.expanded), chat: views.chat.scrollMark(), tree: S.tree, index: S.index, treeTop: $('[data-p-tree-list]')?.scrollTop ?? 0 });
+        if (S.id) memory.set(S.id, { expanded: new Set(S.expanded), chat: views.chat.scrollMark(), tree: S.tree, index: S.index, treeTop: $('[data-p-tree-list]')?.scrollTop ?? 0 });
     };
 
-    const fresh = (el, name) => {
-        const m = memory.get(name);
+    const fresh = (el, id) => {
+        const m = memory.get(id);
         return {
             el,
-            name,
+            id,
             tier: null,
             tree: m?.tree ?? null,
             index: m?.index ?? new Map(),
@@ -1207,7 +1207,7 @@
     const imageUrl = (src, file = '', version = '') => {
         if (/^([a-z]+:|\/\/|\/api\/projects\/[^/]+\/raw\?)/i.test(src) || !S || !project()) return src;
         const path = linkTarget(src, dirname(file));
-        return path ? `${api.rawUrl(S.name, path)}${version ? `&v=${encodeURIComponent(version)}` : ''}` : src;
+        return path ? `${api.rawUrl(S.id, path)}${version ? `&v=${encodeURIComponent(version)}` : ''}` : src;
     };
 
     const markdownLinks = async (e) => {
@@ -1348,10 +1348,10 @@
     };
 
     const upload = async (folder, files) => {
-        const name = S.name;
+        const id = S.id;
         const job = uploadJob(files, folder);
         const release = hold(ui.cursor.progress);
-        const send = (overwrite) => api.upload(name, folder, files, { overwrite, onProgress: job.progress });
+        const send = (overwrite) => api.upload(id, folder, files, { overwrite, onProgress: job.progress });
         try {
             try {
                 await send(false);
@@ -1372,7 +1372,8 @@
         await app.refresh();
     };
 
-    const runBusy = async (key, label, fn, opts) => {
+    const runBusy = async (p, key, label, fn, opts) => {
+        if (S?.id !== p.id) return app.act(label, fn, opts);
         S.busy = key;
         renderSession();
         const cur = S;
@@ -1385,27 +1386,25 @@
         return r;
     };
 
-    const restart = () => {
-        const p = project();
-        return runBusy('restart', 'Restart', () => api.restart(p.name), { success: `Restarted ${p.name} with --continue` });
-    };
+    const restart = (p) => runBusy(p, 'restart', 'Restart', () => api.restart(p.id), { success: `Restarted ${p.name} with --continue` });
 
-    const offerRestart = async (what) => {
-        const p = project();
+    const offerRestart = async (id, what) => {
+        const p = projects.find(id);
         if (!p?.active) return;
-        const yes = await ui.confirm({ title: 'Restart to apply?', icon: 'rotate-cw', message: `${what} The running session only picks this up after a restart, which continues the same conversation.`, confirmLabel: 'Restart now' });
-        if (yes) restart();
+        const yes = await ui.confirm({ title: `Restart ${p.name}?`, icon: 'rotate-cw', message: `${what} The running session only picks this up after a restart, which continues the same conversation.`, confirmLabel: 'Restart now' });
+        if (yes) restart(p);
     };
 
 
     const clearInvalid = (m) => m.el.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') ui.invalid(e.target); });
 
     const openNewFile = () => {
+        const { id } = S;
         const dirs = [...S.index.values()].filter((n) => n.type === 'dir').map((n) => ({ value: n.path, label: n.path ? `${n.path}/` : '/ (project root)', icon: n.path ? 'folder' : 'folder-git-2' }));
         const m = ui.modal.open({
             title: 'New file',
             icon: 'file-plus',
-            subtitle: ui.esc(S.name),
+            subtitle: ui.esc(projects.name(id)),
             body: `<form id="new-file-form" novalidate class="flex flex-col gap-4 pt-1">
                 ${ui.field('Folder', ui.select({ name: 'nf-folder', value: S.folder, options: dirs, searchable: dirs.length > 8, icon: 'folder' }))}
                 ${ui.field('File name', ui.input({ name: 'nf-name', placeholder: 'notes.md', mono: true, attrs: 'autofocus' }))}
@@ -1428,13 +1427,12 @@
             if (!name) return refuse('Enter a file name');
             if (name.includes('/')) return refuse('Pick the folder above; the name cannot contain a slash');
             const path = folder ? `${folder}/${name}` : name;
-            if (onDisk(path)) return refuse(`${path} already exists`);
-            const cur = S;
-            const r = await ui.submit(m, () => api.createFile(S.name, path, content), { path: 'nf-name' });
+            if (S?.id === id && onDisk(path)) return refuse(`${path} already exists`);
+            const r = await ui.submit(m, () => api.createFile(id, path, content), { path: 'nf-name' });
             if (!r.ok) return;
             ui.toast(`Created ${path}`, { kind: 'success' });
             await app.refresh();
-            if (S === cur) openFile(path);
+            if (S?.id === id) openFile(path);
         });
     };
 
@@ -1505,15 +1503,15 @@
     };
 
     const openPresets = async () => {
-        const name = S.name;
+        const id = S.id;
         let status;
         try {
-            status = await api.presetStatus(name);
+            status = await api.presetStatus(id);
         } catch (err) {
             ui.toast(`Apply presets failed: ${err.message}`, { kind: 'error' });
             return;
         }
-        if (S?.name !== name) return;
+        if (S?.id !== id) return;
         const presets = store.state.presets;
         const order = [];
         const code = (t) => `<span class="font-mono text-text">${ui.esc(t)}</span>`;
@@ -1525,7 +1523,7 @@
         const m = ui.modal.open({
             title: 'Apply presets',
             icon: 'layers',
-            subtitle: ui.esc(name),
+            subtitle: ui.esc(projects.name(id)),
             body: `<div class="flex flex-col gap-5 pt-1">
                 <section class="flex flex-col gap-2">
                     <h3 class="${ui.cls.label} px-1">In the folder</h3>
@@ -1571,7 +1569,7 @@
             if (!e.target.closest('[data-submit]') || !order.length) return;
             const picked = [...order];
             const choice = existing.length ? ui.value(m.el, 'apply-existing') : '';
-            const r = await ui.submit(m, () => api.applyPresets(name, picked, choice));
+            const r = await ui.submit(m, () => api.applyPresets(id, picked, choice));
             if (!r.ok) return;
             app.refresh();
             const { renamed, archive } = r.result;
@@ -1579,40 +1577,41 @@
             if (archive) parts.push(`old files in ${archive}`);
             if (renamed.length) parts.push(`renamed ${renamed.map((x) => `${x.skill} from ${x.preset} to ${x.as}`).join(', ')}`);
             ui.toast(parts.join('; '), { kind: 'success', timeout: renamed.length || archive ? 9000 : 3500 });
-            offerRestart('The instruction files and skills changed.');
+            offerRestart(id, 'The instruction files and skills changed.');
         });
     };
 
     const clean = async () => {
+        const p = project();
         const code = (t) => `<span class="font-mono text-text">${t}</span>`;
         const yes = await ui.confirm({
-            title: `Clean ${S.name}?`,
+            title: `Clean ${p.name}?`,
             icon: 'brush-cleaning',
             danger: true,
             confirmLabel: 'Clean',
             message: `Deletes ${['AGENTS.md', 'CLAUDE.md', '.agents/skills/', '.claude/skills/'].map(code).join(', ')}, and the ClaudeX block in ${code('.git/info/exclude')}.`,
         });
-        if (yes) runBusy('clean', 'Clean', () => api.clean(S.name), { success: `Cleaned ${S.name}` });
+        if (yes) runBusy(p, 'clean', 'Clean', () => api.clean(p.id), { success: `Cleaned ${p.name}` });
     };
 
     ui.on('project-back', () => app.go('#/'));
-    ui.on('project-continue', () => views.newSession.open({ name: S.name, continue: true }));
-    ui.on('project-new', () => views.newSession.open({ name: S.name }));
+    ui.on('project-continue', () => views.newSession.open({ id: S.id, continue: true }));
+    ui.on('project-new', () => views.newSession.open({ id: S.id }));
     ui.on('project-copy-session', (b) => ui.menu(b, [
-        { icon: 'tags', label: 'Copy with tags', hint: 'Each message starts with [user] or [agent]', onSelect: () => views.copySession.copy(S.name, true) },
-        { icon: 'clipboard-copy', label: 'Copy without tags', hint: 'Messages separated by blank lines', onSelect: () => views.copySession.copy(S.name, false) },
+        { icon: 'tags', label: 'Copy with tags', hint: 'Each message starts with [user] or [agent]', onSelect: () => views.copySession.copy(S.id, true) },
+        { icon: 'clipboard-copy', label: 'Copy without tags', hint: 'Messages separated by blank lines', onSelect: () => views.copySession.copy(S.id, false) },
     ]));
-    ui.on('project-shell', () => views.shell.open(S.name));
+    ui.on('project-shell', () => views.shell.open(S.id));
     ui.on('project-connectors', () => views.mcp.pick(project()));
     ui.on('project-compact', () => views.compact.open(project()));
-    ui.on('project-restart', restart);
+    ui.on('project-restart', () => restart(project()));
     ui.on('project-stop', async () => {
         const p = project();
         const message = `Stops the ${p.agent === 'antigravity' ? 'agy' : 'claude'} process, its turn, and its background tasks. The conversation stays on disk, so Continue picks it up later.`;
         const yes = await ui.confirm({ title: `Stop ${p.name}?`, icon: 'square', danger: true, confirmLabel: 'Stop session', message });
         if (!yes) return;
-        const r = await runBusy('stop', 'Stop', () => api.stop(p.name), { success: `Stopped ${p.name}` });
-        if (r.ok) app.go('#/');
+        const r = await runBusy(p, 'stop', 'Stop', () => api.stop(p.id), { success: `Stopped ${p.name}` });
+        if (r.ok && S?.id === p.id) app.go('#/');
     });
     ui.on('project-presets', openPresets);
     ui.on('project-clean', clean);
@@ -1690,8 +1689,8 @@
 
     const mqs = [matchMedia('(max-width: 767px)'), matchMedia('(min-width: 1920px)')];
 
-    const reuse = (prev, name) => {
-        S = fresh(prev.el, name);
+    const reuse = (prev, id) => {
+        S = fresh(prev.el, id);
         S.mode = prev.mode;
         const p = project();
         const title = $('[data-p-title]');

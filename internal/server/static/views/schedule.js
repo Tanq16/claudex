@@ -15,18 +15,18 @@ views.schedule = (() => {
 
     const two = (n) => String(n).padStart(2, '0');
 
-    const open = async ({ name, prompt, native, sent }) => {
+    const open = async ({ id, prompt, native, sent }) => {
         if (opening) return;
         opening = true;
         const list = await views.snippets.load();
         opening = false;
         if (!list) return;
-        const notice = views.compact.notice(name, native);
+        const notice = views.compact.notice(id, native);
         const soon = new Date(Date.now() + 3600000);
         const m = ui.modal.open({
             title: 'Schedule',
             icon: 'calendar-clock',
-            subtitle: ui.esc(name),
+            subtitle: ui.esc(projects.name(id)),
             body: `<form id="schedule-form" novalidate class="grid gap-4 pt-1 sm:grid-cols-2">
                 <div class="sm:col-span-2">${ui.field('Kind', ui.segmented({ name: 's-kind', value: 'once', full: true, options: [{ value: 'once', label: 'Once' }, { value: 'repeat', label: 'Repeat' }, { value: 'hours', label: 'Every N hrs' }] }), { group: true })}</div>
                 <div class="sm:col-span-2">${ui.field('Send', ui.segmented({ name: 's-send', value: 'prompt', full: true, options: [{ value: 'prompt', label: 'Typed prompt' }, { value: 'snippet', label: 'Prompt or playbook', disabled: !list.length }] }), { group: true, hint: list.length ? '' : views.snippets.none })}</div>
@@ -81,7 +81,7 @@ views.schedule = (() => {
                     at = new Date(`${date}T${time}`).getTime();
                     if (at <= Date.now()) return refuse('s-date', 'That time has passed');
                 }
-                const r = await ui.submit(m, () => api.sendLater(name, { [saved ? 'snippet' : 'text']: what, at }));
+                const r = await ui.submit(m, () => api.sendLater(id, { [saved ? 'snippet' : 'text']: what, at }));
                 if (!r.ok) return;
                 if (!saved) sent(what);
                 ui.toast(`Sends ${fmt.when(at)}`, { kind: 'success', icon: 'alarm-clock' });
@@ -96,7 +96,7 @@ views.schedule = (() => {
                 if (!field('every').value) return refuse('every', 'Pick an interval');
                 req.every = Number(field('every').value);
             }
-            const r = await ui.submit(m, () => api.setSchedule(name, req));
+            const r = await ui.submit(m, () => api.setSchedule(id, req));
             if (!r.ok) return;
             if (!saved) sent(what);
             ui.toast('Scheduled task started', { kind: 'success' });

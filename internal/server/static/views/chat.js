@@ -49,13 +49,13 @@ views.chat = (() => {
     let C = null;
     const parked = new Map();
     const drafts = new Map();
-    const draftKey = (name) => `claudex.draft.${name}`;
-    const draftOf = (name) => {
-        if (!drafts.has(name)) drafts.set(name, { files: [], focus: null });
-        return drafts.get(name);
+    const draftKey = (id) => `claudex.draft.${id}`;
+    const draftOf = (id) => {
+        if (!drafts.has(id)) drafts.set(id, { files: [], focus: null });
+        return drafts.get(id);
     };
     const boxes = new Map();
-    const boxKey = (name) => `claudex.queue.${name}`;
+    const boxKey = (id) => `claudex.queue.${id}`;
     const TAB = (() => {
         let id = `${Date.now()}${Math.random()}`;
         try {
@@ -72,15 +72,15 @@ views.chat = (() => {
         const items = (stored.items || []).map((x) => (x.tab === TAB && mine.get(x.id)) || { id: x.id, text: x.text, tab: x.tab, files: [] }).filter((x) => x.text || x.files.length);
         return { items, held: !!stored.held };
     };
-    const boxOf = (name) => {
-        if (!boxes.has(name)) {
+    const boxOf = (id) => {
+        if (!boxes.has(id)) {
             let raw = null;
             try {
-                raw = localStorage.getItem(boxKey(name));
+                raw = localStorage.getItem(boxKey(id));
             } catch {}
-            boxes.set(name, { ...loadBox(raw), armed: false, waiting: false, sending: false, next: null, timer: 0 });
+            boxes.set(id, { ...loadBox(raw), armed: false, waiting: false, sending: false, next: null, timer: 0 });
         }
-        return boxes.get(name);
+        return boxes.get(id);
     };
 
     const $ = (sel) => C.foot.querySelector(sel);
@@ -92,12 +92,13 @@ views.chat = (() => {
     const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
     const shortModel = (m) => String(m || '').replace(/^claude-/, '');
     const isLive = () => LIVE.has(C?.snap?.state);
-    const binary = () => (store.state?.projects.find((p) => p.name === C?.name)?.agent === 'antigravity' ? 'agy' : 'claude');
+    const binary = () => (projects.find(C?.id)?.agent === 'antigravity' ? 'agy' : 'claude');
 
     const shortPath = (p) => {
         const s = String(p ?? '');
-        const i = s.indexOf(`/${C.name}/`);
-        return i >= 0 ? s.slice(i + C.name.length + 2) : s;
+        const folder = `/${projects.name(C.id)}/`;
+        const i = s.indexOf(folder);
+        return i >= 0 ? s.slice(i + folder.length) : s;
     };
 
     const toolArg = (block) => {
@@ -212,11 +213,11 @@ views.chat = (() => {
 
     const conceal = (pane, on) => CONCEALED.forEach((k) => pane.classList.toggle(k, on));
 
-    function mount(deck, name, hooks = {}, kept = null) {
+    function mount(deck, id, hooks = {}, kept = null) {
         unmount();
-        const saved = parked.get(name);
+        const saved = parked.get(id);
         if (saved) {
-            parked.delete(name);
+            parked.delete(id);
             resume(saved, deck, hooks, kept);
             return;
         }
@@ -225,7 +226,7 @@ views.chat = (() => {
         pane.innerHTML = html();
         deck.append(pane);
         C = {
-            name,
+            id,
             deck,
             pane,
             hooks,
@@ -257,7 +258,7 @@ views.chat = (() => {
         };
         C.log.innerHTML = `<li data-chat-empty class="flex items-center justify-center gap-2 py-16 text-sm text-overlay1">${ui.spinner()}Loading the conversation</li>`;
         try {
-            C.input.value = localStorage.getItem(draftKey(name)) || '';
+            C.input.value = localStorage.getItem(draftKey(id)) || '';
         } catch {}
         C.input.addEventListener('input', () => {
             saveDraft();
@@ -294,7 +295,7 @@ views.chat = (() => {
         });
         C.input.addEventListener('keydown', (e) => {
             if (slash.keys(e)) return;
-            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !ui.media.touch()) {
                 e.preventDefault();
                 submit();
             }
@@ -306,12 +307,13 @@ views.chat = (() => {
         });
         pane.addEventListener('ui-change', onPicker);
         C.scroller.addEventListener('scroll', onScroll, { passive: true });
+        let touchX = 0;
         let touchY = 0;
         C.scroller.addEventListener('wheel', (e) => { if (e.deltaY < 0) scrolledUp(); }, { passive: true });
-        C.scroller.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
-        C.scroller.addEventListener('touchmove', (e) => { if (e.touches[0].clientY > touchY) scrolledUp(); }, { passive: true });
+        C.scroller.addEventListener('touchstart', (e) => { ({ clientX: touchX, clientY: touchY } = e.touches[0]); }, { passive: true });
+        C.scroller.addEventListener('touchmove', (e) => { if (e.touches[0].clientY - touchY > Math.abs(e.touches[0].clientX - touchX)) scrolledUp(); }, { passive: true });
         C.scroller.addEventListener('keydown', (e) => { if (['ArrowUp', 'PageUp', 'Home', ' ', 'Tab'].includes(e.key)) C.upAt = performance.now(); });
-        pane.addEventListener('pointermove', (e) => { if (e.buttons) C.upAt = performance.now(); });
+        pane.addEventListener('pointermove', (e) => { if (e.buttons && (e.pointerType === 'mouse' || e.target.matches('[data-thumb]'))) C.upAt = performance.now(); });
         C.resize = new ResizeObserver(() => {
             if (!C) return;
             fillOlder();
@@ -326,10 +328,15 @@ views.chat = (() => {
         renderFiles();
         renderOutbox();
         refocus();
-        live.watch(name, onLive);
+        live.watch(id, onLive);
     }
 
+    const markOpened = () => {
+        if (C && live.summary[C.id]?.unread && document.visibilityState === 'visible' && C.pane.checkVisibility()) api.opened(C.id).catch(() => {});
+    };
+
     const run = () => {
+        markOpened();
         C.resize.observe(C.scroller);
         C.resize.observe(C.log);
         C.added.observe(C.log, { childList: true, subtree: true });
@@ -338,7 +345,7 @@ views.chat = (() => {
     };
 
     const refocus = () => {
-        const d = draftOf(C.name);
+        const d = draftOf(C.id);
         if (!d.focus) return;
         C.input.focus();
         C.input.setSelectionRange(...d.focus);
@@ -365,11 +372,11 @@ views.chat = (() => {
         renderFiles();
         applySnapshot(C.snap);
         refocus();
-        live.watch(C.name, onLive, C.epoch ? `${C.epoch}:${C.seq}` : '');
+        live.watch(C.id, onLive, C.epoch ? `${C.epoch}:${C.seq}` : '');
     };
 
     const park = (c) => {
-        if (!c.ready || !keepable().has(c.name)) {
+        if (!c.ready || !keepable().has(c.id)) {
             c.pane.remove();
             return;
         }
@@ -380,24 +387,24 @@ views.chat = (() => {
             c.drain = null;
         }
         c.queue = [];
-        parked.set(c.name, c);
+        parked.set(c.id, c);
         prune();
     };
 
-    const keepable = () => new Set(app.strip().slice(0, PARK_CAP).map((p) => p.name));
+    const keepable = () => new Set(app.strip().slice(0, PARK_CAP).map((p) => p.id));
 
     const prune = () => {
         const keep = keepable();
-        for (const [name, c] of parked) {
-            if (keep.has(name)) continue;
+        for (const [id, c] of parked) {
+            if (keep.has(id)) continue;
             c.pane.remove();
-            parked.delete(name);
+            parked.delete(id);
         }
     };
 
     function unmount(remount = false) {
         if (!C) return;
-        if (remount && document.activeElement === C.input) draftOf(C.name).focus = [C.input.selectionStart, C.input.selectionEnd];
+        if (remount && document.activeElement === C.input) draftOf(C.id).focus = [C.input.selectionStart, C.input.selectionEnd];
         clearInterval(C.ticker);
         clearInterval(C.poller);
         C.resize.disconnect();
@@ -447,8 +454,8 @@ views.chat = (() => {
                     dispatch(item);
                     if (C.loaded && C.snap?.state === 'exited') settle();
                     if (item.data?.type === 'result') {
-                        boxOf(C.name).waiting = false;
-                        flush(C.name);
+                        boxOf(C.id).waiting = false;
+                        flush(C.id);
                         C.hooks.onTurnEnd?.();
                     }
                 }
@@ -514,7 +521,7 @@ views.chat = (() => {
         let history = [];
         let failed = '';
         try {
-            const [h] = await Promise.all([api.history(C.name), md.ready()]);
+            const [h] = await Promise.all([api.history(C.id), md.ready()]);
             history = h.messages || [];
         } catch (err) {
             failed = err.message;
@@ -631,7 +638,7 @@ views.chat = (() => {
         renderBanner();
         renderOutbox();
         paintLive();
-        observe(C.name);
+        observe(C.id);
         const key = [C.loaded, snap?.state, snap?.model, snap?.effort, snap?.permissionMode, !!C.init].join(':');
         if (key !== C.stateKey) {
             C.stateKey = key;
@@ -789,6 +796,7 @@ views.chat = (() => {
     const reading = (li) => !C.replaying && !C.stick && li.getBoundingClientRect().top < C.scroller.getBoundingClientRect().bottom;
 
     const inUse = (rows) => {
+        if (ui.media.mobile()) return false;
         const picked = ui.modal.stack[0]?.picked ?? ui.selected();
         return rows.some((li) => li.querySelector(OPENED) || (picked && !picked.collapsed && picked.intersectsNode(li)));
     };
@@ -1307,7 +1315,7 @@ views.chat = (() => {
         C.tailing.add(id);
         const cur = C;
         try {
-            const r = await api.taskOutput(C.name, id);
+            const r = await api.taskOutput(C.id, id);
             if (cur !== C || !r?.output) return;
             const pre = card.querySelector('[data-tail]');
             const text = `${r.truncated ? '…\n' : ''}${ansi(r.output).replace(/\n$/, '')}`;
@@ -1519,19 +1527,19 @@ views.chat = (() => {
 
     const saveDraft = (c = C) => {
         try {
-            if (c.input.value) localStorage.setItem(draftKey(c.name), c.input.value);
-            else localStorage.removeItem(draftKey(c.name));
+            if (c.input.value) localStorage.setItem(draftKey(c.id), c.input.value);
+            else localStorage.removeItem(draftKey(c.id));
         } catch {}
     };
 
     const isWord = (c) => Boolean(c) && !/\s/.test(c);
     const spaced = (v, from, to, text) => `${isWord(v[from - 1]) ? ' ' : ''}${text}${isWord(v[to]) ? ' ' : ''}`;
 
-    const receive = (name, text) => {
-        const c = C?.name === name ? C : parked.get(name);
+    const receive = (id, text) => {
+        const c = C?.id === id ? C : parked.get(id);
         if (!c) {
-            const saved = localStorage.getItem(draftKey(name)) || '';
-            localStorage.setItem(draftKey(name), saved + spaced(saved, saved.length, saved.length, text));
+            const saved = localStorage.getItem(draftKey(id)) || '';
+            localStorage.setItem(draftKey(id), saved + spaced(saved, saved.length, saved.length, text));
             return false;
         }
         const t = c.input;
@@ -1577,7 +1585,7 @@ views.chat = (() => {
     const renderDictation = () => {
         if (!C) return;
         paint('[data-chat-mic]', dictation.micHtml(isLive() && !C.snap?.schedule));
-        paint('[data-chat-dictation]', dictation.barHtml(C.name));
+        paint('[data-chat-dictation]', dictation.barHtml(C.id));
         dictation.tick();
         renderWord();
     };
@@ -1586,50 +1594,50 @@ views.chat = (() => {
         const images = list.filter((f) => IMAGE_TYPES.includes(f.type));
         if (images.length < list.length) ui.toast('Messages take PNG, JPEG, GIF, or WebP images. Upload other files from the file tree.', { kind: 'warning', icon: 'image-off' });
         if (!images.length) return;
-        const d = draftOf(C.name);
+        const d = draftOf(C.id);
         for (const file of images) d.files.push({ file, url: URL.createObjectURL(file) });
         renderFiles();
         C.input.focus();
     };
 
     const renderFiles = () => {
-        const files = draftOf(C.name).files;
+        const files = draftOf(C.id).files;
         const remove = (f, i, cls) => `<button type="button" data-action="chat-file-remove" data-index="${i}" aria-label="Remove ${ui.esc(f.file.name)}" class="grid place-items-center rounded-full text-overlay1 transition-colors hover:bg-surface2 hover:text-text ${ui.cls.focus} ${cls}"><i data-icon="x" class="size-3"></i></button>`;
         const el = paint('[data-chat-files]', files.map((f, i) => `<span data-tip="${ui.esc(f.file.name)}" class="relative"><img src="${ui.esc(f.url)}" alt="" class="size-14 rounded-xl bg-surface1 object-cover">${remove(f, i, 'absolute -top-1.5 -right-1.5 size-5 bg-surface1')}</span>`).join(''));
         el.hidden = !files.length;
     };
 
-    const stateOf = (name) => (C?.name === name && C.loaded ? C.snap?.state : live.summary[name]?.state);
-    const turnOf = (name) => !!(C?.name === name && C.loaded ? C.snap?.turn : live.summary[name]?.turn);
-    const scheduledOf = (name) => (C?.name === name && C.loaded ? !!C.snap?.schedule : !!live.summary[name]?.scheduled);
-    const sequencingOf = (name) => {
-        if (C?.name !== name || !C.loaded) return Boolean(live.summary[name]?.sequencing);
+    const stateOf = (id) => (C?.id === id && C.loaded ? C.snap?.state : live.summary[id]?.state);
+    const turnOf = (id) => !!(C?.id === id && C.loaded ? C.snap?.turn : live.summary[id]?.turn);
+    const scheduledOf = (id) => (C?.id === id && C.loaded ? !!C.snap?.schedule : !!live.summary[id]?.scheduled);
+    const sequencingOf = (id) => {
+        if (C?.id !== id || !C.loaded) return Boolean(live.summary[id]?.sequencing);
         const head = C.snap?.sequences?.[0];
         return Boolean(C.snap?.settling || (head && !head.held));
     };
 
-    const saveBox = (name) => {
-        const b = boxOf(name);
+    const saveBox = (id) => {
+        const b = boxOf(id);
         try {
-            if (b.items.length) localStorage.setItem(boxKey(name), JSON.stringify({ held: b.held, items: b.items.map(({ id, text, tab }) => ({ id, text, tab })) }));
-            else localStorage.removeItem(boxKey(name));
+            if (b.items.length) localStorage.setItem(boxKey(id), JSON.stringify({ held: b.held, items: b.items.map(({ id, text, tab }) => ({ id, text, tab })) }));
+            else localStorage.removeItem(boxKey(id));
         } catch {}
-        if (C?.name !== name) return;
+        if (C?.id !== id) return;
         renderOutbox();
         renderComposer();
     };
 
-    const observe = (name) => {
-        const b = boxOf(name);
-        const state = stateOf(name);
-        if (turnOf(name)) b.waiting = false;
+    const observe = (id) => {
+        const b = boxOf(id);
+        const state = stateOf(id);
+        if (turnOf(id)) b.waiting = false;
         if (state && state !== 'idle' && state !== 'exited') b.armed = true;
-        flush(name);
+        flush(id);
     };
 
-    const flush = (name) => {
-        const b = boxOf(name);
-        if (!b.items.length || b.held || !b.armed || b.waiting || !LIVE.has(stateOf(name)) || turnOf(name) || scheduledOf(name) || (sequencingOf(name) && !b.next)) return;
+    const flush = (id) => {
+        const b = boxOf(id);
+        if (!b.items.length || b.held || !b.armed || b.waiting || !LIVE.has(stateOf(id)) || turnOf(id) || scheduledOf(id) || (sequencingOf(id) && !b.next)) return;
         const next = b.items.findIndex((x) => x.id === b.next);
         const i = next >= 0 ? next : b.items.findIndex((x) => x.tab === TAB);
         if (i < 0) return;
@@ -1638,12 +1646,12 @@ views.chat = (() => {
         b.waiting = true;
         b.sending = true;
         clearTimeout(b.timer);
-        saveBox(name);
-        api.prompt(name, item.text, item.files.map((f) => f.file)).then(() => {
+        saveBox(id);
+        api.prompt(id, item.text, item.files.map((f) => f.file)).then(() => {
             item.files.forEach((f) => URL.revokeObjectURL(f.url));
             b.timer = setTimeout(() => {
                 b.waiting = false;
-                flush(name);
+                flush(id);
             }, 10000);
         }, (err) => {
             b.items.unshift(item);
@@ -1653,27 +1661,27 @@ views.chat = (() => {
             ui.toast(`Send failed: ${err.message}`, { kind: 'error' });
         }).finally(() => {
             b.sending = false;
-            saveBox(name);
+            saveBox(id);
         });
     };
 
     const submit = () => {
         const text = C.input.value.trim();
-        const d = draftOf(C.name);
+        const d = draftOf(C.id);
         if ((!text && !d.files.length) || !isLive()) return;
-        const b = boxOf(C.name);
+        const b = boxOf(C.id);
         b.items.push({ id: `${Date.now()}${Math.random()}`, text, tab: TAB, files: d.files });
         b.held = false;
         b.armed = true;
         C.input.value = '';
         d.files = [];
         saveDraft();
-        dictation.clear(C.name);
+        dictation.clear(C.id);
         renderFiles();
         slash.close();
-        saveBox(C.name);
+        saveBox(C.id);
         follow();
-        flush(C.name);
+        flush(C.id);
     };
 
     const sequenceHtml = (q, i, ok) => {
@@ -1681,8 +1689,8 @@ views.chat = (() => {
         const next = q.prompts[q.sent];
         const working = !q.held && q.sent > 0;
         const waiting = i > 0 && !q.held;
-        const agents = !i && !q.held && (next || q.unfinished) && !turnOf(C.name) ? C.snap.agents : 0;
-        const resumable = q.held && ok && !turnOf(C.name);
+        const agents = !i && !q.held && (next || q.unfinished) && !turnOf(C.id) ? C.snap.agents : 0;
+        const resumable = q.held && ok && !turnOf(C.id);
         const button = (name, tip, action) => ui.iconButton(name, { tip, size: 'sm', action, attrs: `data-id="${ui.esc(q.id)}"` });
         const state = q.held ? ui.chip('Paused', { tone: 'peach' }) : agents ? ui.chip(`Waiting for ${fmt.plural(agents, 'agent')}`) : waiting || !q.sent ? ui.chip('Queued') : '';
         const bars = q.prompts.map((_, n) => `<span class="h-1 min-w-0 flex-1 rounded-full ${n >= q.sent ? 'bg-surface1' : q.unfinished && n === q.sent - 1 ? 'bg-peach' : working && n === q.sent - 1 ? 'animate-pulse bg-mauve in-[.light]:bg-mauve/75' : 'bg-mauve in-[.light]:bg-mauve/75'}"></span>`).join('');
@@ -1707,7 +1715,7 @@ views.chat = (() => {
 
     const renderOutbox = () => {
         if (!C) return;
-        const b = boxOf(C.name);
+        const b = boxOf(C.id);
         const paused = b.held || !b.armed;
         const ok = isLive();
         const later = (C.snap?.later || []).toSorted((x, y) => x.at - y.at);
@@ -1720,7 +1728,7 @@ views.chat = (() => {
             ${ui.iconButton('x', { tip: 'Remove', size: 'sm', action: 'chat-later-remove', attrs: `data-id="${ui.esc(m.id)}"` })}
         </li>`).join('');
         const sequences = (C.snap?.sequences || []).filter((q) => !q.task || q.prompts.length > 1);
-        const waits = !sequencingOf(C.name) ? 'Sends when the current turn ends' : C.snap?.settling || C.snap?.sequences?.[0]?.compact ? 'Sends after the compaction' : 'Sends when the playbook ends';
+        const waits = !sequencingOf(C.id) ? 'Sends when the current turn ends' : C.snap?.settling || C.snap?.sequences?.[0]?.compact ? 'Sends after the compaction' : 'Sends when the playbook ends';
         const el = paint('[data-chat-outbox]', sequences.map((q, i) => sequenceHtml(q, i, ok)).join('') + b.items.map((x) => `<li class="flex min-h-9 items-center gap-2 rounded-2xl bg-surface0/50 py-0.5 pr-1 pl-3 text-sm">
             <span data-tip="${x.tab !== TAB ? 'Queued in another tab' : paused ? 'Held, sends with your next message' : waits}" class="flex shrink-0"><i data-icon="${paused || x.tab !== TAB ? 'pause' : 'clock'}" class="size-3.5 text-overlay1"></i></span>
             <span class="min-w-0 flex-1 ${ui.cls.rowText} text-subtext0">${ui.esc(x.text || x.files.map((f) => f.file.name).join(', '))}</span>
@@ -1734,14 +1742,14 @@ views.chat = (() => {
 
     const openSchedule = () => {
         if (!C) return;
-        const name = C.name;
-        if (draftOf(name).files.length) return ui.toast('Scheduling takes text only. Remove the images first.', { kind: 'warning', icon: 'image-off' });
+        const id = C.id;
+        if (draftOf(id).files.length) return ui.toast('Scheduling takes text only. Remove the images first.', { kind: 'warning', icon: 'image-off' });
         views.schedule.open({
-            name,
+            id,
             prompt: C.input.value.trim(),
             native: nativeOf(),
             sent(text) {
-                if (C?.name !== name || C.input.value.trim() !== text) return;
+                if (C?.id !== id || C.input.value.trim() !== text) return;
                 C.input.value = '';
                 saveDraft();
                 slash.close();
@@ -1753,11 +1761,11 @@ views.chat = (() => {
 
     const openSnippets = () => {
         if (!C || C.input.disabled) return;
-        const name = C.name;
+        const id = C.id;
         views.snippets.open({
-            notice: views.compact.notice(name, nativeOf()),
+            notice: views.compact.notice(id, nativeOf()),
             insert(text) {
-                if (C?.name !== name || C.input.disabled) return;
+                if (C?.id !== id || C.input.disabled) return;
                 const t = C.input;
                 const { selectionStart: a, selectionEnd: b, value: v } = t;
                 t.focus();
@@ -1765,21 +1773,21 @@ views.chat = (() => {
                 document.execCommand('insertText', false, spaced(v, a, b, text));
             },
             run(snippet) {
-                if (C?.name === name) follow();
-                api.sendSequence(name, snippet.id).catch((err) => ui.toast(`Sending ${snippet.title} failed: ${err.message}`, { kind: 'error' }));
+                if (C?.id === id) follow();
+                api.sendSequence(id, snippet.id).catch((err) => ui.toast(`Sending ${snippet.title} failed: ${err.message}`, { kind: 'error' }));
             },
         });
     };
 
     const interrupt = async () => {
         if (!C) return;
-        const b = boxOf(C.name);
+        const b = boxOf(C.id);
         if (b.items.length) {
             b.held = true;
-            saveBox(C.name);
+            saveBox(C.id);
         }
         try {
-            await api.interrupt(C.name);
+            await api.interrupt(C.id);
         } catch (err) {
             ui.toast(`Stop failed: ${err.message}`, { kind: 'error' });
         }
@@ -1788,7 +1796,7 @@ views.chat = (() => {
     const stopTask = async (id) => {
         if (!C) return;
         try {
-            await api.stopTask(C.name, id);
+            await api.stopTask(C.id, id);
         } catch (err) {
             ui.toast(`Stop failed: ${err.message}`, { kind: 'error' });
         }
@@ -1800,7 +1808,7 @@ views.chat = (() => {
         if (!entry || !C) return;
         const cur = C;
         try {
-            await entry[1](C.name, e.detail.value);
+            await entry[1](C.id, e.detail.value);
         } catch (err) {
             ui.toast(`Changing the ${entry[0]} failed: ${err.message}`, { kind: 'error' });
             if (cur === C) {
@@ -1858,17 +1866,17 @@ views.chat = (() => {
         C.input.hidden = locked;
         paint('[data-chat-task-info]', views.schedule.statusHtml(snap?.schedule, snap?.turn, snap?.agents));
         C.input.placeholder = ok || !C.loaded ? 'Message, or / for commands' : snap?.state === 'starting' ? `Starting ${binary()}` : 'No session is running';
-        const sending = boxOf(C.name).sending;
+        const sending = boxOf(C.id).sending;
         const send = ui.iconButton(sending ? 'loader-circle' : 'arrow-up', { tip: snap?.turn ? 'Queue' : 'Send', variant: 'primary', size: 'sm', spin: sending, action: 'chat-send', disabled: !ok });
         paint('[data-chat-send]', busy ? `<span class="flex items-center gap-1.5">${ui.iconButton('square', { tip: 'Stop', variant: 'danger', size: 'sm', action: 'chat-interrupt' })}${send}</span>` : send);
         paint('[data-chat-snippets]', ui.iconButton('scroll-text', { tip: 'Prompts and Playbooks', variant: 'secondary', size: 'sm', action: 'chat-snippets', disabled: !ok }));
         paint('[data-chat-schedule]', ui.iconButton('calendar-clock', { tip: 'Schedule', variant: 'secondary', size: 'sm', action: 'chat-schedule', disabled: !ok }));
-        paint('[data-chat-task]', locked ? ui.button('Stop scheduled task', { icon: 'square', variant: 'danger', size: 'sm', collapse: true, action: 'schedule-stop', attrs: `data-project="${ui.esc(C.name)}"` }) : '');
+        paint('[data-chat-task]', locked ? ui.button('Stop scheduled task', { icon: 'square', variant: 'danger', size: 'sm', collapse: true, action: 'schedule-stop', attrs: `data-project="${ui.esc(C.id)}"` }) : '');
         const p = pickers(ok, { pill: true, size: 'sm', collapse: true });
         paint('[data-chat-model]', p.model);
         paint('[data-chat-effort]', p.effort);
         paint('[data-chat-mode]', p.mode);
-        paint('[data-chat-options]', ui.iconButton(modeIcon(), { tip: 'Model, effort, and permissions', variant: 'secondary', size: 'sm', action: 'chat-options', disabled: !ok, attrs: 'data-name="chat-options" aria-haspopup="dialog"' }));
+        paint('[data-chat-options]', ui.iconButton('sparkles', { tip: 'Model, effort, and permissions', variant: 'secondary', size: 'sm', action: 'chat-options', disabled: !ok, attrs: 'data-name="chat-options" aria-haspopup="dialog"' }));
         if (C.options) renderOptions(ok);
         paint('[data-chat-ring]', ringHtml());
         renderDictation();
@@ -2146,7 +2154,7 @@ views.chat = (() => {
         return out;
     };
 
-    const heldMessages = (name) => (C?.name === name && C.loaded ? [...C.history, ...C.events.filter((e) => (e.name || e.event) === 'message').map((e) => e.data)] : null);
+    const heldMessages = (id) => (C?.id === id && C.loaded ? [...C.history, ...C.events.filter((e) => (e.name || e.event) === 'message').map((e) => e.data)] : null);
 
     ui.on('chat-history-retry', () => {
         if (!C) return;
@@ -2199,7 +2207,7 @@ views.chat = (() => {
     ui.on('chat-send', () => C && submit());
     ui.on('chat-file-remove', (b) => {
         if (!C) return;
-        const [f] = draftOf(C.name).files.splice(Number(b.dataset.index), 1);
+        const [f] = draftOf(C.id).files.splice(Number(b.dataset.index), 1);
         if (f) URL.revokeObjectURL(f.url);
         renderFiles();
     });
@@ -2210,58 +2218,59 @@ views.chat = (() => {
     ui.on('chat-word', addWord);
     ui.on('chat-outbox-send', (b) => {
         if (!C) return;
-        const box = boxOf(C.name);
+        const box = boxOf(C.id);
         const item = box.items.find((x) => x.id === b.dataset.id);
         if (item) item.tab = TAB;
         box.next = b.dataset.id;
         box.held = false;
         box.armed = true;
-        saveBox(C.name);
+        saveBox(C.id);
         follow();
-        if (!turnOf(C.name)) return flush(C.name);
-        api.interrupt(C.name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
+        if (!turnOf(C.id)) return flush(C.id);
+        api.interrupt(C.id).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-later-send', async (b) => {
         if (!C) return;
-        const name = C.name;
-        const busy = turnOf(name);
+        const id = C.id;
+        const busy = turnOf(id);
         follow();
         try {
-            await api.sendLaterNow(name, b.dataset.id);
+            await api.sendLaterNow(id, b.dataset.id);
         } catch (err) {
             return ui.toast(`Send failed: ${err.message}`, { kind: 'error' });
         }
-        if (busy) api.interrupt(name).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
+        if (busy) api.interrupt(id).catch((err) => ui.toast(`Stop failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-later-remove', (b) => {
         if (!C) return;
-        api.removeLater(C.name, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { kind: 'error' }));
+        api.removeLater(C.id, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-sequence-resume', (b) => {
         if (!C) return;
-        api.resumeSequence(C.name, b.dataset.id).catch((err) => ui.toast(`Resume failed: ${err.message}`, { kind: 'error' }));
+        api.resumeSequence(C.id, b.dataset.id).catch((err) => ui.toast(`Resume failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-sequence-skip', (b) => {
         if (!C) return;
-        api.skipSequence(C.name, b.dataset.id).catch((err) => ui.toast(`Skipping failed: ${err.message}`, { kind: 'error' }));
+        api.skipSequence(C.id, b.dataset.id).catch((err) => ui.toast(`Skipping failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-sequence-remove', (b) => {
         if (!C) return;
-        api.removeSequence(C.name, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { kind: 'error' }));
+        api.removeSequence(C.id, b.dataset.id).catch((err) => ui.toast(`Remove failed: ${err.message}`, { kind: 'error' }));
     });
     ui.on('chat-outbox-remove', (b) => {
         if (!C) return;
-        const box = boxOf(C.name);
+        const box = boxOf(C.id);
         const i = box.items.findIndex((x) => x.id === b.dataset.id);
         if (i < 0) return;
         const [item] = box.items.splice(i, 1);
         item.files.forEach((f) => URL.revokeObjectURL(f.url));
         if (!box.items.length) box.held = false;
-        saveBox(C.name);
+        saveBox(C.id);
     });
     document.addEventListener('live-summary', () => {
         Object.keys(live.summary).forEach(observe);
         prune();
+        markOpened();
     });
     document.addEventListener('store-change', prune);
     document.addEventListener('dictation-change', renderDictation);
@@ -2273,16 +2282,16 @@ views.chat = (() => {
         });
     }
     window.addEventListener('storage', (e) => {
-        const name = e.key?.startsWith(boxKey('')) ? e.key.slice(boxKey('').length) : '';
-        const b = boxes.get(name);
+        const id = e.key?.startsWith(boxKey('')) ? e.key.slice(boxKey('').length) : '';
+        const b = boxes.get(id);
         if (!b) return;
         b.items = loadBox(e.newValue, new Map(b.items.map((x) => [x.id, x]))).items;
-        if (C?.name !== name) return;
+        if (C?.id !== id) return;
         renderOutbox();
         renderComposer();
     });
     ui.on('chat-task-stop', (b) => stopTask(b.dataset.task));
-    ui.on('chat-continue', () => C && views.newSession.open({ name: C.name, continue: true }));
+    ui.on('chat-continue', () => C && views.newSession.open({ id: C.id, continue: true }));
     ui.on('chat-banner-dismiss', () => {
         if (!C) return;
         C.dismissed = fiveHour()?.resetsAt;
@@ -2332,10 +2341,11 @@ views.chat = (() => {
         restoreScroll() {
             if (!C) return;
             land();
+            markOpened();
             tick();
             pollTails();
         },
-        state: (name) => stateOf(name) || null,
+        state: (id) => stateOf(id) || null,
         snippets: openSnippets,
         footer: () => C?.foot,
         receive,

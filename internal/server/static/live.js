@@ -35,12 +35,12 @@ const live = (() => {
         const prev = s.summary;
         s.summary = next;
         const here = onScreen();
-        for (const [name, v] of Object.entries(next)) {
-            if (v.pending > (prev[name]?.pending || 0) && name !== here) {
-                ui.toast(`${name} is waiting for approval`, {
+        for (const [id, v] of Object.entries(next)) {
+            if (v.pending > (prev[id]?.pending || 0) && id !== here) {
+                ui.toast(`${projects.name(id)} is waiting for approval`, {
                     kind: 'action',
                     icon: 'shield-question',
-                    action: { label: 'Open', onClick: () => app.go(`#/project/${encodeURIComponent(name)}`) },
+                    action: { label: 'Open', onClick: () => app.go(projects.link(id)) },
                 });
             }
         }
@@ -120,8 +120,8 @@ const live = (() => {
             open('');
         },
 
-        watch(name, handler, after = '') {
-            s.session = name;
+        watch(id, handler, after = '') {
+            s.session = id;
             s.handler = handler;
             s.lastId = after;
             open(after);

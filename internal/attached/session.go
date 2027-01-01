@@ -85,6 +85,8 @@ type Config struct {
 	Later          []schedule.Later
 	Sequences      []schedule.Sequence
 	Compaction     *Compaction
+	Unread         bool
+	Failed         bool
 }
 
 type Settings struct {
@@ -96,6 +98,8 @@ type Settings struct {
 	Schedule       *schedule.Task
 	Later          []schedule.Later
 	Sequences      []schedule.Sequence
+	Unread         bool
+	Failed         bool
 }
 
 type reply struct {
@@ -137,6 +141,9 @@ type Session struct {
 	ending  int
 	sending bool
 	stopped bool
+	unread  bool
+	failed  bool
+	turnAt  time.Time
 
 	runOpen   bool
 	runFailed bool
@@ -178,6 +185,8 @@ func spawn(h *Host, cfg Config) (*Session, error) {
 		subs:      map[*Subscription]struct{}{},
 		waiting:   map[string]chan reply{},
 		compact:   cfg.Compaction,
+		unread:    cfg.Unread,
+		failed:    cfg.Failed,
 	}
 	s.r = reduced{
 		snap: Snapshot{
@@ -442,8 +451,11 @@ func (s *Session) handle(line []byte) {
 
 func (s *Session) ingestLocked(kind string, line []byte) change {
 	s.thinkingLine = nil
-	open := s.r.snap.Turn
+	open, stopped := s.r.snap.Turn, s.stopped
 	c := s.r.reduce(kind, line)
+	if s.r.snap.Turn && !open {
+		s.turnAt, s.failed = time.Now(), false
+	}
 	if !s.r.snap.Turn {
 		s.stopped = false
 	}
@@ -451,6 +463,11 @@ func (s *Session) ingestLocked(kind string, line []byte) change {
 	case kind == "result":
 		s.ending++
 		c.snapshot = c.snapshot || s.compact != nil
+		if !s.cut.open {
+			s.unread = s.unread || !s.compactingNowLocked()
+			s.failed = !stopped && turnFailed(line)
+			s.host.persistLater()
+		}
 	case c.tokens > 0 && s.r.snap.Context != nil && s.r.snap.Context.TotalTokens != c.tokens:
 		next := *s.r.snap.Context
 		next.TotalTokens, c.snapshot = c.tokens, true
@@ -709,7 +726,29 @@ func (s *Session) settings() (Settings, bool) {
 		Schedule:       cloneTask(s.r.snap.Schedule),
 		Later:          slices.Clone(s.r.snap.Later),
 		Sequences:      slices.Clone(s.r.snap.Sequences),
+		Unread:         s.unread,
+		Failed:         s.failed,
 	}, true
+}
+
+func (s *Session) Opened() {
+	s.mu.Lock()
+	unread := s.unread
+	s.unread = false
+	s.mu.Unlock()
+	if unread {
+		s.host.notify()
+		s.host.persistLater()
+	}
+}
+
+func turnFailed(line []byte) bool {
+	var m struct {
+		Subtype string `json:"subtype"`
+		IsError bool   `json:"is_error"`
+	}
+	json.Unmarshal(line, &m, lenient)
+	return m.IsError || m.Subtype != "success"
 }
 
 func (s *Session) Prompt(ctx context.Context, text string, blocks []any) (string, error) {

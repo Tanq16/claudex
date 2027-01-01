@@ -1,22 +1,30 @@
 # Getting started
 
-ClaudeX is a local web UI that manages the projects under one root directory and the chats running in them.
+ClaudeX is a local web UI that manages the projects in the folders you pick and the chats running in them.
 
 ```bash
-claudex                                  # http://127.0.0.1:8080, projects under ~/.config/claudex/projects
-claudex -root ~/code -listen 127.0.0.1:9000
-claudex -config ~/claudex-work           # state, settings, presets, and projects under ~/claudex-work
+claudex                          # http://127.0.0.1:8080
+claudex -listen 127.0.0.1:9000
+claudex -config ~/claudex-work   # state, settings, and presets under ~/claudex-work
 ```
 
 | Flag | Default | Sets |
 |---|---|---|
-| `-root` | `projects` in the config directory | the directory whose folders are the projects |
 | `-listen` | `127.0.0.1:8080` | the address to listen on |
 | `-config` | `~/.config/claudex` | the directory for state, settings, presets, and images |
 | `-trusted-proxies` | `127.0.0.0/8,::1/128` | the CIDRs whose `X-Forwarded-For` header names the client in the sign-in log |
 | `-debug` | off | debug-level logs |
 
 Every `~/.config/claudex/` path in these guides is relative to `-config`. Logs go to stderr, as text on a terminal and as JSON otherwise.
+
+## Project roots
+
+A project root is a folder whose subfolders are your projects. Add and remove roots under Settings > General. Until you add one, ClaudeX uses `projects` in the config directory.
+
+- **Adding a root** takes a full path or one starting with `~`, and shows which projects it adds first. A folder that is a git repository itself gets a warning, because its subfolders would become the projects.
+- **A root inside another root** works, and each lists its own projects.
+- **Removing a root** needs its sessions stopped first. Nothing on disk changes, and adding it again brings back each project's settings.
+- **A missing root**, such as one on an unplugged drive, shows as unavailable and does not stop ClaudeX from starting.
 
 ## Sign-in
 
@@ -42,4 +50,4 @@ Settings > General shows the ClaudeX version and checks GitHub for a newer relea
 
 - **Usage:** Settings > General shows each Claude account's login state and 5-hour and weekly usage, and every Antigravity quota group. ClaudeX reads it when the tab opens and reuses it for 5 minutes. The refresh button reads it again.
 - **Expiring logins:** an account's login chip turns peach in the last week before that login ends.
-- **Machine:** Settings > Machine shows the installed `claude` and `agy` versions, the projects root, and the listening TCP ports with their processes. It is read when Settings opens and on refresh.
+- **Machine:** Settings > Machine shows the installed `claude` and `agy` versions and the listening TCP ports with their processes. It is read when Settings opens and on refresh.

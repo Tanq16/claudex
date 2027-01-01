@@ -1,10 +1,10 @@
 # Projects and sessions
 
-Every folder under the root that does not start with a dot is a project. A project runs one session at a time, and every session is a chat.
+Every folder in a [project root](01-getting-started.md#project-roots) that does not start with a dot is a project. A project runs one session at a time, and every session is a chat.
 
 ## Starting a session
 
-The new-session dialog starts from an existing directory under the root, a new empty one, or a clone from `gh`. It then picks:
+The new-session dialog starts from an existing directory, a new empty one, or a clone from `gh`. With several roots, it asks which one a new directory goes in. It then picks:
 
 - Claude or Antigravity
 - the account, for Claude
@@ -16,6 +16,24 @@ A new empty directory starts as a git repository on `main` unless its Initialize
 
 - **Permissions:** a session starts in Bypass unless the project has a saved permission mode.
 - **Accounts:** picking another account later starts new conversations there. Old transcripts stay with the old account.
+
+## The dashboard
+
+The dashboard lists active sessions, with the ones that need you first, and every other project below them. One search covers both lists.
+
+| State | Means |
+|---|---|
+| Needs approval, Has a question | the session is waiting for your answer |
+| Failed | the last turn ended with an error. A turn you stopped does not count |
+| New reply | a turn ended since the chat was last open |
+| Working | a turn is running |
+| Idle | nothing new |
+| Scheduled | a scheduled task is set, with its next run in the time column |
+
+- **It never updates by itself.** It loads when you open it, and the refresh button loads it again.
+- **Each row** also shows whether the session uses MCP servers or connectors, whether auto-compaction is on, the branch, and the project root, as far as the width allows.
+- **Stop** ends an idle session at once. It asks first when a turn, a background task, or a scheduled task would stop with it.
+- **Projects with the same name** show their root in the header.
 
 ## How sessions run
 
@@ -48,5 +66,6 @@ The page holds the chat, the project's files, and the session's controls.
 The Terminal page runs one login shell, `$SHELL -l`, in the home directory.
 
 - **Starting:** no shell runs until Start is pressed. Start and Stop float at the top right and fade while a shell runs.
+- **Going back to the chat:** ⌥+C (Alt+C) opens the project you were last on, or the most recently active session after a reload. The shell never gets that key, so press Esc and then C to send it.
 - **Leaving the page** keeps the shell running for up to an hour.
 - **A dropped connection** ends it.

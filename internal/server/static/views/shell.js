@@ -1,8 +1,8 @@
 views.shell = (() => {
     const runs = new Map();
 
-    const pump = async (name) => {
-        const s = runs.get(name);
+    const pump = async (id) => {
+        const s = runs.get(id);
         if (s.list.some((r) => r.state === 'running')) return;
         const next = s.list.find((r) => r.state === 'queued');
         if (!next) return;
@@ -10,13 +10,13 @@ views.shell = (() => {
         next.started = Date.now();
         s.draw?.(true);
         try {
-            next.result = await api.shell(name, next.command);
+            next.result = await api.shell(id, next.command);
         } catch (err) {
             next.error = err.message;
         }
         next.state = 'done';
         s.draw?.(true);
-        pump(name);
+        pump(id);
     };
 
     const entryHtml = (r, i) => {
@@ -43,17 +43,17 @@ views.shell = (() => {
         </li>`;
     };
 
-    function open(name) {
-        if (!runs.has(name)) runs.set(name, { list: [], draw: null });
-        const s = runs.get(name);
+    function open(id) {
+        if (!runs.has(id)) runs.set(id, { list: [], draw: null });
+        const s = runs.get(id);
         const { list } = s;
-        const p = store.state?.projects.find((x) => x.name === name);
+        const p = projects.find(id);
         let recall = list.length;
         const away = new AbortController();
         const m = ui.modal.open({
             title: 'Shell',
             icon: 'square-terminal',
-            subtitle: `<span class="font-mono">${ui.esc(p?.dir || name)}</span>`,
+            subtitle: `<span class="font-mono">${ui.esc(p?.dir || projects.name(id))}</span>`,
             size: 'lg',
             body: '<ol data-shell-runs class="flex flex-col gap-5 pt-1"></ol>',
             footer: `<form data-shell-form class="flex w-full items-center gap-2">
@@ -93,7 +93,7 @@ views.shell = (() => {
             recall = list.length;
             input.value = '';
             draw(true);
-            pump(name);
+            pump(id);
         });
         input.addEventListener('keydown', (e) => {
             if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;

@@ -232,6 +232,12 @@ func (r *reduced) tasksRunning() bool {
 	return slices.ContainsFunc(r.snap.Tasks, func(t Task) bool { return !t.Ambient })
 }
 
+func (r *reduced) onlyQuestions() bool {
+	return len(r.pending) > 0 && !slices.ContainsFunc(r.pending, func(p pendingRequest) bool {
+		return p.subtype != "elicitation" && p.tool != "AskUserQuestion"
+	})
+}
+
 func (r *reduced) agentsRunning() bool {
 	return len(r.agentIDs()) > 0
 }

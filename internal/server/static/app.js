@@ -5,6 +5,20 @@ const store = {
     state: null,
 };
 
+const projects = {
+    find: (id) => store.state?.projects.find((p) => p.id === id),
+    name: (id) => id.slice(id.indexOf('~') + 1),
+    root: (p) => store.state.roots.find((r) => r.id === p.root).path,
+    link: (id) => `#/project/${encodeURIComponent(id)}`,
+    label(p, among) {
+        const same = among.filter((x) => x !== p && x.name === p.name).map(projects.root);
+        if (!same.length) return p.name;
+        const path = projects.root(p);
+        const folder = (x) => x.split('/').pop();
+        return `${p.name} (${same.some((x) => folder(x) === folder(path)) ? path : folder(path)})`;
+    },
+};
+
 const app = {
     current: null,
     params: [],
@@ -12,6 +26,7 @@ const app = {
     next: '',
     shelf: null,
     stripKey: '',
+    lastProject: '',
 
     async start() {
         ui.initDelegation();
@@ -61,11 +76,11 @@ const app = {
         window.addEventListener('hashchange', () => app.route());
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState !== 'visible') return;
-            app.refresh();
+            if (app.current !== 'dashboard') app.refresh();
             if (app.me) dictation.load();
         });
         window.addEventListener('pageshow', (e) => {
-            if (e.persisted) app.refresh();
+            if (e.persisted && app.current !== 'dashboard') app.refresh();
         });
         try {
             await app.signedIn();
@@ -78,7 +93,6 @@ const app = {
         app.me = await api.auth.me();
         live.start();
         dictation.load();
-        await app.refresh();
         if (location.pathname === views.mcp.CALLBACK) {
             await views.mcp.finish(location.href);
             history.replaceState(null, '', '/#/settings/mcp');
@@ -86,6 +100,7 @@ const app = {
         }
         const target = app.next || location.hash;
         app.next = '';
+        if (/^#\/(project|settings|terminal)\b/.test(target)) await app.refresh();
         app.go(/^#\/(setup|login|code)\b/.test(target) ? '#/' : target);
     },
 
@@ -102,16 +117,20 @@ const app = {
         app.go(pending ? '#/setup' : '#/login');
     },
 
+    async load(branches) {
+        store.state = await api.state(branches);
+        app.renderNav();
+        document.dispatchEvent(new CustomEvent('store-change'));
+    },
+
     async refresh() {
         if (!app.me) return;
         try {
-            store.state = await api.state();
+            await app.load();
         } catch (err) {
             ui.toast(err.message, { kind: 'error' });
         }
-        app.renderNav();
         views[app.current]?.update?.();
-        document.dispatchEvent(new CustomEvent('store-change'));
     },
 
     async act(label, fn, { success, refresh = true, fail } = {}) {
@@ -138,6 +157,7 @@ const app = {
         ui.popover.close();
         ui.tooltip.hide();
         viewer.current?.close();
+        if (name === 'project') app.lastProject = parts[1];
         if (name === app.current && views[name].swap) {
             app.params = parts.slice(1);
             views[name].swap(app.params);
@@ -201,16 +221,18 @@ const app = {
     },
 
     strip() {
-        return (store.state?.projects ?? []).filter((p) => p.active && !live.summary[p.name]?.scheduled).sort((a, b) => b.lastActive - a.lastActive);
+        return (store.state?.projects ?? []).filter((p) => p.active && !live.summary[p.id]?.scheduled).sort((a, b) => b.lastActive - a.lastActive);
     },
+
+    lastChat: () => projects.find(app.lastProject) ?? app.strip()[0],
 
     renderSessions() {
         const here = app.current === 'project' ? app.params[0] : null;
         const recent = app.strip();
-        app.stripKey = recent.map((p) => p.name).join('\n');
-        ui.redraw(document.getElementById('nav-sessions'), recent.map((p, rank) => ({ p, rank })).sort((a, b) => a.p.name.localeCompare(b.p.name)).map(({ p, rank }) => {
-            const on = p.name === here;
-            return `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1"></span><a href="#/project/${ui.esc(encodeURIComponent(p.name))}" draggable="false" data-rank="${rank}" data-tip="${ui.esc(p.name)}" data-tip-truncate class="max-w-48 shrink-0 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(p.name)}</a>`;
+        app.stripKey = recent.map((p) => p.id).join('\n');
+        ui.redraw(document.getElementById('nav-sessions'), recent.map((p, rank) => ({ p, rank, label: projects.label(p, recent) })).sort((a, b) => a.label.localeCompare(b.label)).map(({ p, rank, label }) => {
+            const on = p.id === here;
+            return `<span aria-hidden="true" class="h-4 w-px shrink-0 bg-surface1"></span><a href="${ui.esc(projects.link(p.id))}" draggable="false" data-rank="${rank}" data-tip="${ui.esc(label)}" data-tip-truncate class="max-w-48 shrink-0 truncate rounded-md px-3 text-sm leading-9 transition-colors ${ui.cls.focus} ${on ? 'text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : ''}>${ui.esc(label)}</a>`;
         }).join(''));
         app.fitSessions();
     },
@@ -232,15 +254,12 @@ const app = {
 };
 
 ui.on('app-home', () => {
-    if (app.current === 'dashboard' && !app.params.length) app.refresh();
-    else {
-        app.go('#/');
-        app.refresh();
-    }
+    if (app.current === 'dashboard') views.dashboard.load();
+    else app.go('#/');
 });
 ui.on('new-session', () => views.newSession.open());
 document.addEventListener('live-summary', () => {
-    if (app.strip().map((p) => p.name).join('\n') !== app.stripKey) app.renderSessions();
+    if (app.strip().map((p) => p.id).join('\n') !== app.stripKey) app.renderSessions();
 });
 const column = {
     confined: localStorage.getItem('claudex.column') === 'confined',
@@ -473,6 +492,7 @@ const shortcuts = {
         { keys: ['alt', '/'], label: 'Start or stop dictating', typing: true, when: () => dictation.enabled(), match: (e) => e.code === 'Slash' && e.altKey && !e.shiftKey, run: () => views.chat.footer()?.querySelector('[data-action="dictation-toggle"]:not([disabled])')?.click() },
         { keys: ['alt', 'L'], label: 'Open prompts and playbooks', typing: true, match: (e) => e.code === 'KeyL' && e.altKey && !e.shiftKey, run: () => views.project.snippets() },
         { keys: ['alt', 'T'], label: 'Open the terminal', typing: true, match: (e) => e.code === 'KeyT' && e.altKey && !e.shiftKey, run: () => app.go('#/terminal') },
+        { keys: ['alt', 'C'], label: 'Switch to chat from terminal', page: 'terminal', typing: true, when: () => app.lastChat(), match: (e) => e.code === 'KeyC' && e.altKey && !e.shiftKey, run: () => app.go(projects.link(app.lastChat().id)) },
         { keys: ['?'], label: 'Show keyboard shortcuts', match: (e) => e.code === 'Slash' && e.shiftKey && !e.altKey, run: () => shortcuts.open() },
     ],
     alt: /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌥' : 'Alt',
@@ -484,12 +504,16 @@ const shortcuts = {
         ui.modal.open({ title: 'Keyboard shortcuts', icon: 'command', size: 'sm', body: `<ul class="flex flex-col pb-2">${rows}</ul>` });
     },
 
+    find(e) {
+        if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || !app.me) return;
+        if (ui.modal.stack.length || ui.popover.current || viewer.current) return;
+        return shortcuts.list.find((s) => (s.page ?? 'project') === app.current && s.match(e) && (s.typing || !e.target.matches?.(TEXT_FIELD)) && (!s.when || s.when()));
+    },
+
     init() {
         document.addEventListener('keydown', (e) => {
-            if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || !app.me || app.current !== 'project') return;
-            const s = shortcuts.active().find((x) => x.match(e));
-            if (!s || (!s.typing && e.target.matches?.(TEXT_FIELD))) return;
-            if (ui.modal.stack.length || ui.popover.current || viewer.current) return;
+            const s = shortcuts.find(e);
+            if (!s) return;
             e.preventDefault();
             s.run();
         });

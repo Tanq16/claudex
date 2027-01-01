@@ -31,7 +31,6 @@ func main() {
 	}
 	configDir := flag.String("config", paths.ConfigDir(home), "Directory holding the state, settings, presets, and images")
 	listen := flag.String("listen", "127.0.0.1:8080", "Address to listen on")
-	root := flag.String("root", "", "Directory whose subdirectories are the projects (default <config>/projects)")
 	proxies := flag.String("trusted-proxies", "127.0.0.0/8,::1/128", "Comma-separated CIDRs whose X-Forwarded-For names the client")
 	debug := flag.Bool("debug", false, "Log at debug level")
 	flag.Parse()
@@ -57,7 +56,6 @@ func main() {
 	srv := server.New(server.Config{
 		Listen:      *listen,
 		ConfigDir:   *configDir,
-		Root:        *root,
 		Home:        home,
 		Version:     Version,
 		Shell:       os.Getenv("SHELL"),

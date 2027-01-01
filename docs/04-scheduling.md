@@ -39,7 +39,7 @@ Pick by what should stay fixed, the gap or the clock:
 - **Timing:** ClaudeX checks for due runs once a minute, so a run can start up to a minute late.
 - **Run cap:** the task ends after that many runs. 0 means no cap. Runs already made still count after a restart.
 - **Composer:** it stays locked while a task exists, and shows what is sent, the cadence, the run count, and the next send.
-- **Dashboard:** a session with a task leaves the header's session list and shows under Schedules on the Dashboard.
+- **Dashboard:** a session with a task leaves the header's session list and shows as Scheduled on the dashboard.
 
 ## Stopping and failing
 

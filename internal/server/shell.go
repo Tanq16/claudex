@@ -22,7 +22,7 @@ func (s *Server) handleShell(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, p, err := s.project(st, r.PathValue("name"))
+	dir, p, err := s.project(st, r.PathValue("project"))
 	if err != nil {
 		return nil, err
 	}

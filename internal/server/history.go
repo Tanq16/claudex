@@ -8,12 +8,12 @@ import (
 )
 
 func (s *Server) handleHistory(r *http.Request) (any, error) {
-	name := r.PathValue("name")
+	id := r.PathValue("project")
 	st, err := s.loadState()
 	if err != nil {
 		return nil, err
 	}
-	dir, p, err := s.project(st, name)
+	dir, p, err := s.project(st, id)
 	if err != nil {
 		return nil, err
 	}
@@ -21,7 +21,7 @@ func (s *Server) handleHistory(r *http.Request) (any, error) {
 	if p.Antigravity() {
 		return conv, nil
 	}
-	anchor, live := s.host.History(name)
+	anchor, live := s.host.History(id)
 	if live && anchor.Before == "" && !anchor.Whole {
 		return conv, nil
 	}
@@ -31,11 +31,11 @@ func (s *Server) handleHistory(r *http.Request) (any, error) {
 	for i := range conv.Messages {
 		m := &conv.Messages[i]
 		if m.Message, err = s.images.Rewrite(m.Message); err != nil {
-			slog.Warn("could not store an image from the transcript", "project", name, "err", err)
+			slog.Warn("could not store an image from the transcript", "project", dir, "err", err)
 		}
 		if len(m.ToolUseResult) > 0 {
 			if m.ToolUseResult, err = s.images.Rewrite(m.ToolUseResult); err != nil {
-				slog.Warn("could not store an image from the transcript", "project", name, "err", err)
+				slog.Warn("could not store an image from the transcript", "project", dir, "err", err)
 			}
 		}
 	}

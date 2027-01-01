@@ -12,8 +12,8 @@ import (
 	"github.com/tanq16/claudex/internal/schedule"
 )
 
-func (s *Server) changeAttached(name string, change func(sess *attached.Session, save attached.Save) error) error {
-	sess, err := s.attachedSession(name)
+func (s *Server) changeAttached(id string, change func(sess *attached.Session, save attached.Save) error) error {
+	sess, err := s.attachedSession(id)
 	if err != nil {
 		return err
 	}
@@ -24,7 +24,7 @@ func (s *Server) changeAttached(name string, change func(sess *attached.Session,
 		if err != nil {
 			return fmt.Errorf("could not load the saved state: %w", err)
 		}
-		dir, p, err := s.project(st, name)
+		dir, p, err := s.project(st, id)
 		if err != nil {
 			return err
 		}
@@ -63,7 +63,7 @@ func (s *Server) handleSetSchedule(r *http.Request) (any, error) {
 		return nil, invalidTask(err)
 	}
 	var out *schedule.Task
-	err := s.changeAttached(r.PathValue("name"), func(sess *attached.Session, save attached.Save) (err error) {
+	err := s.changeAttached(r.PathValue("project"), func(sess *attached.Session, save attached.Save) (err error) {
 		out, err = sess.SetSchedule(&t, save)
 		return err
 	})
@@ -94,10 +94,10 @@ func (s *Server) countUse(id string) {
 }
 
 func (s *Server) handleStopSchedule(r *http.Request) (any, error) {
-	if err := s.changeAttached(r.PathValue("name"), (*attached.Session).StopSchedule); err != nil {
+	if err := s.changeAttached(r.PathValue("project"), (*attached.Session).StopSchedule); err != nil {
 		return nil, err
 	}
-	return map[string]string{"project": r.PathValue("name")}, nil
+	return map[string]string{"project": r.PathValue("project")}, nil
 }
 
 func (s *Server) handleAddLater(r *http.Request) (any, error) {
@@ -123,7 +123,7 @@ func (s *Server) handleAddLater(r *http.Request) (any, error) {
 		return nil, fail(http.StatusBadRequest, "the send time has passed")
 	}
 	var out schedule.Later
-	err := s.changeAttached(r.PathValue("name"), func(sess *attached.Session, save attached.Save) (err error) {
+	err := s.changeAttached(r.PathValue("project"), func(sess *attached.Session, save attached.Save) (err error) {
 		out, err = sess.AddLater(m, save)
 		return err
 	})
@@ -148,7 +148,7 @@ func (s *Server) handleAddSequence(r *http.Request) (any, error) {
 		return nil, fail(http.StatusBadRequest, "%s is not a playbook", snippet.Title)
 	}
 	var out schedule.Sequence
-	err = s.changeAttached(r.PathValue("name"), func(sess *attached.Session, save attached.Save) (err error) {
+	err = s.changeAttached(r.PathValue("project"), func(sess *attached.Session, save attached.Save) (err error) {
 		out, err = sess.AddSequence(snippet.Title, snippet.Prompts, save)
 		return err
 	})
@@ -162,7 +162,7 @@ func (s *Server) handleAddSequence(r *http.Request) (any, error) {
 func (s *Server) handleWaiting(apply func(*attached.Session, string, attached.Save) error) func(r *http.Request) (any, error) {
 	return func(r *http.Request) (any, error) {
 		id := r.PathValue("id")
-		err := s.changeAttached(r.PathValue("name"), func(sess *attached.Session, save attached.Save) error {
+		err := s.changeAttached(r.PathValue("project"), func(sess *attached.Session, save attached.Save) error {
 			return apply(sess, id, save)
 		})
 		if err != nil {

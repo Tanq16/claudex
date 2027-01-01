@@ -49,7 +49,6 @@ const (
 type Config struct {
 	Listen      string
 	ConfigDir   string
-	Root        string
 	Home        string
 	Version     string
 	Shell       string
@@ -64,7 +63,8 @@ type Server struct {
 	lock           *os.File
 	ln             net.Listener
 	config         string
-	root           string
+	defaultRoot    string
+	roots          atomic.Pointer[[]string]
 	defaultAccount string
 	host           *attached.Host
 	images         *images.Store
@@ -105,23 +105,12 @@ func (s *Server) Setup() error {
 		return fmt.Errorf("resolving the config directory %s: %w", s.cfg.ConfigDir, err)
 	}
 
-	if s.cfg.Root == "" {
-		s.cfg.Root = paths.ProjectsDir(s.config)
-		if err := os.MkdirAll(s.cfg.Root, 0o700); err != nil {
-			return fmt.Errorf("creating the projects directory: %w", err)
-		}
+	if err := os.MkdirAll(paths.ProjectsDir(s.config), 0o700); err != nil {
+		return fmt.Errorf("creating the projects directory: %w", err)
 	}
-	root, err := filepath.Abs(s.cfg.Root)
-	if err == nil {
-		root, err = filepath.EvalSymlinks(root)
+	if s.defaultRoot, err = filepath.EvalSymlinks(paths.ProjectsDir(s.config)); err != nil {
+		return fmt.Errorf("resolving the projects directory: %w", err)
 	}
-	if err != nil {
-		return fmt.Errorf("resolving the root %s: %w", s.cfg.Root, err)
-	}
-	if info, err := os.Stat(root); err != nil || !info.IsDir() {
-		return fmt.Errorf("root %s is not a directory", root)
-	}
-	s.root = root
 
 	if err := workspace.EnsureRemotePresets(paths.RemotePresetsDir(s.config)); err != nil {
 		return fmt.Errorf("creating the remote presets directory: %w", err)
@@ -129,9 +118,11 @@ func (s *Server) Setup() error {
 	if err := s.lockConfig(); err != nil {
 		return err
 	}
-	if _, err := state.Load(paths.StateFile(s.config)); err != nil {
+	st, err := s.loadState()
+	if err != nil {
 		return err
 	}
+	s.useRoots(st)
 
 	s.defaultAccount = paths.DefaultAccount(s.cfg.Home)
 
@@ -148,9 +139,7 @@ func (s *Server) Setup() error {
 		return err
 	}
 	s.host = attached.NewHost(s.ctx, s.images, logAttached)
-	if err := s.resumeAttached(); err != nil {
-		return err
-	}
+	s.resumeAttached(st, *s.roots.Load()...)
 	go s.auth.Sweep(s.ctx)
 	go func() {
 		prune := time.Tick(24 * time.Hour)
@@ -186,49 +175,54 @@ func (s *Server) Setup() error {
 	s.route("GET /api/state", auth.Account, s.api(s.handleState))
 	s.route("GET /api/repos", auth.Account, s.api(s.handleRepos))
 
+	s.route("POST /api/roots", auth.Account, s.api(s.handleAddRoot))
+	s.route("POST /api/roots/look", auth.Account, s.api(s.handleLookRoot))
+	s.route("DELETE /api/roots/{id}", auth.Account, s.api(s.handleRemoveRoot))
+
 	s.route("POST /api/sessions", auth.Account, s.api(s.handleStart))
 	s.route("POST /api/sessions/command", auth.Account, s.api(s.handleCommand))
-	s.route("POST /api/projects/{name}/stop", auth.Account, s.api(s.handleStop))
-	s.route("POST /api/projects/{name}/restart", auth.Account, s.api(s.handleRestart))
-	s.route("PUT /api/projects/{name}/connectors", auth.Account, s.api(s.handleSetConnectors))
+	s.route("POST /api/projects/{project}/stop", auth.Account, s.api(s.handleStop))
+	s.route("POST /api/projects/{project}/opened", auth.Account, s.api(s.handleOpened))
+	s.route("POST /api/projects/{project}/restart", auth.Account, s.api(s.handleRestart))
+	s.route("PUT /api/projects/{project}/connectors", auth.Account, s.api(s.handleSetConnectors))
 
-	s.route("POST /api/projects/{name}/clean", auth.Account, s.api(s.handleClean))
-	s.route("GET /api/projects/{name}/presets", auth.Account, s.api(s.handlePresetStatus))
-	s.route("PUT /api/projects/{name}/presets", auth.Account, s.api(s.handleApplyPresets))
+	s.route("POST /api/projects/{project}/clean", auth.Account, s.api(s.handleClean))
+	s.route("GET /api/projects/{project}/presets", auth.Account, s.api(s.handlePresetStatus))
+	s.route("PUT /api/projects/{project}/presets", auth.Account, s.api(s.handleApplyPresets))
 
 	s.route("GET /api/events", auth.Account, s.handleEvents)
 	s.route("GET /api/images/{file}", auth.Account, s.handleImage)
-	s.route("GET /api/projects/{name}/history", auth.Account, s.api(s.handleHistory))
-	s.route("POST /api/projects/{name}/shell", auth.Account, s.api(s.handleShell))
-	s.route("POST /api/projects/{name}/prompt", auth.Account, s.api(s.handlePrompt))
-	s.route("POST /api/projects/{name}/approvals/{id}", auth.Account, s.api(s.handleAnswer))
-	s.route("POST /api/projects/{name}/interrupt", auth.Account, s.api(s.handleInterrupt))
-	s.route("POST /api/projects/{name}/tasks/{task}/stop", auth.Account, s.api(s.handleStopTask))
-	s.route("GET /api/projects/{name}/tasks/{task}/output", auth.Account, s.api(s.handleTaskOutput))
-	s.route("PUT /api/projects/{name}/model", auth.Account, s.api(s.handleSetting((*attached.Session).SetModel, "model")))
-	s.route("PUT /api/projects/{name}/effort", auth.Account, s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
-	s.route("PUT /api/projects/{name}/permission-mode", auth.Account, s.api(s.handlePermissionMode))
-	s.route("PUT /api/projects/{name}/schedule", auth.Account, s.api(s.handleSetSchedule))
-	s.route("DELETE /api/projects/{name}/schedule", auth.Account, s.api(s.handleStopSchedule))
-	s.route("PUT /api/projects/{name}/compaction", auth.Account, s.api(s.handleSetCompact))
-	s.route("DELETE /api/projects/{name}/compaction", auth.Account, s.api(s.handleStopCompact))
-	s.route("POST /api/projects/{name}/later", auth.Account, s.api(s.handleAddLater))
-	s.route("POST /api/projects/{name}/later/{id}/send", auth.Account, s.api(s.handleWaiting((*attached.Session).SendLaterNow)))
-	s.route("DELETE /api/projects/{name}/later/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveLater)))
-	s.route("POST /api/projects/{name}/sequences", auth.Account, s.api(s.handleAddSequence))
-	s.route("POST /api/projects/{name}/sequences/{id}/resume", auth.Account, s.api(s.handleWaiting((*attached.Session).ResumeSequence)))
-	s.route("POST /api/projects/{name}/sequences/{id}/skip", auth.Account, s.api(s.handleWaiting((*attached.Session).SkipSequence)))
-	s.route("DELETE /api/projects/{name}/sequences/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveSequence)))
+	s.route("GET /api/projects/{project}/history", auth.Account, s.api(s.handleHistory))
+	s.route("POST /api/projects/{project}/shell", auth.Account, s.api(s.handleShell))
+	s.route("POST /api/projects/{project}/prompt", auth.Account, s.api(s.handlePrompt))
+	s.route("POST /api/projects/{project}/approvals/{id}", auth.Account, s.api(s.handleAnswer))
+	s.route("POST /api/projects/{project}/interrupt", auth.Account, s.api(s.handleInterrupt))
+	s.route("POST /api/projects/{project}/tasks/{task}/stop", auth.Account, s.api(s.handleStopTask))
+	s.route("GET /api/projects/{project}/tasks/{task}/output", auth.Account, s.api(s.handleTaskOutput))
+	s.route("PUT /api/projects/{project}/model", auth.Account, s.api(s.handleSetting((*attached.Session).SetModel, "model")))
+	s.route("PUT /api/projects/{project}/effort", auth.Account, s.api(s.handleSetting((*attached.Session).SetEffort, "effort")))
+	s.route("PUT /api/projects/{project}/permission-mode", auth.Account, s.api(s.handlePermissionMode))
+	s.route("PUT /api/projects/{project}/schedule", auth.Account, s.api(s.handleSetSchedule))
+	s.route("DELETE /api/projects/{project}/schedule", auth.Account, s.api(s.handleStopSchedule))
+	s.route("PUT /api/projects/{project}/compaction", auth.Account, s.api(s.handleSetCompact))
+	s.route("DELETE /api/projects/{project}/compaction", auth.Account, s.api(s.handleStopCompact))
+	s.route("POST /api/projects/{project}/later", auth.Account, s.api(s.handleAddLater))
+	s.route("POST /api/projects/{project}/later/{id}/send", auth.Account, s.api(s.handleWaiting((*attached.Session).SendLaterNow)))
+	s.route("DELETE /api/projects/{project}/later/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveLater)))
+	s.route("POST /api/projects/{project}/sequences", auth.Account, s.api(s.handleAddSequence))
+	s.route("POST /api/projects/{project}/sequences/{id}/resume", auth.Account, s.api(s.handleWaiting((*attached.Session).ResumeSequence)))
+	s.route("POST /api/projects/{project}/sequences/{id}/skip", auth.Account, s.api(s.handleWaiting((*attached.Session).SkipSequence)))
+	s.route("DELETE /api/projects/{project}/sequences/{id}", auth.Account, s.api(s.handleWaiting((*attached.Session).RemoveSequence)))
 
-	s.route("GET /api/projects/{name}/tree", auth.Account, s.api(s.handleTree))
-	s.route("GET /api/projects/{name}/git", auth.Account, s.api(s.handleGit))
-	s.route("GET /api/projects/{name}/file", auth.Account, s.handleFile)
-	s.route("GET /api/projects/{name}/raw", auth.Account, s.handleRaw)
-	s.route("GET /api/projects/{name}/page", auth.Account, s.handlePage)
-	s.route("POST /api/projects/{name}/files", auth.Account, s.api(s.handleCreateFile))
-	s.route("POST /api/projects/{name}/upload", auth.Account, s.api(s.handleUpload))
+	s.route("GET /api/projects/{project}/tree", auth.Account, s.api(s.handleTree))
+	s.route("GET /api/projects/{project}/git", auth.Account, s.api(s.handleGit))
+	s.route("GET /api/projects/{project}/file", auth.Account, s.handleFile)
+	s.route("GET /api/projects/{project}/raw", auth.Account, s.handleRaw)
+	s.route("GET /api/projects/{project}/page", auth.Account, s.handlePage)
+	s.route("POST /api/projects/{project}/files", auth.Account, s.api(s.handleCreateFile))
+	s.route("POST /api/projects/{project}/upload", auth.Account, s.api(s.handleUpload))
 
-	s.route("GET /api/projects/{name}/dictate", auth.Account, s.handleDictate)
+	s.route("GET /api/projects/{project}/dictate", auth.Account, s.handleDictate)
 	s.route("GET /api/dictation", auth.Account, s.api(s.handleDictation))
 	s.route("GET /api/dictation/events", auth.Account, s.handleDictationEvents)
 	s.route("PUT /api/dictation/enabled", auth.Account, s.api(s.handleEnableDictation))
@@ -304,7 +298,7 @@ func (s *Server) lockConfig() error {
 }
 
 func (s *Server) Run() (string, error) {
-	slog.Info("listening", "addr", s.ln.Addr().String(), "root", s.root)
+	slog.Info("listening", "addr", s.ln.Addr().String(), "roots", *s.roots.Load())
 	srv := &http.Server{
 		Handler:           withHeaders(http.NewCrossOriginProtection().Handler(s.mux)),
 		BaseContext:       func(net.Listener) context.Context { return s.ctx },
@@ -331,8 +325,8 @@ func (s *Server) Run() (string, error) {
 				s.shutdown()
 				return "", nil
 			}
-			for _, name := range slices.Sorted(maps.Keys(busy)) {
-				slog.Warn("attached session is busy", "session", name, "busy", busy[name])
+			for _, id := range slices.Sorted(maps.Keys(busy)) {
+				slog.Warn("attached session is busy", "session", id, "busy", busy[id])
 			}
 			slog.Warn("press Ctrl+C again to stop these sessions and exit")
 			warned = true
@@ -478,26 +472,32 @@ func (s *Server) saveState(st *state.State) error {
 	return st.Save(paths.StateFile(s.config))
 }
 
-func (s *Server) dirOf(name string) (string, error) {
+func (s *Server) dirOf(id string) (string, error) {
+	in, name, _ := strings.Cut(id, idSep)
 	if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") {
-		return "", fail(http.StatusBadRequest, "%q is not a project name", name)
+		return "", fail(http.StatusBadRequest, "%q is not a project", id)
 	}
-	return filepath.Join(s.root, name), nil
+	roots := *s.roots.Load()
+	i := slices.IndexFunc(roots, func(root string) bool { return rootID(root) == in })
+	if i < 0 {
+		return "", fail(http.StatusNotFound, "%s is not in a project root", name)
+	}
+	return filepath.Join(roots[i], name), nil
 }
 
-func (s *Server) projectDir(name string) (string, error) {
-	dir, err := s.dirOf(name)
+func (s *Server) projectDir(id string) (string, error) {
+	dir, err := s.dirOf(id)
 	if err != nil {
 		return "", err
 	}
-	if err := s.requireDir(name, dir); err != nil {
+	if err := s.requireDir(dir); err != nil {
 		return "", err
 	}
 	return dir, nil
 }
 
-func (s *Server) project(st *state.State, name string) (string, state.Project, error) {
-	dir, err := s.projectDir(name)
+func (s *Server) project(st *state.State, id string) (string, state.Project, error) {
+	dir, err := s.projectDir(id)
 	if err != nil {
 		return "", state.Project{}, err
 	}

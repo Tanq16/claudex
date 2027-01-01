@@ -131,16 +131,16 @@ func trimPartialRune(b []byte) []byte {
 }
 
 func (s *Server) projectRoot(r *http.Request) (string, *os.Root, error) {
-	name := r.PathValue("name")
-	dir, err := s.projectDir(name)
+	id := r.PathValue("project")
+	dir, err := s.projectDir(id)
 	if err != nil {
 		return "", nil, err
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return "", nil, fail(http.StatusNotFound, "%s cannot be opened: %v", name, err)
+		return "", nil, fail(http.StatusNotFound, "%s cannot be opened: %v", nameOf(id), err)
 	}
-	return name, root, nil
+	return id, root, nil
 }
 
 func localPath(p string, allowRoot bool) (string, error) {
@@ -155,7 +155,7 @@ func localPath(p string, allowRoot bool) (string, error) {
 }
 
 func (s *Server) handleTree(r *http.Request) (any, error) {
-	name, root, err := s.projectRoot(r)
+	id, root, err := s.projectRoot(r)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +184,7 @@ func (s *Server) handleTree(r *http.Request) (any, error) {
 	for _, m := range found {
 		maps.Copy(ignored, m)
 	}
-	node := &treeNode{Name: name, Path: "", Type: "dir"}
+	node := &treeNode{Name: nameOf(id), Path: "", Type: "dir"}
 	if dir != "." {
 		node = &treeNode{Name: path.Base(dir), Path: dir, Type: "dir", Ignored: underIgnored(dir, ignored)}
 	}
@@ -334,8 +334,8 @@ func isPage(rel string) bool {
 	return strings.HasPrefix(rel, pageDir) && (ext == ".html" || ext == ".htm")
 }
 
-func fileURL(route, name, rel string, info fs.FileInfo) string {
-	return fmt.Sprintf("/api/projects/%s/%s?path=%s&v=%d", url.PathEscape(name), route, url.QueryEscape(rel), info.ModTime().UnixNano())
+func fileURL(route, id, rel string, info fs.FileInfo) string {
+	return fmt.Sprintf("/api/projects/%s/%s?path=%s&v=%d", url.PathEscape(id), route, url.QueryEscape(rel), info.ModTime().UnixNano())
 }
 
 func (s *Server) handleFile(w http.ResponseWriter, r *http.Request, _ auth.Access) {
@@ -353,7 +353,7 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request, _ auth.Acces
 }
 
 func (s *Server) readView(r *http.Request) (*fileView, string, error) {
-	name, root, err := s.projectRoot(r)
+	id, root, err := s.projectRoot(r)
 	if err != nil {
 		return nil, "", err
 	}
@@ -389,11 +389,11 @@ func (s *Server) readView(r *http.Request) (*fileView, string, error) {
 	view.Size = &size
 	kind, lang := classify(info.Name(), nil)
 	if slices.Contains([]string{"image", "pdf", "video", "audio"}, kind) {
-		view.Kind, view.URL = kind, fileURL("raw", name, query, info)
+		view.Kind, view.URL = kind, fileURL("raw", id, query, info)
 		return view, tag, nil
 	}
 	if isPage(query) {
-		view.Kind, view.URL = "page", fileURL("page", name, query, info)
+		view.Kind, view.URL = "page", fileURL("page", id, query, info)
 	}
 	limit := int64(maxTextFile)
 	if slices.Contains(tableExts, strings.ToLower(filepath.Ext(rel))) {
