@@ -23,6 +23,7 @@ var Builtin = map[string]any{
 	"autoMemoryEnabled":                   false,
 	"autoCompactEnabled":                  true,
 	"idleCompaction":                      false,
+	"cleanupPeriodDays":                   180,
 	"skipDangerousModePermissionPrompt":   true,
 	"enableAllProjectMcpServers":          true,
 	"enableArtifact":                      false,
@@ -36,8 +37,11 @@ var Builtin = map[string]any{
 	"promptSuggestionEnabled":             false,
 	"awaySummaryEnabled":                  false,
 	"env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "90",
-	"env.DISABLE_AUTOUPDATER":             "1",
-	"env.ENABLE_CLAUDEAI_MCP_SERVERS":     "false",
+	// Claude Code ignores 0 in these two, and its reminder to post progress notes comes back.
+	"env.CLAUDE_CODE_SILENT_TURN_REMINDER_SECONDS": "1000000",
+	"env.CLAUDE_CODE_SILENT_TURN_REMINDER_TURNS":   "1000000",
+	"env.DISABLE_AUTOUPDATER":                      "1",
+	"env.ENABLE_CLAUDEAI_MCP_SERVERS":              "false",
 }
 
 type Defaults struct {
